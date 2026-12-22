@@ -41,7 +41,7 @@ pub fn is_http_ok(head: &[u8]) -> bool {
 
 /// Environment for the API process. Empty DATABASE_URL and UPLOAD_DIR mean
 /// "inside DATA_DIR" (apps/api/config.py), whatever the person's shell exports.
-pub fn api_env(data_dir: &Path, token: &str, origin: &str, layout: &Layout, search_path: &str) -> Vec<(&'static str, String)> {
+pub fn api_env(data_dir: &Path, cache_dir: &Path, token: &str, origin: &str, layout: &Layout, search_path: &str) -> Vec<(&'static str, String)> {
     let text = |path: &Path| path.to_string_lossy().into_owned();
     vec![
         ("PATH", search_path.to_string()),
@@ -56,7 +56,8 @@ pub fn api_env(data_dir: &Path, token: &str, origin: &str, layout: &Layout, sear
         ("SHOW_DOCS", "false".into()),
         ("DEBUG", "false".into()),
         ("PYTHONUNBUFFERED", "1".into()),
-        ("PYTHONDONTWRITEBYTECODE", "1".into()),
+        // Compiled Python goes to the cache folder, never into the app itself
+        ("PYTHONPYCACHEPREFIX", text(cache_dir)),
     ]
 }
 
@@ -96,11 +97,12 @@ mod tests {
     #[test]
     fn the_service_keeps_its_data_in_the_data_folder() {
         let layout = Layout { api: PathBuf::from("/r/api"), runtime: PathBuf::from("/r/runtime"), web: PathBuf::from("/r/web"), python: PathBuf::from("/r/py") };
-        let env = api_env(Path::new("/data"), "t0k", "http://127.0.0.1:1", &layout, "/bin");
+        let env = api_env(Path::new("/data"), Path::new("/cache"), "t0k", "http://127.0.0.1:1", &layout, "/bin");
         let get = |key: &str| env.iter().find(|(k, _)| *k == key).map(|(_, v)| v.as_str());
         assert_eq!(get("DATABASE_URL"), Some(""));
         assert_eq!(get("LOCAL_TOKEN"), Some("t0k"));
         assert_eq!(get("WEB_DIR"), Some("/r/web"));
+        assert_eq!(get("PYTHONPYCACHEPREFIX"), Some("/cache"));
         assert_eq!(get("ALLOWED_ORIGINS"), Some("http://127.0.0.1:1"));
     }
 }

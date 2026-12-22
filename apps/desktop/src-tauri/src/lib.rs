@@ -66,6 +66,7 @@ pub fn run() {
 fn start(app: &AppHandle) -> Result<(), AnyError> {
     let data_dir = data_dir(app)?;
     fs::create_dir_all(&data_dir)?;
+    let cache_dir = app.path().app_cache_dir().unwrap_or_else(|_| data_dir.join("cache")).join("python");
     let layout = Layout::find(app)?;
     let port = free_port(API_PORT)?;
     let token = new_token()?;
@@ -79,7 +80,7 @@ fn start(app: &AppHandle) -> Result<(), AnyError> {
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log);
-    for (key, value) in launch::api_env(&data_dir, &token, &origin, &layout, &shell_path()) {
+    for (key, value) in launch::api_env(&data_dir, &cache_dir, &token, &origin, &layout, &shell_path()) {
         command.env(key, value);
     }
     let child = command

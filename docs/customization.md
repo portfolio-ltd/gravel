@@ -46,7 +46,7 @@ figure comes from recorded runs; nothing is estimated from outside data.
   one task on its first stage
   (`POST /api/projects/{id}/tasks/{task_id}/start`). Unlike the project's Run
   button, it leaves other pending tasks alone. It is refused (409) while the
-  task's dependencies are unfinished. With no engineer runtime online, the
+  task's dependencies are unfinished. With no runner online, the
   in-process executor runs it. ⌘↵ adds, ⇧⌘↵ adds and starts.
 
 The sidebar's **Recent** list shows the projects you opened last in this
@@ -97,7 +97,7 @@ Templates and role instructions live in `apps/api/services/sdlc.py`
   assigned engineer (if any) and then the project. The precedence lives in one
   place, `resolve_model` in `apps/api/services/llm.py`.
 - `DEFAULT_MODEL` (env) sets the model used when nothing above chooses one.
-- An engineer runtime only holds the API key for its own provider. A stage
+- A runner only has access to its own provider. A stage
   model from another provider falls back to the engineer's model, with a
   warning in the run log.
 - The model menu shown in the UI is `apps/api/services/model_catalog.py`
