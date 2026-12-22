@@ -87,7 +87,19 @@ provider's terms; check them for your plan.
 
 ## Install
 
-There are no prebuilt downloads yet. Build it from source:
+**macOS (Apple silicon).** Download the `.dmg` from the
+[latest release](https://github.com/portfolio-ltd/gravel/releases/latest), open
+it and drag Gravel to Applications.
+
+Apple has not notarized the app yet, so macOS stops it the first time you open
+it. Open **System Settings → Privacy & Security**, find the message about
+Gravel and choose **Open Anyway**. On macOS 14 and earlier you can right-click
+the app and choose Open instead. You do this once. If macOS says the app is
+damaged, run `xattr -dr com.apple.quarantine /Applications/Gravel.app` and open
+it again.
+
+**Windows, Linux and Intel Macs.** There is no prebuilt download yet. Build it
+from source:
 
 ```bash
 git clone https://github.com/portfolio-ltd/gravel
@@ -98,7 +110,8 @@ make desktop      # builds the UI and opens the app
 
 `make dist` builds an installer for your platform (a `.dmg` on macOS) with
 Python and the UI bundled, under `apps/desktop/src-tauri/target/release/bundle/`.
-The build is not code-signed.
+The macOS build is ad-hoc signed and not notarized; Windows and Linux builds
+are not signed.
 
 ## Your data
 

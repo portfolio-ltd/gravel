@@ -14,6 +14,8 @@ run and no sign-in: open the app and your work stays on your computer.
 ### Added
 
 - Desktop app (Tauri 2) for macOS, with Windows and Linux builds configured.
+  The macOS build is ad-hoc signed (not notarized), so a downloaded copy opens
+  after one approval under System Settings → Privacy & Security.
   The shell starts a local service on `127.0.0.1` behind a token generated at
   each launch, and only Gravel's own pages load in the window.
 - AI engines: Claude Code or Codex through the CLI already signed in on your
