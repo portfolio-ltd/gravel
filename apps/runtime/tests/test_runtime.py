@@ -5,7 +5,6 @@ import subprocess
 from pathlib import Path
 
 import pytest
-
 from gravel_runtime import executor, workspace
 from gravel_runtime.config import config
 
@@ -332,38 +331,23 @@ def test_jobs_answer_with_claude_and_codex(monkeypatch):
     assert "can't answer" in jobs.run_job(job)["error"]
 
 
-def test_cli_device_login_saves_private_credentials(monkeypatch, tmp_path: Path):
-    import httpx
-
+def test_cli_reads_the_running_apps_connection(monkeypatch, tmp_path: Path):
     from gravel_runtime import cli
-    monkeypatch.setenv("GRAVEL_CONFIG_DIR", str(tmp_path / "cfg"))
-    monkeypatch.setattr(cli.time, "sleep", lambda s: None)
-    polls = iter([{"status": "pending"}, {"status": "approved", "access_token": "grv_abc"}])
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/api/auth/device/start":
-            return httpx.Response(200, json={"device_code": "dc", "user_code": "BCDF-GHJK",
-                                             "verification_uri": "https://g.test/cli",
-                                             "verification_uri_complete": "https://g.test/cli?code=BCDF-GHJK",
-                                             "interval": 1, "expires_in": 600})
-        if request.url.path == "/api/auth/device/token":
-            return httpx.Response(200, json=next(polls))
-        assert request.headers["Authorization"] == "Bearer grv_abc"
-        return httpx.Response(200, json={"name": "Ada", "email": "ada@example.com"})
-
-    args = cli.build_parser().parse_args(["login", "--server", "https://api.g.test", "--no-browser"])
-    assert cli.cmd_login(args, transport=httpx.MockTransport(handler)) == 0
-    path = tmp_path / "cfg" / "credentials.json"
-    assert json.loads(path.read_text()) == {"server": "https://api.g.test", "token": "grv_abc", "org_id": None}
-    assert oct(path.stat().st_mode & 0o777) == "0o600"
+    monkeypatch.delenv("GRAVEL_SERVER", raising=False)
+    monkeypatch.setenv("GRAVEL_DATA_DIR", str(tmp_path))
+    assert cli.load_connection() == {}
+    (tmp_path / "connection.json").write_text(json.dumps({"server": "http://127.0.0.1:47810", "token": "t0k"}))
+    assert cli.load_connection() == {"server": "http://127.0.0.1:47810", "token": "t0k"}
+    monkeypatch.setenv("GRAVEL_SERVER", "http://127.0.0.1:9")
+    monkeypatch.setenv("GRAVEL_TOKEN", "env")
+    assert cli.load_connection() == {"server": "http://127.0.0.1:9", "token": "env"}
 
 
 def test_cli_tasks_show_what_they_wait_on(monkeypatch, tmp_path: Path, capsys):
     import httpx
-
     from gravel_runtime import cli
-    monkeypatch.setenv("GRAVEL_CONFIG_DIR", str(tmp_path))
-    cli.save_credentials({"server": "https://api.g.test", "token": "grv_abc"})
+    monkeypatch.setenv("GRAVEL_SERVER", "https://api.g.test")
+    monkeypatch.setenv("GRAVEL_TOKEN", "t0k")
     project = {"tasks": [
         {"id": "a", "title": "Schema", "status": "in_progress", "position": 0, "depends_on": []},
         {"id": "b", "title": "API", "status": "pending", "position": 1, "depends_on": ["a"]},

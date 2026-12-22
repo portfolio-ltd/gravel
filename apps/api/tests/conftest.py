@@ -6,6 +6,8 @@ import tempfile
 _tmp_db = os.path.join(tempfile.mkdtemp(prefix="gravel-test-"), "test.db")
 os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{_tmp_db}"
 os.environ["LOCAL_TOKEN"] = "test-local-token"
+os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="gravel-test-data-")
+os.environ["BUILTIN_RUNNER"] = "false"
 os.environ["ENCRYPTION_KEY"] = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
 os.environ["CODE_GRAPH_AUTO_BUILD"] = "false"  # never reach GitHub from tests
 os.environ["UPLOAD_DIR"] = tempfile.mkdtemp(prefix="gravel-test-uploads-")

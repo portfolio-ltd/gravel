@@ -12,13 +12,16 @@ from alembic import context
 # Add apps/api to sys.path so imports resolve
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
+import models  # noqa: F401  (registers every table on Base.metadata for autogenerate)
 from config import settings
 from db.base import Base
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
 
-if config.config_file_name is not None:
+# Only the alembic command line sets up logging from alembic.ini; the app, which
+# runs migrations at startup (db/migrate.py), keeps its own logging.
+if config.config_file_name is not None and config.attributes.get("configure_logger", True):
     fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata

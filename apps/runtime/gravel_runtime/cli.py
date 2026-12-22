@@ -1,17 +1,17 @@
-"""gravel — the command line for a hosted Gravel.
+"""gravel — the command line for the Gravel desktop app.
 
-    gravel login                 sign in through the browser (device login), or --token grv_…
-    gravel whoami | logout
+    gravel whoami
     gravel projects              your projects
     gravel tasks PROJECT_ID      a project's tasks
     gravel gates                 runs waiting for a human
     gravel approve RUN_ID [-m]   approve a gate
     gravel reject RUN_ID -m …    request changes
-    gravel work                  run tasks on this machine with your own Claude Code or Codex login
+    gravel work                  run tasks with your own Claude Code or Codex login
 
-`gravel work` registers this machine as a local runner and then speaks the
-ordinary runtime protocol (main.py). Your AI CLI's login and your git
-credentials stay on this machine; the server only sees results.
+It talks to the app running on this machine: the app writes where it listens
+and its access token to `connection.json` in its data folder, and the CLI reads
+that (or GRAVEL_SERVER / GRAVEL_TOKEN). The app starts `gravel work` itself for
+the engine you pick, so you rarely run it by hand.
 """
 import argparse
 import json
@@ -22,13 +22,11 @@ import signal
 import socket
 import sys
 import threading
-import time
-import webbrowser
 from pathlib import Path
 
 import httpx
 
-DEFAULT_SERVER = "https://api.trygravel.com"
+DEFAULT_SERVER = "http://127.0.0.1:47810"
 EXECUTORS = {"claude-code": ("claude_command", "anthropic", "claude-opus-5-5"),
              "codex": ("codex_command", "openai", ""),
              "opencode": ("opencode_command", "anthropic", "claude-opus-5-5")}
@@ -36,39 +34,33 @@ EXECUTORS = {"claude-code": ("claude_command", "anthropic", "claude-opus-5-5"),
 logger = logging.getLogger("gravel")
 
 
-def config_dir() -> Path:
-    if os.environ.get("GRAVEL_CONFIG_DIR"):
-        return Path(os.environ["GRAVEL_CONFIG_DIR"])
-    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "gravel"
+def data_dir() -> Path:
+    """Where the desktop app keeps its database and connection file (same rule as apps/api/config.py)."""
+    if os.environ.get("GRAVEL_DATA_DIR"):
+        return Path(os.environ["GRAVEL_DATA_DIR"])
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "Gravel"
+    if os.name == "nt":
+        return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "Gravel"
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "gravel"
 
 
-def load_credentials() -> dict:
-    path = config_dir() / "credentials.json"
+def load_connection() -> dict:
+    """{server, token}: from the environment, else the running app's connection file."""
+    if os.environ.get("GRAVEL_SERVER"):
+        return {"server": os.environ["GRAVEL_SERVER"], "token": os.environ.get("GRAVEL_TOKEN", "")}
     try:
-        return json.loads(path.read_text())
+        return json.loads((data_dir() / "connection.json").read_text())
     except (OSError, json.JSONDecodeError):
         return {}
 
 
-def save_credentials(data: dict) -> Path:
-    directory = config_dir()
-    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-    path = directory / "credentials.json"
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)  # never world-readable, even briefly
-    with os.fdopen(fd, "w") as handle:
-        json.dump(data, handle, indent=2)
-    os.chmod(path, 0o600)
-    return path
-
-
 class Api:
-    def __init__(self, server: str, token: str | None = None, org_id: str | None = None,
+    def __init__(self, server: str, token: str | None = None,
                  transport: httpx.BaseTransport | None = None) -> None:
         headers = {"User-Agent": "gravel-cli"}
         if token:
             headers["Authorization"] = f"Bearer {token}"
-        if org_id:
-            headers["X-Org-Id"] = org_id
         self.server = server.rstrip("/")
         self._client = httpx.Client(base_url=self.server, headers=headers, timeout=60, transport=transport)
 
@@ -78,7 +70,7 @@ class Api:
         except httpx.HTTPError as exc:
             raise SystemExit(f"Can't reach {self.server}: {exc}")
         if resp.status_code == 401:
-            raise SystemExit("Not signed in, or the token was revoked — run `gravel login`.")
+            raise SystemExit("The Gravel app refused this connection — restart the app and try again.")
         if resp.status_code >= 400:
             try:
                 detail = resp.json().get("detail")
@@ -89,52 +81,18 @@ class Api:
 
 
 def _api(args, transport=None) -> Api:
-    creds = load_credentials()
-    if not creds.get("token"):
-        raise SystemExit("Not signed in — run `gravel login`.")
-    return Api(creds.get("server") or DEFAULT_SERVER, creds["token"], creds.get("org_id"), transport)
+    conn = load_connection()
+    if not conn.get("server"):
+        raise SystemExit("Gravel isn't running — open the Gravel app first (or set GRAVEL_SERVER).")
+    return Api(conn["server"], conn.get("token") or None, transport)
 
 
 # ── Commands ──────────────────────────────────────────────────────────────────
 
-def cmd_login(args, transport=None) -> int:
-    server = (args.server or load_credentials().get("server") or DEFAULT_SERVER).rstrip("/")
-    token = args.token
-    if not token:
-        api = Api(server, transport=transport)
-        start = api.call("POST", "/api/auth/device/start", {"client_name": f"gravel CLI on {socket.gethostname()}"})
-        print(f"Open {start['verification_uri']} and confirm the code {start['user_code']}", flush=True)
-        if not args.no_browser:
-            webbrowser.open(start["verification_uri_complete"])
-        deadline = time.monotonic() + start["expires_in"]
-        while time.monotonic() < deadline:
-            time.sleep(start["interval"])
-            poll = api.call("POST", "/api/auth/device/token", {"device_code": start["device_code"]})
-            if poll["status"] == "approved":
-                token = poll["access_token"]
-                break
-            if poll["status"] in ("denied", "expired"):
-                raise SystemExit(f"Login {poll['status']}.")
-        else:
-            raise SystemExit("Login timed out — run `gravel login` again.")
-    me = Api(server, token, args.org, transport).call("GET", "/api/auth/me")
-    path = save_credentials({"server": server, "token": token, "org_id": args.org})
-    print(f"Signed in to {server} as {me['name']} <{me['email']}> (token saved in {path})")
-    return 0
-
-
-def cmd_logout(args) -> int:
-    path = config_dir() / "credentials.json"
-    if path.exists():
-        path.unlink()
-    print("Signed out on this machine. Revoke the token under Settings → API tokens if it may have leaked.")
-    return 0
-
-
 def cmd_whoami(args, transport=None) -> int:
     api = _api(args, transport)
-    me = api.call("GET", "/api/auth/me")
-    print(f"{me['name']} <{me['email']}> on {api.server}")
+    me = api.call("GET", "/api/users/me")
+    print(f"{me['name']} on {api.server}")
     return 0
 
 
@@ -276,13 +234,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="gravel", description="Gravel from the command line.")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    login = sub.add_parser("login", help="sign in (opens the browser)")
-    login.add_argument("--server", help=f"API URL (default {DEFAULT_SERVER})")
-    login.add_argument("--token", help="use an API token from Settings → API tokens instead of the browser")
-    login.add_argument("--org", help="organization id to act in (default: your personal one)")
-    login.add_argument("--no-browser", action="store_true", help="only print the link")
-    sub.add_parser("logout", help="forget the saved token")
-    sub.add_parser("whoami", help="show who you're signed in as")
+    sub.add_parser("whoami", help="check the connection to the app")
     sub.add_parser("projects", help="list projects")
     tasks = sub.add_parser("tasks", help="list a project's tasks")
     tasks.add_argument("project")
@@ -308,7 +260,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-COMMANDS = {"login": cmd_login, "logout": cmd_logout, "whoami": cmd_whoami, "projects": cmd_projects,
+COMMANDS = {"whoami": cmd_whoami, "projects": cmd_projects,
             "tasks": cmd_tasks, "gates": cmd_gates, "approve": cmd_approve, "reject": cmd_reject, "work": cmd_work}
 
 

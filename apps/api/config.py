@@ -2,6 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from cryptography.fernet import Fernet
+from pydantic import model_validator
 from pydantic_settings import BaseSettings
 
 
@@ -18,7 +19,8 @@ def _find_env_file() -> list[str]:
 
 class Settings(BaseSettings):
     # ── Database ──────────────────────────────────────────────────────────────
-    DATABASE_URL: str = "sqlite+aiosqlite:///./gravel.db"
+    # Empty = gravel.db in the data folder
+    DATABASE_URL: str = ""
 
     # ── Local access ──────────────────────────────────────────────────────────
     # The desktop app generates this per install and passes it to its window and
@@ -41,7 +43,17 @@ class Settings(BaseSettings):
     # ── Misc ──────────────────────────────────────────────────────────────────
     SHOW_DOCS: bool = True
     DEBUG: bool = False
-    UPLOAD_DIR: str = "./uploads"
+    UPLOAD_DIR: str = ""  # empty = uploads/ in the data folder
+
+    # ── This installation ─────────────────────────────────────────────────────
+    # Where the database, uploads, task checkouts and connection.json live.
+    # Empty = the platform's app-data folder (see data_dir).
+    DATA_DIR: str = ""
+    # How the built-in runner and the `gravel` CLI reach this API
+    SELF_URL: str = "http://127.0.0.1:47810"
+    # Keep a `gravel work` process running for the chosen AI CLI (services/local_runner.py)
+    BUILTIN_RUNNER: bool = True
+    RUNTIME_PATH: str = ""  # apps/runtime; empty = next to apps/api
 
     # ── Runners ───────────────────────────────────────────────────────────────
     RUNTIME_POLL_INTERVAL_SECONDS: int = 5
@@ -62,6 +74,29 @@ class Settings(BaseSettings):
         "extra": "ignore",
     }
 
+    @model_validator(mode="after")
+    def _fill_paths(self) -> "Settings":
+        if not self.DATABASE_URL:
+            self.DATABASE_URL = f"sqlite+aiosqlite:///{self.data_dir / 'gravel.db'}"
+        if not self.UPLOAD_DIR:
+            self.UPLOAD_DIR = str(self.data_dir / "uploads")
+        return self
+
+    @property
+    def data_dir(self) -> Path:
+        import os
+        import sys
+        if self.DATA_DIR:
+            path = Path(self.DATA_DIR)
+        elif sys.platform == "darwin":
+            path = Path.home() / "Library" / "Application Support" / "Gravel"
+        elif os.name == "nt":
+            path = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "Gravel"
+        else:
+            path = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "gravel"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
     @property
     def is_sqlite(self) -> bool:
         return "sqlite" in self.DATABASE_URL
@@ -72,15 +107,26 @@ class Settings(BaseSettings):
 
     @property
     def fernet(self) -> Fernet:
-        return _fernet_for(self.ENCRYPTION_KEY)
+        return _fernet_for(self.ENCRYPTION_KEY or _stored_key(self.data_dir))
+
+
+def _stored_key(data_dir: Path) -> str:
+    """This installation's encryption key for saved API keys and tokens: created once,
+    kept in the data folder readable only by the owner."""
+    import os
+    path = data_dir / "secret.key"
+    if path.exists():
+        return path.read_text().strip()
+    key = Fernet.generate_key().decode()
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as handle:
+        handle.write(key)
+    return key
 
 
 @lru_cache
 def _fernet_for(key: str) -> Fernet:
-    # Stable within the process even when ENCRYPTION_KEY is unset, so values
-    # encrypted during this run can still be read back during this run.
-    resolved = key or Fernet.generate_key().decode()
-    return Fernet(resolved.encode())
+    return Fernet(key.encode())
 
 
 @lru_cache

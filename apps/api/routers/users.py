@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException
 from dependencies import DB, CurrentUser
 from schemas.sdlc import PreferencesOut
 from schemas.user import ApiKeysIn, ApiKeysMasked, PreferencesIn, UserOut, UserUpdate
+from services import local_runner
 from services.users import get_masked_keys, save_api_keys
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -35,7 +36,14 @@ async def put_preferences(body: PreferencesIn, current_user: CurrentUser, db: DB
     current_user.preferences = body.preferences
     db.add(current_user)
     await db.flush()
+    await local_runner.sync(body.preferences)  # the engine choice lives in preferences
     return PreferencesOut(preferences=current_user.preferences)
+
+
+@router.get("/me/engine")
+async def engine(current_user: CurrentUser):
+    """Who does the AI work: the chosen engine, the built-in runner's state, and which AI CLIs are installed."""
+    return {"engine": local_runner.engine_of(current_user.preferences), **local_runner.status()}
 
 
 @router.put("/me/api-keys", status_code=204)

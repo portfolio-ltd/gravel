@@ -11,7 +11,6 @@ from fastapi.responses import JSONResponse
 # Import all models so Alembic/SQLAlchemy picks them up
 import models  # noqa: F401
 from config import settings
-from db.base import Base
 from db.session import engine
 from routers import (
     agent,
@@ -44,13 +43,37 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
+def _write_connection() -> None:
+    """Tell the `gravel` CLI on this machine where the app listens (owner-readable only)."""
+    import json
+    path = settings.data_dir / "connection.json"
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as handle:
+        json.dump({"server": settings.SELF_URL, "token": settings.LOCAL_TOKEN}, handle)
+    os.chmod(path, 0o600)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Create tables if they don't exist (dev convenience — use Alembic in prod)
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    logger.info("Database tables verified.")
+    import asyncio
+
+    from db.migrate import upgrade
+    from db.session import AsyncSessionLocal
+    from services import local_runner
+    from services.users import local_user
+
+    await asyncio.to_thread(upgrade)
+    _write_connection()
+    if not settings.LOCAL_TOKEN:
+        logger.warning("LOCAL_TOKEN is empty: any local process can use this API (development only)")
+    async with AsyncSessionLocal() as db:
+        user = await local_user(db)
+        await db.commit()
+        preferences = user.preferences
+    await local_runner.sync(preferences)
     yield
+    await local_runner.shutdown()
+    (settings.data_dir / "connection.json").unlink(missing_ok=True)
     await engine.dispose()
 
 
