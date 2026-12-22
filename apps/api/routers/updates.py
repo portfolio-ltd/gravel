@@ -18,11 +18,7 @@ def _current(reported: str | None) -> str:
 async def check(current_user: CurrentUser, current: str | None = None, refresh: bool = False):
     """The newest release and whether it is newer than the running app. `error` says why when GitHub can't be asked."""
     running = _current(current)
-    release, error = None, None
-    try:
-        release = await updates.latest(refresh)
-    except updates.UpdateError as exc:
-        error = str(exc)
+    release, error = await updates.latest(refresh)
     return {
         "current": running,
         "latest": release,
@@ -36,10 +32,9 @@ async def check(current_user: CurrentUser, current: str | None = None, refresh: 
 async def notes(current_user: CurrentUser, version: str | None = None):
     """Release notes for one version (the running one by default); `notes` is null when it has no release."""
     wanted = _current(version)
-    try:
-        release = await updates.release_for(wanted)
-    except updates.UpdateError as exc:
-        raise HTTPException(502, str(exc))
+    release, error = await updates.release_for(wanted)
+    if error:
+        raise HTTPException(502, error)
     return {"version": wanted, "name": release["name"] if release else None,
             "notes": (release["notes"] or None) if release else None, "url": release["url"] if release else None}
 
@@ -47,10 +42,10 @@ async def notes(current_user: CurrentUser, version: str | None = None):
 @router.post("/download", status_code=202)
 async def download(current_user: CurrentUser):
     """Fetch the newest release's installer into the Downloads folder. Poll GET /updates for progress."""
+    release, error = await updates.latest()
+    if not release:
+        raise HTTPException(400, error or "There is no release to download")
     try:
-        release = await updates.latest()
-        if not release:
-            raise updates.UpdateError("There is no release to download")
         return updates.start_download(release)
     except updates.UpdateError as exc:
         raise HTTPException(400, str(exc))

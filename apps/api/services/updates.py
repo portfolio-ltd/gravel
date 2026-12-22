@@ -31,7 +31,11 @@ CACHE_SECONDS = 6 * 3600
 ERROR_CACHE_SECONDS = 600
 MAX_INSTALLER_BYTES = 600 * 1024 * 1024
 
-_VERSION = re.compile(r"v?(\d+)\.(\d+)\.(\d+)")
+# Bounded on purpose: versions arrive in a query string
+_VERSION = re.compile(r"v?(\d{1,5})\.(\d{1,5})\.(\d{1,5})")
+UNREACHABLE = "GitHub could not be reached. Check your connection and try again."
+LIMITED = "GitHub is limiting requests from this network right now. Try again in a while."
+UNWELL = "GitHub did not answer the way it should. Try again later."
 _ASSET_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,150}")
 
 # Tests swap in an httpx.MockTransport here, so no test reaches GitHub
@@ -43,12 +47,13 @@ _download_task: asyncio.Task | None = None
 
 
 class UpdateError(RuntimeError):
-    """The release list could not be read (offline, rate limit, GitHub down)."""
+    """The installer cannot be downloaded or opened; the message is written for the person."""
 
 
 def parse_version(text: str | None) -> tuple[int, int, int] | None:
     """(0, 3, 0) for "0.3.0" or "v0.3.0"; None for anything else, pre-releases included."""
-    match = _VERSION.fullmatch((text or "").strip())
+    text = (text or "").strip()
+    match = _VERSION.fullmatch(text) if len(text) <= 20 else None
     return (int(match[1]), int(match[2]), int(match[3])) if match else None
 
 
@@ -104,49 +109,47 @@ def _client(timeout: float) -> httpx.AsyncClient:
     )
 
 
-async def _ask(path: str, refresh: bool = False) -> dict | None:
-    """A release from GitHub, or None when there is none at that address. Raises UpdateError when unreachable."""
+async def _ask(path: str, refresh: bool = False) -> tuple[dict | None, str | None]:
+    """(release, error) for one release address. The release is None when there is none there;
+    the error says why GitHub could not be asked (offline, rate limit, GitHub down)."""
     cached = _cache.get(path)
     if cached and not refresh:
         when, value, error = cached
         if time.monotonic() - when < (ERROR_CACHE_SECONDS if error else CACHE_SECONDS):
-            if error:
-                raise UpdateError(error)
-            return value
+            return value, error
+    value, error = None, None
     try:
         async with _client(8) as client:
             resp = await client.get(f"{RELEASES_API}/{path}")
     except httpx.HTTPError as exc:
-        error = f"GitHub could not be reached ({type(exc).__name__}). Check your connection and try again."
-        _cache[path] = (time.monotonic(), None, error)
-        raise UpdateError(error)
-    if resp.status_code == 404:
-        _cache[path] = (time.monotonic(), None, None)
-        return None
-    if resp.status_code != 200:
-        error = ("GitHub is limiting requests from this network right now. Try again in a while."
-                 if resp.status_code in (403, 429) else f"GitHub answered {resp.status_code}. Try again later.")
-        _cache[path] = (time.monotonic(), None, error)
-        raise UpdateError(error)
-    try:
-        body = resp.json()
-        value = _release(body) if isinstance(body, dict) else None
-    except ValueError:
-        value = None
-    _cache[path] = (time.monotonic(), value, None)
-    return value
+        logger.info("Update check: GitHub could not be reached (%s)", type(exc).__name__)
+        error = UNREACHABLE
+    else:
+        if resp.status_code == 200:
+            try:
+                body = resp.json()
+                value = _release(body) if isinstance(body, dict) else None
+            except ValueError:
+                error = UNWELL
+        elif resp.status_code in (403, 429):
+            error = LIMITED
+        elif resp.status_code != 404:
+            logger.info("Update check: GitHub answered %s", resp.status_code)
+            error = UNWELL
+    _cache[path] = (time.monotonic(), value, error)
+    return value, error
 
 
-async def latest(refresh: bool = False) -> dict | None:
-    """The newest published release (never a draft or pre-release)."""
+async def latest(refresh: bool = False) -> tuple[dict | None, str | None]:
+    """(the newest published release, never a draft or pre-release; why it could not be asked)."""
     return await _ask("latest", refresh)
 
 
-async def release_for(version: str) -> dict | None:
-    """The release with this version's tag, for "What's new" after an update."""
+async def release_for(version: str) -> tuple[dict | None, str | None]:
+    """(the release with this version's tag, for "What's new" after an update; why it could not be asked)."""
     parsed = parse_version(version)
     if parsed is None:
-        return None
+        return None, None
     return await _ask("tags/v" + ".".join(str(part) for part in parsed))
 
 

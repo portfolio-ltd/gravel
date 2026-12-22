@@ -44,7 +44,7 @@ export function appVersion(): string | null {
 
 /** [0, 3, 0] for "0.3.0" or "v0.3.0"; null for anything else. */
 export function parseVersion(text: string | null | undefined): [number, number, number] | null {
-  const match = /^v?(\d+)\.(\d+)\.(\d+)$/.exec((text ?? "").trim())
+  const match = /^v?(\d{1,5})\.(\d{1,5})\.(\d{1,5})$/.exec((text ?? "").trim())
   return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null
 }
 
