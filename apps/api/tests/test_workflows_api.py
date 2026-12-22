@@ -101,12 +101,3 @@ async def test_delete_workflow_in_use_409(client: AsyncClient, auth_headers: dic
     assert resp.status_code == 200
     resp = await client.delete(f"/api/workflows/{wf['id']}", headers=auth_headers)
     assert resp.status_code == 204
-
-
-async def test_workflows_scoped_to_owner(client: AsyncClient, auth_headers: dict):
-    await _create_workflow(client, auth_headers)
-    resp = await client.post("/api/auth/signup", json={
-        "name": "Other", "email": "other-wf@test.dev", "password": "secret123",
-    })
-    other = {"Authorization": f"Bearer {resp.json()['access_token']}"}
-    assert (await client.get("/api/workflows", headers=other)).json() == []

@@ -49,13 +49,3 @@ async def test_start_without_runtime_uses_in_process_executor(client: AsyncClien
     resp = await client.post(f"/api/projects/{pid}/tasks/{task['id']}/start", headers=auth_headers)
     assert resp.status_code == 202
     assert resp.json()["executor"] == "in_process"
-
-
-async def test_start_is_org_scoped(client: AsyncClient, auth_headers: dict, project: dict):
-    task = await _task(client, auth_headers, project["id"], "Private")
-    resp = await client.post("/api/auth/signup", json={
-        "name": "Outsider", "email": "outsider@test.dev", "password": "testpass123",
-    })
-    other = {"Authorization": f"Bearer {resp.json()['access_token']}"}
-    resp = await client.post(f"/api/projects/{project['id']}/tasks/{task['id']}/start", headers=other)
-    assert resp.status_code == 404

@@ -5,10 +5,8 @@ import tempfile
 # Test environment must be pinned before importing the app/config
 _tmp_db = os.path.join(tempfile.mkdtemp(prefix="gravel-test-"), "test.db")
 os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{_tmp_db}"
-os.environ["REDIS_URL"] = ""
-os.environ["SECRET_KEY"] = "test-secret-key"
+os.environ["LOCAL_TOKEN"] = "test-local-token"
 os.environ["ENCRYPTION_KEY"] = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
-os.environ["RUNTIME_MODE"] = "simulated"
 os.environ["CODE_GRAPH_AUTO_BUILD"] = "false"  # never reach GitHub from tests
 os.environ["UPLOAD_DIR"] = tempfile.mkdtemp(prefix="gravel-test-uploads-")
 
@@ -45,15 +43,8 @@ async def client():
 
 @pytest_asyncio.fixture
 async def auth_headers(client: AsyncClient):
-    resp = await client.post("/api/auth/signup", json={
-        "name": "Test Admin",
-        "email": "admin@test.dev",
-        "password": "testpass123",
-        "role": "admin",
-    })
-    assert resp.status_code in (200, 201), resp.text
-    token = resp.json()["access_token"]
-    return {"Authorization": f"Bearer {token}"}
+    """The desktop app's local token: every call with it acts as the one local user."""
+    return {"Authorization": "Bearer test-local-token"}
 
 
 @pytest_asyncio.fixture

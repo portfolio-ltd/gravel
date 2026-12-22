@@ -1,4 +1,4 @@
-"""API tokens, device login, local runners and keyless model calls through a runner."""
+"""Local runners and keyless model calls through a runner."""
 import asyncio
 from datetime import datetime, timedelta, timezone
 
@@ -13,9 +13,8 @@ from services.llm import call_llm, pick_provider
 
 
 async def _token(client: AsyncClient, headers: dict, name: str = "laptop") -> dict:
-    resp = await client.post("/api/users/me/tokens", json={"name": name}, headers=headers)
-    assert resp.status_code == 201, resp.text
-    return resp.json()
+    """Runners register as the local user, with the desktop app's own token."""
+    return {"token": headers["Authorization"].removeprefix("Bearer ")}
 
 
 async def _register(client: AsyncClient, token: str, **body) -> dict:
@@ -27,46 +26,6 @@ async def _register(client: AsyncClient, token: str, **body) -> dict:
 
 # ── API tokens and device login ───────────────────────────────────────────────
 
-async def test_api_token_authenticates_until_revoked(client: AsyncClient, auth_headers: dict):
-    created = await _token(client, auth_headers)
-    assert created["token"].startswith("grv_") and created["prefix"] == created["token"][:12]
-    bearer = {"Authorization": f"Bearer {created['token']}"}
-    assert (await client.get("/api/auth/me", headers=bearer)).json()["email"] == "admin@test.dev"
-
-    listed = (await client.get("/api/users/me/tokens", headers=auth_headers)).json()
-    assert [t["name"] for t in listed] == ["laptop"] and "token" not in listed[0]
-
-    assert (await client.delete(f"/api/users/me/tokens/{created['id']}", headers=auth_headers)).status_code == 204
-    assert (await client.get("/api/auth/me", headers=bearer)).status_code == 401
-    assert (await client.get("/api/auth/me", headers={"Authorization": "Bearer grv_nope"})).status_code == 401
-
-
-async def test_device_login_flow(client: AsyncClient, auth_headers: dict):
-    start = (await client.post("/api/auth/device/start", json={"client_name": "gravel CLI"})).json()
-    assert start["verification_uri_complete"].endswith(f"/cli?code={start['user_code']}")
-    poll = {"device_code": start["device_code"]}
-    assert (await client.post("/api/auth/device/token", json=poll)).json() == {"status": "pending"}
-
-    # The signed-in user looks the code up (any spacing/case) and approves it
-    loose = start["user_code"].replace("-", " ").lower()
-    info = (await client.get(f"/api/auth/device/{loose}", headers=auth_headers)).json()
-    assert info["client_name"] == "gravel CLI" and info["status"] == "pending"
-    resp = await client.post("/api/auth/device/decision", json={"user_code": loose, "approve": True}, headers=auth_headers)
-    assert resp.status_code == 200, resp.text
-
-    granted = (await client.post("/api/auth/device/token", json=poll)).json()
-    assert granted["status"] == "approved" and granted["access_token"].startswith("grv_")
-    me = await client.get("/api/auth/me", headers={"Authorization": f"Bearer {granted['access_token']}"})
-    assert me.status_code == 200
-    # The token is handed out once
-    assert (await client.post("/api/auth/device/token", json=poll)).json() == {"status": "expired"}
-
-    # A denied login never yields a token
-    other = (await client.post("/api/auth/device/start", json={})).json()
-    await client.post("/api/auth/device/decision", json={"user_code": other["user_code"], "approve": False},
-                      headers=auth_headers)
-    assert (await client.post("/api/auth/device/token", json={"device_code": other["device_code"]})).json() == {"status": "denied"}
-    assert (await client.get(f"/api/auth/device/{start['user_code']}", headers=auth_headers)).status_code == 404
 
 
 # ── Local runners ─────────────────────────────────────────────────────────────
@@ -83,7 +42,7 @@ async def test_personal_runner_only_takes_its_owners_runs(client: AsyncClient, a
         await db.commit()
 
     runner = await _register(client, token, executor="codex")
-    assert runner["scope"] == "mine" and runner["engineer_name"] == "Test's mbp"
+    assert runner["scope"] == "mine" and runner["engineer_name"].endswith("'s mbp")
     rt = {"Authorization": f"Bearer {runner['runtime_token']}"}
     for p in (mine, theirs):
         assert (await client.post(f"/api/agent/run/{p['id']}", headers=auth_headers)).status_code == 202

@@ -1,4 +1,3 @@
-import secrets
 from functools import lru_cache
 from pathlib import Path
 
@@ -20,33 +19,18 @@ def _find_env_file() -> list[str]:
 class Settings(BaseSettings):
     # ── Database ──────────────────────────────────────────────────────────────
     DATABASE_URL: str = "sqlite+aiosqlite:///./gravel.db"
-    DATABASE_SSL: str = ""  # set to "require" for managed Postgres (e.g. Supabase)
 
-    # ── Redis (optional) ──────────────────────────────────────────────────────
-    REDIS_URL: str = ""
-
-    # ── JWT ───────────────────────────────────────────────────────────────────
-    SECRET_KEY: str = secrets.token_hex(32)
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
-    REFRESH_TOKEN_EXPIRE_DAYS: int = 30
+    # ── Local access ──────────────────────────────────────────────────────────
+    # The desktop app generates this per install and passes it to its window and
+    # runner; calls without it are refused. Empty (development) accepts any caller,
+    # so only run that way bound to localhost.
+    LOCAL_TOKEN: str = ""
 
     # ── Encryption ────────────────────────────────────────────────────────────
     ENCRYPTION_KEY: str = ""
 
     # ── CORS ──────────────────────────────────────────────────────────────────
-    ALLOWED_ORIGINS: str = "http://localhost:3000"
-
-    # ── Email (SMTP) ──────────────────────────────────────────────────────────
-    # Leave SMTP_HOST empty to run without email: verification/reset links are
-    # logged to the API log instead of sent (dev mode).
-    SMTP_HOST: str = ""
-    SMTP_PORT: int = 587
-    SMTP_USER: str = ""
-    SMTP_PASSWORD: str = ""
-    SMTP_FROM: str = "Gravel <no-reply@gravel.dev>"
-    SMTP_TLS: bool = True
-    # Base URL of the web app, used to build email links
-    WEB_BASE_URL: str = "http://localhost:3000"
+    ALLOWED_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
 
     # ── LLM defaults ──────────────────────────────────────────────────────────
     # Model used when a stage/engineer/project doesn't name one (precedence in
@@ -59,17 +43,9 @@ class Settings(BaseSettings):
     DEBUG: bool = False
     UPLOAD_DIR: str = "./uploads"
 
-    # ── Engineer runtimes ─────────────────────────────────────────────────────
-    # "docker" launches real containers; "simulated" records runtimes in the DB
-    # and lets the in-process agent loop execute runs (no Docker required).
-    RUNTIME_MODE: str = "docker"
-    RUNTIME_IMAGE: str = "gravel-engineer:latest"
-    RUNTIME_IMAGE_CONTEXT_PATH: str = ""  # defaults to <repo>/apps/runtime when empty
-    RUNTIME_DOCKER_NETWORK: str = ""      # e.g. gravel_default when API runs in compose
-    RUNTIME_API_BASE_URL: str = "http://host.docker.internal:8000"
-    RUNTIME_POLL_INTERVAL_SECONDS: int = 15
+    # ── Runners ───────────────────────────────────────────────────────────────
+    RUNTIME_POLL_INTERVAL_SECONDS: int = 5
     RUNTIME_HEARTBEAT_INTERVAL_SECONDS: int = 60
-    RUNTIME_EXECUTOR: str = "opencode"    # opencode | claude-code (needs an Anthropic model) | llm
 
     # ── Code graph ────────────────────────────────────────────────────────────
     # Map a project's repository when it is created with (or switched to) a repo
@@ -79,22 +55,6 @@ class Settings(BaseSettings):
     # ── Local runners ─────────────────────────────────────────────────────────
     # How long a keyless model call waits for the user's runner to answer
     RUNNER_JOB_TIMEOUT_SECONDS: int = 240
-
-    # ── Git integrations ──────────────────────────────────────────────────────
-    GITHUB_CLIENT_ID: str = ""
-    GITHUB_CLIENT_SECRET: str = ""
-    GITLAB_CLIENT_ID: str = ""
-    GITLAB_CLIENT_SECRET: str = ""
-    GITLAB_BASE_URL: str = "https://gitlab.com"
-    BITBUCKET_CLIENT_ID: str = ""
-    BITBUCKET_CLIENT_SECRET: str = ""
-    GITEA_BASE_URL: str = "http://localhost:3001"
-    GITEA_ADMIN_TOKEN: str = ""
-
-    # ── Deploy environments ───────────────────────────────────────────────────
-    AWS_DEFAULT_REGION: str = "us-east-1"
-    GCP_PROJECT_ID: str = ""
-    AZURE_SUBSCRIPTION_ID: str = ""
 
     model_config = {
         "env_file": _find_env_file(),

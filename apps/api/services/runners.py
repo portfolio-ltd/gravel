@@ -31,8 +31,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from config import settings
 from db.session import AsyncSessionLocal
 from dependencies import hash_runtime_token
-from models.api_token import LlmJob
 from models.engineer import Engineer, EngineerRuntime, EngineerStatus
+from models.llm_job import LlmJob
 from models.user import User
 
 RUNNER_STALE = timedelta(seconds=180)

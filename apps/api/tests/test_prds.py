@@ -114,12 +114,3 @@ async def test_prd_split_with_mocked_parser(client: AsyncClient, auth_headers: d
     resp = await client.post(f"/api/prds/{prd['id']}/split", headers=auth_headers)
     assert resp.status_code == 200
     assert resp.json()["task_titles"] == ["Task A", "Task B"]
-
-
-async def test_prds_scoped_to_org(client: AsyncClient, auth_headers: dict):
-    await _prd(client, auth_headers, title="Private PRD")
-    resp = await client.post("/api/auth/signup", json={
-        "name": "Other", "email": "other-prd@test.dev", "password": "secret123",
-    })
-    other = {"Authorization": f"Bearer {resp.json()['access_token']}"}
-    assert (await client.get("/api/prds", headers=other)).json() == []

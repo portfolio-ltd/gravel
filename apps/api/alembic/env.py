@@ -51,8 +51,6 @@ def do_run_migrations(connection: Connection) -> None:
 
 async def run_async_migrations() -> None:
     connect_args = {}
-    if not IS_SQLITE and settings.DATABASE_SSL:
-        connect_args = {"ssl": settings.DATABASE_SSL}
     connectable = async_engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",

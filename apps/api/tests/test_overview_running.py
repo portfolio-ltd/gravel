@@ -89,16 +89,3 @@ async def test_stale_and_typical_duration(client: AsyncClient, auth_headers: dic
     assert metrics["stages_completed_prev_week"] == 1
     assert metrics["agent_seconds_week"] == (4 + 6 + 50) * 60
     assert metrics["agent_seconds_prev_week"] == 30 * 60
-
-
-async def test_running_is_org_scoped(client: AsyncClient, auth_headers: dict, project: dict):
-    pid = project["id"]
-    await client.post(f"/api/projects/{pid}/tasks", json={"title": "Private", "position": 0}, headers=auth_headers)
-    await _launch(client, auth_headers)
-    await client.post(f"/api/agent/run/{pid}", headers=auth_headers)
-
-    resp = await client.post("/api/auth/signup", json={
-        "name": "Outsider", "email": "outsider@test.dev", "password": "testpass123",
-    })
-    other = {"Authorization": f"Bearer {resp.json()['access_token']}"}
-    assert (await client.get("/api/overview/running", headers=other)).json() == []

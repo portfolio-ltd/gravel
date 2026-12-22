@@ -6,9 +6,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from db.session import AsyncSessionLocal
+from dependencies import is_local_token
 from models.project import Project
 from services import ws_manager
-from services.auth import decode_access_token, get_user_by_id
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["websocket"])
@@ -18,20 +18,13 @@ router = APIRouter(tags=["websocket"])
 async def websocket_endpoint(
     websocket: WebSocket,
     project_id: str,
-    token: str = Query(...),
+    token: str = Query(""),
 ):
-    # Authenticate via token query param
-    user_id = decode_access_token(token)
-    if not user_id:
+    if not is_local_token(token):
         await websocket.close(code=4001)
         return
 
     async with AsyncSessionLocal() as db:
-        user = await get_user_by_id(db, user_id)
-        if not user:
-            await websocket.close(code=4001)
-            return
-
         await websocket.accept()
         await ws_manager.connect(project_id, websocket)
 

@@ -8,7 +8,6 @@ from db.base import new_uuid
 from models.engineer import Engineer, EngineerRuntime, EngineerStatus
 from models.task_run import TaskRun
 from models.user import User
-from services import runtime_manager
 
 STALE_HEARTBEAT_SECONDS = 90
 
@@ -93,7 +92,7 @@ async def launch_engineer(db: AsyncSession, engineer_id: str, owner: User, organ
     )
     db.add(runtime)
     await db.flush()
-    token = await runtime_manager.start_runtime(db, eng, runtime, owner)
+    token = _mint_token(runtime)
     eng.status = EngineerStatus.running
     await db.flush()
     return runtime, token
@@ -147,14 +146,13 @@ async def restart_runtime(db: AsyncSession, runtime_id: str, owner: User, organi
     rt.stopped_at = None
     rt.started_at = datetime.now(timezone.utc)
     rt.last_heartbeat_at = None
-    token = await runtime_manager.start_runtime(db, eng, rt, owner)
+    token = _mint_token(rt)
     eng.status = EngineerStatus.running
     await db.flush()
     return rt, token
 
 
 async def _deactivate_runtime(db: AsyncSession, rt: EngineerRuntime, now: datetime) -> None:
-    await runtime_manager.stop_runtime_container(rt)
     rt.is_active = False
     rt.stopped_at = now
     rt.runtime_token_hash = None
@@ -187,3 +185,13 @@ def _update_status(eng: Engineer) -> None:
             eng.status = EngineerStatus.error
             return
     eng.status = EngineerStatus.running
+
+
+def _mint_token(runtime: EngineerRuntime) -> str:
+    """A one-time bearer token for a runtime; only its SHA-256 is stored."""
+    import secrets
+
+    from dependencies import hash_runtime_token
+    token = secrets.token_urlsafe(32)
+    runtime.runtime_token_hash = hash_runtime_token(token)
+    return token
