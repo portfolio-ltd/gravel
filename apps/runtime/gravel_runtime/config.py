@@ -24,7 +24,8 @@ class RuntimeConfig(BaseSettings):
     github_token: str = ""
     git_ssh: bool = False  # clone GitHub repos over SSH (your own keys) instead of HTTPS
 
-    model_config = {"env_prefix": "GRAVEL_"}
+    # model_provider / model_name are ours; pydantic would warn about its own "model_" prefix
+    model_config = {"env_prefix": "GRAVEL_", "protected_namespaces": ()}
 
 
 config = RuntimeConfig()
