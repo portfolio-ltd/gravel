@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { projectNameFor, repoUrlOf, runnerCommands } from "./quickStart"
+import { projectNameFor, repoUrlOf } from "./quickStart"
 
 describe("quickStart helpers", () => {
   it("normalizes repository input", () => {
@@ -13,12 +13,5 @@ describe("quickStart helpers", () => {
     expect(projectNameFor("acme/web-app")).toBe("web-app")
     expect(projectNameFor("https://github.com/acme/site.io")).toBe("site")
     expect(projectNameFor("")).toBe("My first project")
-  })
-
-  it("builds the three runner commands for this server", () => {
-    const cmds = runnerCommands("https://api.example.com", "codex")
-    expect(cmds).toHaveLength(3)
-    expect(cmds[1]).toBe("gravel login --server https://api.example.com")
-    expect(cmds[2]).toBe("gravel work --executor codex")
   })
 })

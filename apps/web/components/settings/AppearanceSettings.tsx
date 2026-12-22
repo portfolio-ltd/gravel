@@ -1,14 +1,11 @@
 "use client"
 
-import { useEffect, useState } from "react"
 import { Check, Laptop, Moon, PanelLeft, PanelTop, RotateCcw, Sun } from "lucide-react"
 import { toast } from "sonner"
 import { usePreferences } from "@/contexts/PreferencesContext"
-import { useOrg } from "@/contexts/OrgContext"
-import { useUpdateOrg } from "@/hooks/useOrganizations"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Field, Input, Segmented, Switch } from "@/components/ui/form"
+import { Field, Segmented, Switch } from "@/components/ui/form"
 import { SectionCard } from "@/components/ui/page"
 import { ACCENT_PRESETS, DEFAULT_ACCENT, type BoardCardFields, type FontChoice, type ThemeMode } from "@/lib/theme"
 import { cn } from "@/lib/utils"
@@ -86,60 +83,6 @@ function Preview() {
         <Button size="sm" variant="outline">Request changes</Button>
       </div>
     </div>
-  )
-}
-
-function OrgBranding() {
-  const { activeOrg } = useOrg()
-  const updateOrg = useUpdateOrg()
-  const [brandName, setBrandName] = useState("")
-  const [accent, setAccent] = useState<string>("")
-
-  useEffect(() => {
-    setBrandName(activeOrg?.appearance?.brandName ?? "")
-    setAccent(activeOrg?.appearance?.accent ?? "")
-  }, [activeOrg])
-
-  if (!activeOrg || activeOrg.role !== "admin") return null
-
-  async function save() {
-    if (!activeOrg) return
-    try {
-      await updateOrg.mutateAsync({
-        id: activeOrg.id,
-        appearance: { brandName: brandName.trim() || null, accent: accent || null },
-      })
-      toast.success("Organization branding saved")
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not save branding")
-    }
-  }
-
-  return (
-    <SectionCard
-      title="Organization branding"
-      description={`Defaults for everyone in ${activeOrg.name}. Members can still pick their own accent.`}
-      actions={<Button size="sm" onClick={save} disabled={updateOrg.isPending}>Save branding</Button>}
-    >
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Product name in the sidebar" hint="Leave empty to show “Gravel”.">
-          <Input value={brandName} maxLength={40} onChange={(e) => setBrandName(e.target.value)} placeholder="Gravel" />
-        </Field>
-        <Field label="Default accent">
-          <div className="flex items-center gap-2">
-            <input
-              type="color"
-              aria-label="Organization accent color"
-              value={accent || DEFAULT_ACCENT}
-              onChange={(e) => setAccent(e.target.value)}
-              className="h-9 w-12 cursor-pointer rounded-lg border bg-background p-1"
-            />
-            <Input value={accent} onChange={(e) => setAccent(e.target.value)} placeholder={DEFAULT_ACCENT} className="font-mono" />
-            {accent && <Button variant="ghost" size="sm" onClick={() => setAccent("")}>Clear</Button>}
-          </div>
-        </Field>
-      </div>
-    </SectionCard>
   )
 }
 
@@ -298,8 +241,6 @@ export default function AppearanceSettings() {
           </p>
         </div>
       </div>
-
-      <OrgBranding />
     </div>
   )
 }

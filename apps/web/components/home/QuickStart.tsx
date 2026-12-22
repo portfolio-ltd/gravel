@@ -2,67 +2,59 @@
 
 import { useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { KeyRound, Laptop, Loader2, Play, Sparkles } from "lucide-react"
+import { Loader2, Play } from "lucide-react"
 import { toast } from "sonner"
-import { useAuth } from "@/contexts/AuthContext"
 import { usePreferences } from "@/contexts/PreferencesContext"
 import { useMeta } from "@/hooks/useSdlc"
-import { useApiKeys } from "@/hooks/useUsers"
+import { useApiKeys, useEngine } from "@/hooks/useUsers"
 import { errorDetail } from "@/hooks/useTaskExtras"
-import { CommandList } from "@/components/home/ConnectEngineer"
+import { EnginePicker, prefsForEngine, type EngineId } from "@/components/settings/EngineSettings"
 import { Button } from "@/components/ui/button"
 import { Field, Input, Select } from "@/components/ui/form"
 import { apiFetch } from "@/lib/api"
 import { splitRequest } from "@/lib/askBox"
-import { type EngineerChoice, projectNameFor, repoUrlOf, runnerCommands } from "@/lib/quickStart"
+import { projectNameFor, repoUrlOf } from "@/lib/quickStart"
 import { rememberProject } from "@/lib/recentProjects"
-import { cn } from "@/lib/utils"
 import type { Project, Task } from "@/types"
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
-
-const CHOICES: { id: EngineerChoice; icon: typeof Laptop; title: string; hint: string }[] = [
-  { id: "machine", icon: Laptop, title: "On my machine", hint: "Your Claude Code or Codex sign-in. No API key." },
-  { id: "key", icon: KeyRound, title: "With an API key", hint: "Anthropic, OpenAI or Groq. Runs on this server." },
-  { id: "demo", icon: Sparkles, title: "Just show me", hint: "Simulated output, to see the flow." },
-]
-
 /**
- * First run, one screen: a repository (optional), what to build, and who does the
+ * First run, one screen: what to build, a repository (optional), and who does the
  * work. Creates the project with the recommended workflow, adds the task and starts
  * it. Everything it sets can be changed later from the project and Settings.
  */
 export default function QuickStart({ onStarted }: { onStarted: (projectId: string, taskId: string) => void }) {
   const qc = useQueryClient()
-  const { user } = useAuth()
   const { prefs, update } = usePreferences()
   const { data: meta } = useMeta()
-  const { data: keys } = useApiKeys(user?.id)
+  const { data: keys } = useApiKeys()
+  const { data: status } = useEngine()
   const savedKey = !!(keys && (keys.anthropic || keys.openai || keys.groq))
   const [repo, setRepo] = useState("")
   const [request, setRequest] = useState("")
-  const [choice, setChoice] = useState<EngineerChoice>("machine")
+  const [picked, setPicked] = useState<EngineId | null>(null)
   const [provider, setProvider] = useState<"anthropic" | "openai" | "groq">("anthropic")
   const [apiKey, setApiKey] = useState("")
   const [busy, setBusy] = useState(false)
+  // Default to an AI CLI that is installed here; otherwise an API key
+  const choice: EngineId = picked ?? (status?.installed["claude-code"] ? "claude-code" : status?.installed.codex ? "codex" : "key")
 
   const { title, description } = splitRequest(request)
-  const needsKey = choice === "key" && !savedKey && !apiKey.trim()
-  const ready = title.length > 0 && !needsKey && !busy
+  const ready = title.length > 0 && !busy
 
   async function start(e: React.FormEvent) {
     e.preventDefault()
-    if (!ready || !user) return
+    if (!ready) return
     setBusy(true)
     try {
       if (choice === "key" && apiKey.trim()) {
-        await apiFetch(`/api/users/${user.id}/api-keys`, { method: "PUT", body: JSON.stringify({ [provider]: apiKey.trim() }) })
+        await apiFetch("/api/users/me/api-keys", { method: "PUT", body: JSON.stringify({ [provider]: apiKey.trim() }) })
         qc.invalidateQueries({ queryKey: ["api-keys"] })
       }
-      // The API reads runOn when it queues work, so save it before starting (update() alone is debounced)
-      const next = { ...prefs, runOn: choice === "machine" ? ("machine" as const) : null }
-      await apiFetch("/api/users/me/preferences", { method: "PUT", body: JSON.stringify({ preferences: next }) })
-      update({ runOn: next.runOn })
+      // The API reads the engine when it queues work, so save it before starting (update() alone is debounced)
+      const engine = prefsForEngine(choice)
+      await apiFetch("/api/users/me/preferences", { method: "PUT", body: JSON.stringify({ preferences: { ...prefs, ...engine } }) })
+      update(engine)
+      qc.invalidateQueries({ queryKey: ["engine"] })
 
       const template = meta?.workflow_templates.find((t) => t.recommended) ?? meta?.workflow_templates[0]
       const project = await apiFetch<Project>("/api/projects", {
@@ -80,7 +72,7 @@ export default function QuickStart({ onStarted }: { onStarted: (projectId: strin
       for (const key of ["projects", "tasks", "project", "board", "running", "metrics"]) {
         qc.invalidateQueries({ queryKey: [key] })
       }
-      toast.success(choice === "machine" ? "Queued. It starts when your runner is online." : "Started. The first stage is running.")
+      toast.success("Started. The first stage is running.")
       onStarted(project.id, task.id)
     } catch (err) {
       toast.error(errorDetail(err, "Could not start"))
@@ -115,35 +107,7 @@ export default function QuickStart({ onStarted }: { onStarted: (projectId: strin
         </div>
         <div className="space-y-3">
           <p className="text-xs font-medium">Who does the work?</p>
-          <div role="radiogroup" aria-label="Who does the work?" className="space-y-2">
-            {CHOICES.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                role="radio"
-                aria-checked={choice === c.id}
-                onClick={() => setChoice(c.id)}
-                className={cn(
-                  "flex w-full items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors",
-                  choice === c.id ? "border-primary bg-primary/5" : "hover:bg-accent/60",
-                )}
-              >
-                <c.icon className={cn("mt-0.5 h-4 w-4 shrink-0", choice === c.id ? "text-primary" : "text-muted-foreground")} />
-                <span>
-                  <span className="block text-sm font-medium">{c.title}</span>
-                  <span className="block text-xs text-muted-foreground">
-                    {c.id === "key" && savedKey ? "Uses the key you already saved." : c.hint}
-                  </span>
-                </span>
-              </button>
-            ))}
-          </div>
-          {choice === "machine" && (
-            <div className="rounded-lg border bg-muted/30 p-3">
-              <p className="mb-2 text-xs text-muted-foreground">After you press Start, run these in a terminal:</p>
-              <CommandList commands={runnerCommands(API_URL)} />
-            </div>
-          )}
+          <EnginePicker value={choice} onChange={setPicked} installed={status?.installed} />
           {choice === "key" && !savedKey && (
             <div className="grid grid-cols-[8rem_1fr] gap-2">
               <Select value={provider} onChange={(e) => setProvider(e.target.value as typeof provider)} aria-label="Provider">
@@ -151,7 +115,7 @@ export default function QuickStart({ onStarted }: { onStarted: (projectId: strin
                 <option value="openai">OpenAI</option>
                 <option value="groq">Groq</option>
               </Select>
-              <Input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="API key"
+              <Input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="API key (optional: without one you see sample output)"
                 aria-label="API key" autoComplete="off" spellCheck={false} className="font-mono text-xs" />
             </div>
           )}

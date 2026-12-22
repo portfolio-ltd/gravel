@@ -3,23 +3,21 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { ChevronRight, ChevronsUpDown, Folder, Key, Laptop, LogOut, Moon, Palette, Search, Shield, Sun, Zap } from "lucide-react"
+import { ChevronRight, ChevronsUpDown, Folder, Key, Laptop, Moon, Palette, Search, Sun, Zap } from "lucide-react"
 import { useAuth } from "@/contexts/AuthContext"
-import { useOrg } from "@/contexts/OrgContext"
 import { usePreferences } from "@/contexts/PreferencesContext"
 import { useProjects } from "@/hooks/useProjects"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Tooltip } from "@/components/ui/tooltip"
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown"
 import { NAV, isActive, isMorePage, type NavItem } from "@/lib/nav"
 import { RECENT_EVENT, orderRecent, readRecentIds } from "@/lib/recentProjects"
 import { cn, getInitials } from "@/lib/utils"
 
 export function BrandMark({ collapsed = false }: { collapsed?: boolean }) {
-  const { activeOrg } = useOrg()
-  const brand = activeOrg?.appearance?.brandName?.trim() || "Gravel"
+  const brand = "Gravel"
   return (
     <Link href="/home" className="flex min-w-0 items-center gap-2.5" aria-label={`${brand} home`}>
       <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm shadow-primary/30">
@@ -203,7 +201,7 @@ export function ThemeToggle({ className }: { className?: string }) {
 }
 
 export function UserMenu({ compact = false, align = "end" }: { compact?: boolean; align?: "start" | "end" }) {
-  const { user, logout } = useAuth()
+  const { user } = useAuth()
   const router = useRouter()
   return (
     <DropdownMenu>
@@ -219,38 +217,18 @@ export function UserMenu({ compact = false, align = "end" }: { compact?: boolean
           </Avatar>
           {!compact && (
             <>
-              <div className="min-w-0 flex-1 text-left">
-                <p className="truncate text-xs font-medium leading-tight">{user?.name}</p>
-                <p className="truncate text-[10px] text-muted-foreground">{user?.email}</p>
-              </div>
+              <p className="min-w-0 flex-1 truncate text-left text-xs font-medium">{user?.name}</p>
               <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             </>
           )}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align={align} className="w-56">
-        <DropdownMenuLabel>
-          <p className="font-semibold text-foreground">{user?.name}</p>
-          <p className="truncate font-normal text-muted-foreground">{user?.email}</p>
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => router.push("/settings?tab=engine")}>
+          <Key className="h-4 w-4" /> AI engine &amp; keys
+        </DropdownMenuItem>
         <DropdownMenuItem onClick={() => router.push("/settings?tab=appearance")}>
           <Palette className="h-4 w-4" /> Appearance
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => router.push("/settings?tab=models")}>
-          <Key className="h-4 w-4" /> API keys & models
-        </DropdownMenuItem>
-        {user?.role === "admin" && (
-          <DropdownMenuItem onClick={() => router.push("/users")}>
-            <Shield className="h-4 w-4" /> User management
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onClick={async () => { await logout(); router.push("/") }}
-          className="text-destructive focus:text-destructive"
-        >
-          <LogOut className="h-4 w-4" /> Sign out
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

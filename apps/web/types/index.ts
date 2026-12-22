@@ -835,3 +835,14 @@ export interface DeviceLogin {
   status: "pending" | "approved" | "denied" | "consumed"
   expires_at: string
 }
+
+// ── Engine (who does the AI work) ────────────────────────────────────────────
+
+export interface EngineStatus {
+  /** The saved choice: an AI CLI on this machine, an API key, or (no key yet) simulated output */
+  engine: "claude-code" | "codex" | "key"
+  /** The built-in runner process is up */
+  running: boolean
+  executor: string | null
+  installed: { "claude-code": boolean; codex: boolean }
+}

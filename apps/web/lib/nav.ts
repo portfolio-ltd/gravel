@@ -1,6 +1,6 @@
 import {
-  BookOpen, Bot, Building2, FileText, FolderKanban, GitBranch, Inbox, Kanban, LayoutDashboard, Plug, Repeat,
-  Settings, Users, Waypoints, Wrench, type LucideIcon,
+  BookOpen, Bot, FileText, FolderKanban, GitBranch, Inbox, Kanban, LayoutDashboard, Plug, Repeat,
+  Settings, Waypoints, Wrench, type LucideIcon,
 } from "lucide-react"
 
 export interface NavItem {
@@ -33,7 +33,7 @@ export const NAV: NavGroup[] = [
       { href: "/home", label: "Home", icon: LayoutDashboard, hint: "Ask for work, see what is running, and approve what waits on you.", keywords: "dashboard overview approvals", badge: "attention" },
       { href: "/projects", label: "Projects", icon: FolderKanban, hint: "Repositories and their tasks. Start here to give engineers work.", keywords: "repo tasks prd" },
       { href: "/knowledge", label: "Knowledge", icon: BookOpen, hint: "Decisions, patterns and runbooks your engineers read before they work.", keywords: "decisions adr patterns glossary runbooks conventions wiki" },
-      { href: "/settings", label: "Settings", icon: Settings, hint: "Your appearance, API keys, CLI tokens and models.", keywords: "appearance theme api keys models tokens cli" },
+      { href: "/settings", label: "Settings", icon: Settings, hint: "Your AI engine, API keys, models and appearance.", keywords: "appearance theme api keys models tokens cli" },
     ],
   },
   {
@@ -61,8 +61,6 @@ export const NAV: NavGroup[] = [
     more: true,
     items: [
       { href: "/integrations", label: "Integrations", icon: Plug, hint: "Connect GitHub and deploy targets; see what engineers may do with them.", keywords: "github gitlab deploy aws connect" },
-      { href: "/organizations", label: "Organization", icon: Building2, hint: "Members, tags and branding for this organization.", keywords: "members tags branding" },
-      { href: "/users", label: "Team", icon: Users, hint: "Invite people and set their roles.", keywords: "users roles invite", adminOnly: true },
     ],
   },
 ]

@@ -33,6 +33,8 @@ export interface Preferences {
   /** Where AI work runs: "machine" = wait for my `gravel work` runner, never the server.
    *  The API reads this (services/agent.py drain). null = server, with a key or simulated. */
   runOn: "machine" | null
+  /** Which AI CLI the built-in runner uses when runOn is "machine" */
+  executor: "claude-code" | "codex"
   reduceMotion: boolean
   /** Preselected model for new projects; null = the server's DEFAULT_MODEL */
   defaultModel: string | null
@@ -87,6 +89,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   sidebarCollapsed: false,
   navMore: false,
   runOn: null,
+  executor: "claude-code",
   reduceMotion: false,
   defaultModel: null,
   dictationLang: DEFAULT_DICTATION_LANGUAGE,

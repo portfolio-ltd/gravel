@@ -14,14 +14,3 @@ export function projectNameFor(repoInput: string): string {
   const last = url?.split("/").filter(Boolean).pop()
   return last && !last.includes(".") ? last : last?.replace(/\.[a-z]+$/i, "") || "My first project"
 }
-
-/** The three ways AI work can run, in the order a new user should consider them. */
-export type EngineerChoice = "machine" | "key" | "demo"
-
-export function runnerCommands(apiUrl: string, executor: "claude-code" | "codex" = "claude-code"): string[] {
-  return [
-    'pip install "git+https://github.com/portfolio-ltd/gravel#subdirectory=apps/runtime"',
-    `gravel login --server ${apiUrl}`,
-    `gravel work --executor ${executor}`,
-  ]
-}

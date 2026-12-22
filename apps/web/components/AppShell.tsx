@@ -5,46 +5,13 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Bell, ChevronRight, Menu, PanelLeftClose, PanelLeftOpen, Search, X } from "lucide-react"
 import { useAuth } from "@/contexts/AuthContext"
-import { useOrg } from "@/contexts/OrgContext"
 import { usePreferences } from "@/contexts/PreferencesContext"
 import { useAttentionTasks } from "@/hooks/useBoard"
-import OrgSwitcher from "@/components/OrgSwitcher"
 import CommandPalette from "@/components/shell/CommandPalette"
 import { BrandMark, NavGroups, SearchButton, ThemeToggle, UserMenu } from "@/components/shell/ShellParts"
 import { Tooltip } from "@/components/ui/tooltip"
 import { NAV, isActive, isMorePage } from "@/lib/nav"
 import { cn } from "@/lib/utils"
-
-function VerifyEmailBanner() {
-  const [sent, setSent] = useState(false)
-  const [dismissed, setDismissed] = useState(false)
-  if (dismissed) return null
-
-  async function resend() {
-    try {
-      const { apiFetch } = await import("@/lib/api")
-      await apiFetch("/api/auth/resend-verification", { method: "POST" })
-      setSent(true)
-    } catch {
-      /* banner is best-effort */
-    }
-  }
-
-  return (
-    <div className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs text-amber-800">
-      <Bell className="h-3.5 w-3.5 shrink-0" />
-      <span>Please verify your email address.</span>
-      {sent ? (
-        <span className="font-medium">Verification email sent — check your inbox.</span>
-      ) : (
-        <button onClick={resend} className="font-semibold underline hover:no-underline">Resend email</button>
-      )}
-      <button onClick={() => setDismissed(true)} aria-label="Dismiss" className="ml-auto rounded p-0.5 hover:bg-amber-100">
-        <X className="h-3.5 w-3.5" />
-      </button>
-    </div>
-  )
-}
 
 function AttentionBell({ count }: { count: number }) {
   return (
@@ -64,16 +31,13 @@ function AttentionBell({ count }: { count: number }) {
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const { user } = useAuth()
   const pathname = usePathname()
-  const { activeOrg } = useOrg()
-  const { prefs, update, setOrgAppearance } = usePreferences()
+  const { prefs, update } = usePreferences()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const { data: attentionTasks } = useAttentionTasks()
   const attentionCount = attentionTasks?.length ?? 0
   const collapsed = prefs.sidebarCollapsed
 
-  // The active org's branding is the default accent for members who haven't picked one
-  useEffect(() => { setOrgAppearance(activeOrg?.appearance ?? null) }, [activeOrg, setOrgAppearance])
   useEffect(() => { setMobileOpen(false) }, [pathname])
 
   const currentLabel = NAV.flatMap((g) => g.items).find((i) => isActive(pathname, i.href))?.label
@@ -89,7 +53,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
         <div className="space-y-3 px-3 pb-3">
-          <OrgSwitcher />
           <SearchButton onClick={() => { setMobileOpen(false); setPaletteOpen(true) }} />
         </div>
         <div className="flex-1 overflow-y-auto px-3 pb-4">
@@ -112,7 +75,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <Menu className="h-4 w-4" />
           </button>
           <BrandMark />
-          <div className="hidden w-44 md:block"><OrgSwitcher /></div>
           <nav className="no-scrollbar ml-2 hidden items-center gap-0.5 overflow-x-auto md:flex">
             {[...primary, ...secondary].map((item) => {
               const active = isActive(pathname, item.href)
@@ -155,7 +117,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           <ThemeToggle />
           <UserMenu compact />
         </header>
-        {user && user.email_verified_at === null && <VerifyEmailBanner />}
         <main className="flex-1 overflow-hidden">{children}</main>
         {mobileDrawer}
         <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
@@ -186,7 +147,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           )}
         </div>
         <div className={cn("space-y-2 pb-3", collapsed ? "flex flex-col items-center px-2" : "px-3")}>
-          {!collapsed && <OrgSwitcher />}
           <SearchButton onClick={() => setPaletteOpen(true)} collapsed={collapsed} />
         </div>
         <div className={cn("flex-1 overflow-y-auto pb-4", collapsed ? "px-2" : "px-3")}>
@@ -228,7 +188,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </button>
           <AttentionBell count={attentionCount} />
         </header>
-        {user && user.email_verified_at === null && <VerifyEmailBanner />}
         <main className="flex-1 overflow-hidden">{children}</main>
       </div>
       {mobileDrawer}
