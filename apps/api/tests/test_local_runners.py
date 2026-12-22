@@ -143,3 +143,23 @@ async def test_run_on_my_machine_waits_even_without_a_runner_yet(client: AsyncCl
     payload = (await client.post("/api/agent/poll-next-task",
                                  headers={"Authorization": f"Bearer {runner['runtime_token']}"})).json()
     assert payload["task"]["id"] == task["id"]
+
+
+async def test_switching_the_engine_off_lets_the_runner_sign_off(client: AsyncClient, auth_headers: dict, monkeypatch):
+    """Saving the engine choice stops the runner, and the stopping runner reports back
+    over HTTP while that save is still in flight: the save must not hold the database."""
+    from services import local_runner
+    from tests.conftest import start_runner
+
+    _, runner_headers = await start_runner(client, auth_headers)
+    seen: dict = {}
+
+    async def sync(preferences):
+        seen["stop"] = (await client.post("/api/agent/runner/stop", headers=runner_headers)).status_code
+        return local_runner.status()
+
+    monkeypatch.setattr(local_runner, "sync", sync)
+    resp = await client.put("/api/users/me/preferences", json={"preferences": {"runOn": None}}, headers=auth_headers)
+    assert resp.status_code == 200, resp.text
+    assert seen["stop"] < 300
+    assert (await client.get("/api/users/me/preferences", headers=auth_headers)).json()["preferences"] == {"runOn": None}

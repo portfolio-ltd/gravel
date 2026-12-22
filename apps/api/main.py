@@ -63,6 +63,7 @@ async def lifespan(app: FastAPI):
     from services import agent as agent_svc
     from services import backup, local_runner
     from services import runners as runner_svc
+    from services.organizations import local_org
     from services.users import local_user
 
     await asyncio.to_thread(upgrade)
@@ -73,7 +74,10 @@ async def lifespan(app: FastAPI):
     async def recover(restarted: bool = False) -> dict | None:
         """Requeue runs whose worker is gone, and let the in-process executor pick them up."""
         async with AsyncSessionLocal() as db:
+            # The person and their workspace exist before the first request, so the
+            # window's opening burst of calls never races to create them
             user = await local_user(db)
+            await local_org(db)
             waiting = await runner_svc.recover(db, restarted=restarted)
             await db.commit()
             for project_id in waiting:

@@ -35,7 +35,9 @@ async def put_preferences(body: PreferencesIn, current_user: CurrentUser, db: DB
         raise HTTPException(status_code=413, detail="Preferences are too large")
     current_user.preferences = body.preferences
     db.add(current_user)
-    await db.flush()
+    # Committed before the runner is stopped or started: a stopping runner reports
+    # back over HTTP, and that request must not wait on this one for the database
+    await db.commit()
     await local_runner.sync(body.preferences)  # the engine choice lives in preferences
     return PreferencesOut(preferences=current_user.preferences)
 
