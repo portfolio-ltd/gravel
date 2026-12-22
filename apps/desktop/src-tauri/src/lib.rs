@@ -195,7 +195,7 @@ fn free_port(preferred: u16) -> Result<u16, AnyError> {
 
 fn new_token() -> Result<String, AnyError> {
     let mut bytes = [0u8; 32];
-    getrandom::getrandom(&mut bytes).map_err(|err| format!("no secure random source: {err}"))?;
+    getrandom::fill(&mut bytes).map_err(|err| format!("no secure random source: {err}"))?;
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
