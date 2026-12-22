@@ -17,6 +17,8 @@ import EngineerAvatar from "@/components/EngineerAvatar"
 import TaskOpener from "@/components/TaskOpener"
 import AskBox from "@/components/home/AskBox"
 import ConnectEngineer from "@/components/home/ConnectEngineer"
+import BackupPrompt from "@/components/home/BackupPrompt"
+import GettingStarted from "@/components/onboarding/GettingStarted"
 import QuickStart from "@/components/home/QuickStart"
 import RunningNow from "@/components/home/RunningNow"
 import GateActions from "@/components/sdlc/GateActions"
@@ -241,9 +243,13 @@ export default function HomePage() {
         {!firstRun && <AskBox onOpenTask={(projectId, taskId) => setOpenTask({ projectId, taskId })} />}
       </div>
 
+      <BackupPrompt className="mb-6" />
+
       {firstRun
         ? <QuickStart onStarted={(projectId, taskId) => setOpenTask({ projectId, taskId })} />
         : <ConnectEngineer className="mb-6" />}
+
+      <GettingStarted className="mb-6" />
 
       {customizing && (
         <section className="surface mb-6 p-4 animate-slide-in">

@@ -97,7 +97,8 @@ apps/api/
 - **TaskDocument** — versioned stage documents (analysis, spec, plan,
   scenarios, review, verification, notes).
 - **OpenQuestion** — question, owner, status (open/answered/deferred/dismissed),
-  blocking flag, answer.
+  blocking flag, answer options (from the stage that raised it, or suggested
+  on request), answer.
 - **KnowledgeEntry** — workspace- or project-scoped decision / pattern / glossary /
   runbook / convention / wiki page with status proposed → accepted (decisions
   get numbers), a unique **slug** for `[[wikilinks]]`, and an optional parent.
@@ -151,6 +152,20 @@ Query caches.
   (`executor.cli_env`), so an agent does not inherit the launch token. An agent
   still runs as the same OS user and could read `connection.json`; approval
   gates are a review step, not a sandbox.
+
+## Updates
+
+`services/updates.py` asks GitHub's public API for the repository's latest
+release (`GET /api/updates`, answers cached for six hours) and compares its tag
+with the version the shell reports (`window.gravel.version`). Nothing else is
+sent, and with the "Check for updates" preference off the UI never calls it.
+`POST /api/updates/download` streams the release's installer for this platform
+into `~/Downloads`, accepts it only when its size and SHA-256 match what GitHub
+publishes for the asset, and `POST /api/updates/open` opens it. Gravel does not
+replace itself: the person quits and installs the new copy, and the data folder
+is untouched. `GET /api/updates/notes` returns one version's release notes for
+"What's new" after an update (`components/updates/Updates.tsx`; the last
+version seen is a saved preference).
 
 ## The data folder
 

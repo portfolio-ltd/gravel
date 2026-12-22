@@ -83,13 +83,18 @@ def execute_run(client: GravelClient, payload: dict) -> None:
                         f"Gravel task {task['id'][:8]}: {stage['name'] if stage else phase} — {task['title'][:60]}",
                     )
                     client.post_log(run_id, f"Branch {actual_branch} pushed ({'new commit' if pushed else 'no new commit'}).")
+                    if workspace.is_local(project["repo_url"]):
+                        base = project.get("default_branch") or "main"
+                        client.post_log(run_id, f"The branch is in {project['repo_url']} now. Review it there with: "
+                                                f"git diff {base}...{actual_branch}")
                 except Exception as exc:
                     client.post_log(run_id, f"Push failed: {exc}", level="error")
                     outcome_type = "blocked"
                     result["blocking_reason"] = f"Could not push branch: {exc}"
             # PR: fixed-pipeline build always; stage runs only when they actually committed
+            # A folder on this computer has no pull requests: the branch in it is the result
             want_pr = outcome_type == "build_complete" and project.get("repo_url") and actual_branch \
-                and (pushed if stage else phase == "build")
+                and not workspace.is_local(project["repo_url"]) and (pushed if stage else phase == "build")
             if want_pr:
                 pr_url = github.create_or_get_pull_request(
                     project["repo_url"], actual_branch, project.get("default_branch") or "main",
@@ -108,6 +113,7 @@ def execute_run(client: GravelClient, payload: dict) -> None:
             "tokens_in": result.get("tokens_in"),
             "tokens_out": result.get("tokens_out"),
             "model": model if (result.get("tokens_in") or result.get("tokens_out")) else None,
+            "cost_usd": result.get("cost_usd"),
             **{key: result[key] for key in executor.STRUCTURED_FIELDS if result.get(key)},
         })
         logger.info("run %s finished: %s", run_id, outcome_type)

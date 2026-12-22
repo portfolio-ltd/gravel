@@ -8,6 +8,7 @@ import { usePreferences } from "@/contexts/PreferencesContext"
 import { useMeta } from "@/hooks/useSdlc"
 import { useApiKeys, useEngine } from "@/hooks/useUsers"
 import { errorDetail } from "@/hooks/useTaskExtras"
+import { FolderStatus, useFolderCheck } from "@/components/projects/FolderStatus"
 import { EnginePicker, prefsForEngine, type EngineId } from "@/components/settings/EngineSettings"
 import { Button } from "@/components/ui/button"
 import { Field, Input, Select } from "@/components/ui/form"
@@ -18,7 +19,7 @@ import { rememberProject } from "@/lib/recentProjects"
 import type { Project, Task } from "@/types"
 
 /**
- * First run, one screen: what to build, a repository (optional), and who does the
+ * First run, one screen: what to build, existing code (optional: a folder or a repository), and who does the
  * work. Creates the project with the recommended workflow, adds the task and starts
  * it. Everything it sets can be changed later from the project and Settings.
  */
@@ -30,6 +31,7 @@ export default function QuickStart({ onStarted }: { onStarted: (projectId: strin
   const { data: status } = useEngine()
   const savedKey = !!(keys && (keys.anthropic || keys.openai || keys.groq))
   const [repo, setRepo] = useState("")
+  const folder = useFolderCheck(repo)
   const [request, setRequest] = useState("")
   const [picked, setPicked] = useState<EngineId | null>(null)
   const [provider, setProvider] = useState<"anthropic" | "openai" | "groq">("anthropic")
@@ -101,8 +103,10 @@ export default function QuickStart({ onStarted }: { onStarted: (projectId: strin
               className="w-full resize-none rounded-lg border bg-background px-3 py-2 text-sm leading-relaxed placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
             />
           </Field>
-          <Field label="GitHub repository" hint="Optional. Gravel maps the code first so engineers follow what is already there. Private repos need a GitHub token under Integrations.">
-            <Input value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="owner/repo" className="font-mono text-xs" />
+          <Field label="Existing code" hint="Optional. A folder on this computer or a GitHub repository (owner/repo). Gravel maps the code first so engineers follow what is already there. Private GitHub repos need a token under Integrations.">
+            <Input value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="/Users/you/code/my-app" className="font-mono text-xs"
+              spellCheck={false} autoCapitalize="off" autoCorrect="off" />
+            <FolderStatus input={repo} check={folder} />
           </Field>
         </div>
         <div className="space-y-3">

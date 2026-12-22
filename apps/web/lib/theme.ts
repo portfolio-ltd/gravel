@@ -37,6 +37,18 @@ export interface Preferences {
   executor: "claude-code" | "codex"
   /** Folder for the daily database backups; null = backups/ in the data folder. Read by the API. */
   backupDir: string | null
+  /** The "where should backups go?" question on Home was answered (a folder was chosen, or the default kept) */
+  backupAsked: boolean
+  /** The "How Gravel works" walkthrough was shown once (it stays in the account menu) */
+  guideSeen: boolean
+  /** The getting-started checklist on Home was put away */
+  gettingStartedHidden: boolean
+  /** Ask GitHub for the newest release when the app opens. Off = Gravel never asks. */
+  updateCheck: boolean
+  /** A version the person chose not to be told about again */
+  updateSkipped: string | null
+  /** The app version whose release notes were last shown (or silently noted on a new install) */
+  lastSeenVersion: string | null
   reduceMotion: boolean
   /** Preselected model for new projects; null = the server's DEFAULT_MODEL */
   defaultModel: string | null
@@ -88,6 +100,12 @@ export const DEFAULT_PREFERENCES: Preferences = {
   runOn: null,
   executor: "claude-code",
   backupDir: null,
+  backupAsked: false,
+  guideSeen: false,
+  gettingStartedHidden: false,
+  updateCheck: true,
+  updateSkipped: null,
+  lastSeenVersion: null,
   reduceMotion: false,
   defaultModel: null,
   dictationLang: DEFAULT_DICTATION_LANGUAGE,

@@ -190,7 +190,9 @@ async def _execute_stage(db, stage, task: Task, project: Project, keys: dict, ru
         f"You are a senior software engineer on the project '{project.name}', carrying out one stage "
         "of a delivery workflow. You are running without repository access: reason from the material "
         "provided, and when a stage would normally touch code, describe precisely what you would change. "
-        "Never invent requirements or answers — record unknowns as open questions with an owner."
+        "Never invent requirements or answers — record unknowns as open questions with an owner. "
+        "When a question is a choice between alternatives, give two to four short options a person "
+        "can pick from, your recommended one first; otherwise leave its options empty."
     )
     from services import harness as harness_svc
     harness = await harness_svc.resolve(db, stage, project.organization_id)

@@ -1,8 +1,10 @@
+import asyncio
+
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 
 from config import settings
 from dependencies import DB, CurrentOrg, CurrentUser
-from schemas.project import ProjectCreate, ProjectDetail, ProjectOut, ProjectUpdate
+from schemas.project import FolderCheckIn, FolderCheckOut, ProjectCreate, ProjectDetail, ProjectOut, ProjectUpdate
 from services.projects import (
     advance_project,
     create_project,
@@ -21,18 +23,30 @@ async def list_all(current_user: CurrentUser, org: CurrentOrg, db: DB):
 
 
 async def _map_repo(db, project, user_id: str, background_tasks: BackgroundTasks) -> None:
-    """Build the code graph for a GitHub repo in the background (services/code_graph.py)."""
-    from services import code_graph
+    """Build the code graph for a GitHub repo or a local folder in the background (services/code_graph.py)."""
+    from services import code_graph, local_repo
     from services.github import normalize_repo
     if not settings.CODE_GRAPH_AUTO_BUILD or not project.repo_url:
         return
-    try:
-        normalize_repo(project.repo_url)
-    except ValueError:
-        return  # not GitHub — nothing to map
+    if not local_repo.is_local(project.repo_url):
+        try:
+            normalize_repo(project.repo_url)
+        except ValueError:
+            return  # neither GitHub nor a folder on this computer: nothing to map
     await code_graph.mark_pending(db, project)
     await db.commit()
     background_tasks.add_task(code_graph.build, project.id, user_id)
+
+
+@router.post("/check-folder", response_model=FolderCheckOut)
+async def check_folder(body: FolderCheckIn, current_user: CurrentUser):
+    """Look at a folder on this computer before it becomes a project: is it a Git
+    repository runs can work from, which branch is it on, how much is in it."""
+    from services import local_repo
+    try:
+        return await asyncio.to_thread(lambda: local_repo.inspect(local_repo.resolve_folder(body.path)))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
 
 
 @router.post("", response_model=ProjectOut, status_code=201)

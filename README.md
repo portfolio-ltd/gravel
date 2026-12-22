@@ -27,9 +27,10 @@ machine, in one data folder.
   the task goes back to Build, up to a limit you set.
 - **You hold the gates.** Choose which stages wait for your approval. Everything
   that needs you shows on Home.
-- **It starts from your real code.** Point a project at a GitHub repository and
-  Gravel maps its modules, dependencies, stack and test commands first. Every
-  run gets the part of that map its task touches.
+- **It starts from your real code.** Point a project at a folder on your
+  computer or a GitHub repository and Gravel maps its modules, dependencies,
+  stack and test commands first. Every run gets the part of that map its task
+  touches.
 - **Knowledge that compounds.** Decisions, patterns, glossary terms and runbooks
   are handed to every run; runs propose new entries and you accept them.
 - **Workflows you can shape.** Stages, approval gates, rework loops and bounded
@@ -112,6 +113,18 @@ make desktop      # builds the UI and opens the app
 Python and the UI bundled, under `apps/desktop/src-tauri/target/release/bundle/`.
 The macOS build is ad-hoc signed and not notarized; Windows and Linux builds
 are not signed.
+
+### Updates
+
+Gravel checks for a newer version when it opens and shows the release notes
+when there is one. **Upgrade** downloads the installer into your Downloads
+folder, checks it against the SHA-256 GitHub publishes and opens it: quit
+Gravel, drag the new one onto Applications, choose Replace and open it again.
+Your data is in a separate folder (below) and stays as it is. The check asks
+GitHub for Gravel's release list and sends nothing else; turn it off under
+**Settings → Your data → Updates**, where **Check now** also lives. Version
+0.2.0 has no update check: to move on from it, download the newest `.dmg` by
+hand once.
 
 ## Your data
 

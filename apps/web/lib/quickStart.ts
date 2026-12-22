@@ -1,17 +1,28 @@
 /** Helpers for the first-run box on Home (components/home/QuickStart.tsx). */
 
-/** https://github.com/owner/repo for an "owner/repo" or GitHub URL input; undefined when blank. */
+/** True for a folder on this computer ("/Users/you/code/app", "~/code/app", "C:\\code\\app"), not a GitHub address. */
+export function isFolderPath(input: string): boolean {
+  const v = input.trim()
+  return v.startsWith("/") || v.startsWith("~") || /^[A-Za-z]:[\\/]/.test(v)
+}
+
+/**
+ * Where a project's code is, as the API takes it: https://github.com/owner/repo for an
+ * "owner/repo" or GitHub URL input, a folder path as typed, undefined when blank.
+ */
 export function repoUrlOf(input: string): string | undefined {
+  if (isFolderPath(input)) return input.trim().replace(/(?!^)[\\/]+$/, "")
   const v = input.trim().replace(/\.git$/, "").replace(/\/+$/, "")
   if (!v) return undefined
   if (/^https?:\/\//.test(v)) return v
   return `https://github.com/${v.replace(/^github\.com\//, "")}`
 }
 
-/** A project name from the repository ("acme/web-app" → "web-app"), or a plain default. */
+/** A project name from the repository or folder ("acme/web-app" → "web-app"), or a plain default. */
 export function projectNameFor(repoInput: string): string {
   const url = repoUrlOf(repoInput)
-  const last = url?.split("/").filter(Boolean).pop()
+  const last = url?.split(/[\\/]/).filter(Boolean).pop()
+  if (last && isFolderPath(repoInput)) return last === "~" ? "My first project" : last
   return last && !last.includes(".") ? last : last?.replace(/\.[a-z]+$/i, "") || "My first project"
 }
 

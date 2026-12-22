@@ -6,7 +6,51 @@ All notable changes to Gravel are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0]
+
+### Added
+
+- Updates. When Gravel opens it asks GitHub whether a newer version has been
+  published. If one has, a window shows its release notes with three choices:
+  **Upgrade** downloads the installer for your computer into Downloads, checks
+  it against the size and SHA-256 GitHub publishes, and opens it; **Later**
+  asks again the next time you open Gravel; **Skip this version** stays quiet
+  until the version after. After an update, "What's new" shows that version's
+  notes once. Settings → Your data → Updates has the version you are running,
+  a Check now button and a switch that turns the automatic check off; the
+  account menu has Check for updates too. The check reads GitHub's public
+  release list and sends nothing about you, your computer or your work.
+  Version 0.2.0 has no update check, so the step from 0.2.0 is a manual
+  download.
+- Open questions come with answers to choose from. When a stage raises a
+  question that is a choice between alternatives, it lists two to four short
+  options; the question card shows them and one click fills the answer. A
+  question without options has a "Suggest options" button that asks the AI
+  engine for them. Writing your own answer works as before.
+- A project can start from a folder on this computer, not only from GitHub.
+  Type the folder's path in the first-run box, the new-project dialog or the
+  project's settings: Gravel checks that it is a Git repository, maps its code
+  (modules, stack, commands, an overview) into the context every run gets, and
+  engineers work in their own copy on a task branch that lands back in the
+  folder. Nothing in your working copy is touched and no pull request is opened.
+- Home asks once where the daily backups should go, instead of leaving the
+  choice only under Settings → Your data.
+- Rename a project: the pencil beside its name, or Rename in the project's
+  "…" menu.
+- Onboarding. A six-step "How Gravel works" walkthrough opens on first launch
+  and stays in the account menu. Home has a getting-started checklist that
+  ticks itself off as you choose an engine, create a project, run a task and
+  finish one. The project page says what to do next, and its buttons, tabs
+  and phases explain themselves when you rest the pointer on them.
+
 ### Changed
+
+- Work done through Claude Code or Codex now shows a cost. It used to be
+  recorded at $0 because your own sign-in pays for it; it is now shown at API
+  prices, using Claude Code's own figure for the run when it reports one. With
+  a subscription this measures usage, it is not a charge. The Home card is
+  called "AI cost this week", and a loop's budget now counts this work too.
+  Usage recorded before this change stays at $0.
 
 - The backup folder you choose must be inside your home folder, Gravel's data
   folder, or on an external or network drive. The path is resolved (`~`, `..`
@@ -17,6 +61,12 @@ All notable changes to Gravel are recorded here. The format follows
   host, is no longer read as a GitHub repository.
 - Every uploaded file is written, read and deleted through one check that
   resolves the path and keeps it inside the uploads folder.
+
+### Fixed
+
+- Times read back from the database carry their time zone. Before, "raised 6
+  hours ago" could appear on something that had just happened, off by your
+  distance from UTC.
 
 ## [0.2.0]
 

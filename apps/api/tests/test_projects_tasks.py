@@ -74,3 +74,18 @@ def test_ui_files_resolve_inside_the_web_folder_only(tmp_path):
     assert web_static.resolve(root, "nope") is None
     assert web_static.resolve(root, "../secret.key") is None
     assert web_static.resolve(root, "workflows/../../secret.key") is None
+
+
+async def test_rename_project(client: AsyncClient, auth_headers: dict, project: dict):
+    pid = project["id"]
+    resp = await client.patch(f"/api/projects/{pid}", json={"name": "  Meeting   notes app "}, headers=auth_headers)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["name"] == "Meeting notes app"
+    listed = (await client.get("/api/projects", headers=auth_headers)).json()
+    assert [p["name"] for p in listed if p["id"] == pid] == ["Meeting notes app"]
+
+    # A project keeps a name: blank and overlong ones are refused and nothing changes
+    for bad in ("", "   ", "x" * 201):
+        resp = await client.patch(f"/api/projects/{pid}", json={"name": bad}, headers=auth_headers)
+        assert resp.status_code == 400, (bad[:10], resp.text)
+    assert (await client.get(f"/api/projects/{pid}", headers=auth_headers)).json()["name"] == "Meeting notes app"

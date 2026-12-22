@@ -19,6 +19,7 @@ import asyncio
 import io
 import json
 import logging
+import os
 import posixpath
 import re
 import sys
@@ -151,6 +152,42 @@ async def fetch_snapshot(repo_url: str, token: str | None, ref: str | None) -> S
                     )
     paths, files = await asyncio.to_thread(read_tarball, bytes(buf))
     return Snapshot(commit_sha=sha, files=files, paths=paths)
+
+
+def read_folder(folder: str) -> Snapshot:
+    """A snapshot of a repository on this computer: the files Git tracks, as they are on disk now.
+
+    `folder` is a path from `local_repo.resolve_folder`. Raises ValueError with
+    a plain reason when the folder is no longer a usable repository.
+    """
+    from services import local_repo
+    info = local_repo.inspect(folder)
+    paths: list[str] = []
+    files: dict[str, str] = {}
+    kept = 0
+    for path in local_repo.tracked_files(folder):
+        if _skipped(path):
+            continue
+        paths.append(path)
+        if len(files) >= MAX_FILES or not _wanted(path):
+            continue
+        full = os.path.join(folder, *path.split("/"))
+        try:
+            # A tracked link could point anywhere on the disk; only real files inside the folder are read
+            if os.path.islink(full) or not os.path.isfile(full):
+                continue
+            size = os.path.getsize(full)
+            if size > MAX_FILE_BYTES or kept + size > MAX_TOTAL_BYTES:
+                continue
+            with open(full, "rb") as handle:
+                raw = handle.read()
+        except OSError:
+            continue
+        if b"\x00" in raw[:4096]:
+            continue  # binary
+        files[path] = raw.decode("utf-8", errors="ignore")
+        kept += len(raw)
+    return Snapshot(commit_sha=info["commit"], files=files, paths=paths)
 
 
 def _github_error(resp: httpx.Response, owner: str, repo: str) -> str:
@@ -734,7 +771,11 @@ async def _build(project_id: str, user_id: str) -> None:
         keys = await llm_keys(db, user)
     await ws_manager.broadcast(project_id, {"type": "code_graph.updated", "status": "building"})
 
-    snapshot = await fetch_snapshot(repo_url, token, ref)
+    from services import local_repo
+    if local_repo.is_local(repo_url):
+        snapshot = await asyncio.to_thread(lambda: read_folder(local_repo.resolve_folder(repo_url)))
+    else:
+        snapshot = await fetch_snapshot(repo_url, token, ref)
     graph = await asyncio.to_thread(analyze, snapshot.files, snapshot.paths)
     overview, usage = await summarize(graph, snapshot.files, keys, model)
 

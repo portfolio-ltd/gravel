@@ -101,6 +101,15 @@ export function useUpdateQuestion(taskId: string) {
   })
 }
 
+/** Asks the AI engine for a few answers to choose between. Can take a while on a local engine. */
+export function useSuggestQuestionOptions(taskId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => apiFetch<OpenQuestion>(`/api/questions/${id}/options`, { method: "POST" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["task-questions", taskId] }),
+  })
+}
+
 export function useDeleteQuestion(taskId: string) {
   const qc = useQueryClient()
   return useMutation({

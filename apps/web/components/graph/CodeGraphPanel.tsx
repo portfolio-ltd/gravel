@@ -96,8 +96,8 @@ export default function CodeGraphPanel({ project }: { project: Project }) {
     return (
       <EmptyState
         icon={<Network className="h-5 w-5" />}
-        title="No repository connected"
-        description="Add a GitHub repository URL in Settings. Gravel maps its modules, dependencies, stack and commands, and grounds every run in that map."
+        title="No code connected"
+        description="Add a folder on this computer or a GitHub repository in Settings. Gravel maps its modules, dependencies, stack and commands, and grounds every run in that map."
       />
     )
   }
