@@ -64,6 +64,19 @@ async def _check_workflow(db: AsyncSession, workflow_id: str | None, organizatio
         raise HTTPException(status_code=400, detail="Workflow not found in this organization")
 
 
+def _issues_repo(value: str | None) -> str | None:
+    """'owner/repo' for the GitHub repository whose issues are imported; a 400 for anything else."""
+    if not value:
+        return None
+    try:
+        return normalize_repo(value)
+    except ValueError:
+        raise HTTPException(
+            status_code=400,
+            detail="The issues repository must be on GitHub, for example owner/repo or https://github.com/owner/repo",
+        )
+
+
 async def create_project(db: AsyncSession, data: ProjectCreate, owner: User, organization_id: str | None = None) -> Project:
     workflow_id = data.workflow_id
     await _check_workflow(db, workflow_id, organization_id)
@@ -75,7 +88,7 @@ async def create_project(db: AsyncSession, data: ProjectCreate, owner: User, org
         organization_id=organization_id,
         repo_url=data.repo_url, default_branch=data.default_branch,
         workflow_id=workflow_id,
-        issues_repo=normalize_repo(data.issues_repo) if data.issues_repo else None,
+        issues_repo=_issues_repo(data.issues_repo),
         post_issue_comments=data.post_issue_comments,
     )
     db.add(p)
@@ -98,7 +111,7 @@ async def update_project(db: AsyncSession, project: Project, data: ProjectUpdate
         await _guard_workflow_swap(db, project)
         project.workflow_id = data.workflow_id
     if "issues_repo" in data.model_fields_set:
-        project.issues_repo = normalize_repo(data.issues_repo) if data.issues_repo else None
+        project.issues_repo = _issues_repo(data.issues_repo)
     if data.post_issue_comments is not None:
         project.post_issue_comments = data.post_issue_comments
     db.add(project)

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 from fastapi import HTTPException, UploadFile
+from httpx import AsyncClient
 from starlette.datastructures import Headers
 
 from config import settings
@@ -76,3 +77,15 @@ def test_stored_paths_outside_the_upload_folder_are_refused(tmp_path):
 
     storage.delete_stored_file(str(outside))   # ignored: not ours to delete
     assert outside.read_text() == "secret"
+
+
+async def test_an_issues_repository_that_is_not_github_is_a_clear_400(client: AsyncClient, auth_headers: dict, project: dict):
+    for value in ["https://gitlab.com/acme/shop", "https://evil.example/github.com/acme/shop", "acme"]:
+        answer = await client.patch(f"/api/projects/{project['id']}", json={"issues_repo": value}, headers=auth_headers)
+        assert answer.status_code == 400 and "GitHub" in answer.json()["detail"], value
+    created = await client.post("/api/projects", json={"name": "Other", "issues_repo": "git@gitlab.com:acme/shop.git"}, headers=auth_headers)
+    assert created.status_code == 400
+    ok = await client.patch(f"/api/projects/{project['id']}", json={"issues_repo": "github.com/acme/shop"}, headers=auth_headers)
+    assert ok.status_code == 200 and ok.json()["issues_repo"] == "acme/shop"
+    cleared = await client.patch(f"/api/projects/{project['id']}", json={"issues_repo": ""}, headers=auth_headers)
+    assert cleared.status_code == 200 and cleared.json()["issues_repo"] is None
