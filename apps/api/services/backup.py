@@ -2,7 +2,9 @@
 
 Copies land in `backups/` inside the data folder unless the person names
 another folder (Settings → Your data; stored as the `backupDir` preference) —
-a folder that a sync or backup tool already covers is the better place.
+a folder that a sync or backup tool already covers is the better place. A
+chosen folder has to be inside the home folder, the data folder, or on an
+external or network drive (see `resolve_dir`).
 
 A backup is the database only. Uploaded evidence files (`uploads/`) and the
 key that encrypts saved API keys (`secret.key`) are not copied, so a backup
@@ -10,8 +12,10 @@ restored on another machine asks for API keys again.
 """
 import asyncio
 import logging
+import os
 import re
 import sqlite3
+import string
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -30,9 +34,47 @@ def default_dir() -> Path:
     return settings.data_dir / "backups"
 
 
+def allowed_roots() -> tuple[str, ...]:
+    """Folders a backup folder may be inside, each resolved and ending in a separator."""
+    roots = [os.path.expanduser("~"), str(settings.data_dir)]
+    if sys.platform == "darwin":
+        roots.append("/Volumes")
+    elif sys.platform.startswith("win"):
+        system = os.environ.get("SystemDrive", "C:").upper()
+        drives = [f"{letter}:" for letter in string.ascii_uppercase]
+        roots += [drive + os.sep for drive in drives if drive != system and os.path.exists(drive + os.sep)]
+    else:
+        roots += ["/media", "/mnt", "/run/media"]
+    return tuple(os.path.join(os.path.realpath(root), "") for root in roots)
+
+
+def resolve_dir(chosen: str) -> Path:
+    """The folder a typed path names, with `~`, `..` and links resolved.
+
+    Raises ValueError with a plain reason when backups may not go there: the
+    path comes from a request, so it is only accepted inside the home folder,
+    the data folder, or an external or network drive.
+    """
+    typed = os.path.expanduser(chosen.strip())
+    if not os.path.isabs(typed):
+        raise ValueError("Use a full path, for example /Users/you/Documents/Gravel backups")
+    # Resolved first, then compared: a check on the typed text would let `..` or a link walk out
+    resolved = os.path.join(os.path.realpath(typed), "")
+    if not resolved.startswith(allowed_roots()):
+        raise ValueError("Choose a folder inside your home folder or on an external drive")
+    return Path(resolved)
+
+
 def backup_dir(preferences: dict | None) -> Path:
+    """Where backups go: the saved folder, or the default when none is saved or it is not allowed."""
     chosen = str((preferences or {}).get("backupDir") or "").strip()
-    return Path(chosen).expanduser() if chosen else default_dir()
+    if not chosen:
+        return default_dir()
+    try:
+        return resolve_dir(chosen)
+    except ValueError as exc:
+        logger.warning("saved backup folder is not used (%s); backing up to the default folder", exc)
+        return default_dir()
 
 
 def database_path() -> Path | None:
@@ -43,8 +85,6 @@ def database_path() -> Path | None:
 
 def check_dir(path: Path) -> str | None:
     """Why this folder can't hold backups, or None when it can."""
-    if not path.is_absolute():
-        return "Use a full path, for example /Users/you/Documents/Gravel backups"
     try:
         path.mkdir(parents=True, exist_ok=True)
         probe = path / ".gravel-write-test"

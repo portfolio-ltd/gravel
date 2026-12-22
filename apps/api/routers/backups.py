@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
@@ -42,7 +40,10 @@ class DirCheck(BaseModel):
 @router.post("/check")
 async def check_folder(body: DirCheck, current_user: CurrentUser):
     """Can backups go to this folder? Called before the folder is saved as a preference."""
-    path = Path(body.path.strip()).expanduser() if body.path.strip() else backup.default_dir()
+    try:
+        path = backup.resolve_dir(body.path) if body.path.strip() else backup.default_dir()
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
     problem = backup.check_dir(path)
     if problem:
         raise HTTPException(400, problem)

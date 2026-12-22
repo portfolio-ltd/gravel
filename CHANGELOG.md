@@ -6,6 +6,13 @@ All notable changes to Gravel are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The backup folder you choose must be inside your home folder, Gravel's data
+  folder, or on an external or network drive. The path is resolved (`~`, `..`
+  and links) before it is checked, and a saved folder that is not allowed is
+  ignored in favour of the default.
+
 ## [0.2.0]
 
 Gravel is now a desktop app for one person. There is no account, no server to
