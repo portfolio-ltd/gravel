@@ -6,8 +6,22 @@ All notable changes to Gravel are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0]
+
 ### Added
 
+- Updates. When Gravel opens it asks GitHub whether a newer version has been
+  published. If one has, a window shows its release notes with three choices:
+  **Upgrade** downloads the installer for your computer into Downloads, checks
+  it against the size and SHA-256 GitHub publishes, and opens it; **Later**
+  asks again the next time you open Gravel; **Skip this version** stays quiet
+  until the version after. After an update, "What's new" shows that version's
+  notes once. Settings → Your data → Updates has the version you are running,
+  a Check now button and a switch that turns the automatic check off; the
+  account menu has Check for updates too. The check reads GitHub's public
+  release list and sends nothing about you, your computer or your work.
+  Version 0.2.0 has no update check, so the step from 0.2.0 is a manual
+  download.
 - Open questions come with answers to choose from. When a stage raises a
   question that is a choice between alternatives, it lists two to four short
   options; the question card shows them and one click fills the answer. A

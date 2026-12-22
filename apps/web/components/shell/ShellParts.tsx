@@ -3,11 +3,12 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { ChevronRight, ChevronsUpDown, Compass, Folder, Key, Laptop, ListChecks, Moon, Palette, Search, Sun, Zap } from "lucide-react"
+import { ArrowUpCircle, ChevronRight, ChevronsUpDown, Compass, Folder, Key, Laptop, ListChecks, Moon, Palette, Search, Sun, Zap } from "lucide-react"
 import { useAuth } from "@/contexts/AuthContext"
 import { usePreferences } from "@/contexts/PreferencesContext"
 import { useProjects } from "@/hooks/useProjects"
 import { openGuide } from "@/components/onboarding/Guide"
+import { openUpdates } from "@/components/updates/Updates"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Tooltip } from "@/components/ui/tooltip"
 import {
@@ -235,6 +236,9 @@ export function UserMenu({ compact = false, align = "end" }: { compact?: boolean
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => { update({ gettingStartedHidden: false }); router.push("/home") }}>
           <ListChecks className="h-4 w-4" /> Getting started
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={openUpdates}>
+          <ArrowUpCircle className="h-4 w-4" /> Check for updates
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

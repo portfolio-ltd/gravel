@@ -8,6 +8,7 @@ import { usePreferences } from "@/contexts/PreferencesContext"
 import { useAttentionTasks } from "@/hooks/useBoard"
 import CommandPalette from "@/components/shell/CommandPalette"
 import Guide from "@/components/onboarding/Guide"
+import Updates from "@/components/updates/Updates"
 import { BrandMark, NavGroups, SearchButton, ThemeToggle, UserMenu } from "@/components/shell/ShellParts"
 import { Tooltip } from "@/components/ui/tooltip"
 import { NAV, isActive, isMorePage } from "@/lib/nav"
@@ -33,6 +34,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const { prefs, update } = usePreferences()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
+  // Startup popups take turns: what's new or an update first, the walkthrough after
+  const [updatesBusy, setUpdatesBusy] = useState(true)
   const { data: attentionTasks } = useAttentionTasks()
   const attentionCount = attentionTasks?.length ?? 0
   const collapsed = prefs.sidebarCollapsed
@@ -118,7 +121,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <main className="flex-1 overflow-hidden">{children}</main>
         {mobileDrawer}
         <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
-        <Guide />
+        <Updates onBusy={setUpdatesBusy} />
+        <Guide hold={updatesBusy} />
       </div>
     )
   }
@@ -191,7 +195,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       </div>
       {mobileDrawer}
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
-      <Guide />
+      <Updates onBusy={setUpdatesBusy} />
+      <Guide hold={updatesBusy} />
     </div>
   )
 }

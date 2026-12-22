@@ -153,6 +153,20 @@ Query caches.
   still runs as the same OS user and could read `connection.json`; approval
   gates are a review step, not a sandbox.
 
+## Updates
+
+`services/updates.py` asks GitHub's public API for the repository's latest
+release (`GET /api/updates`, answers cached for six hours) and compares its tag
+with the version the shell reports (`window.gravel.version`). Nothing else is
+sent, and with the "Check for updates" preference off the UI never calls it.
+`POST /api/updates/download` streams the release's installer for this platform
+into `~/Downloads`, accepts it only when its size and SHA-256 match what GitHub
+publishes for the asset, and `POST /api/updates/open` opens it. Gravel does not
+replace itself: the person quits and installs the new copy, and the data folder
+is untouched. `GET /api/updates/notes` returns one version's release notes for
+"What's new" after an update (`components/updates/Updates.tsx`; the last
+version seen is a saved preference).
+
 ## The data folder
 
 `gravel.db`, `uploads/`, `work/` (task checkouts), `backups/`, `api.log`,

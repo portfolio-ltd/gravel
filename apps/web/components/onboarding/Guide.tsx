@@ -64,9 +64,10 @@ export const GUIDE_STEPS: GuideStep[] = [
 
 /**
  * A short walkthrough of how work moves through Gravel. Shown once on first
- * launch; `openGuide()` shows it again (account menu, the checklist on Home).
+ * launch, after any update popup (`hold`); `openGuide()` shows it again
+ * (account menu, the checklist on Home).
  */
-export default function Guide() {
+export default function Guide({ hold = false }: { hold?: boolean }) {
   const { user } = useAuth()
   const { prefs, update } = usePreferences()
   const [open, setOpen] = useState(false)
@@ -83,7 +84,8 @@ export default function Guide() {
   const seenRef = useRef(seen)
   useEffect(() => { seenRef.current = seen }, [seen])
   const offered = useRef(false)
-  const ready = !!user
+  // `hold`: another startup popup (an update, what's new) goes first
+  const ready = !!user && !hold
   useEffect(() => {
     if (!ready) return
     const timer = setTimeout(() => {

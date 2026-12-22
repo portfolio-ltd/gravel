@@ -114,6 +114,18 @@ Python and the UI bundled, under `apps/desktop/src-tauri/target/release/bundle/`
 The macOS build is ad-hoc signed and not notarized; Windows and Linux builds
 are not signed.
 
+### Updates
+
+Gravel checks for a newer version when it opens and shows the release notes
+when there is one. **Upgrade** downloads the installer into your Downloads
+folder, checks it against the SHA-256 GitHub publishes and opens it: quit
+Gravel, drag the new one onto Applications, choose Replace and open it again.
+Your data is in a separate folder (below) and stays as it is. The check asks
+GitHub for Gravel's release list and sends nothing else; turn it off under
+**Settings → Your data → Updates**, where **Check now** also lives. Version
+0.2.0 has no update check: to move on from it, download the newest `.dmg` by
+hand once.
+
 ## Your data
 
 Everything lives in one folder: the database (`gravel.db`), uploads, task

@@ -74,9 +74,12 @@ versions may contain breaking changes. To cut a release, a maintainer moves the
 `[Unreleased]` entries in [CHANGELOG.md](CHANGELOG.md) under the new version,
 bumps the version in `apps/desktop/src-tauri/tauri.conf.json`,
 `apps/desktop/src-tauri/Cargo.toml`, `apps/desktop/package.json`,
-`apps/web/package.json`, `apps/api/main.py` and `apps/runtime/pyproject.toml`,
-merges that change and tags it. Installers are built with `make dist` on each
-platform and attached to the GitHub release.
+`apps/web/package.json`, `apps/api/version.py` and `apps/runtime/pyproject.toml`,
+merges that change and tags it `vX.Y.Z`. Installers are built with `make dist`
+on each platform and attached to the GitHub release. The release's description
+is what the app shows as release notes when it offers the update, so write it
+for the people who use Gravel, and keep each installer's file name as the build
+names it (the app finds the file for a platform by how its name ends).
 
 ## Proposing a stage role or workflow template
 
