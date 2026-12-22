@@ -55,8 +55,10 @@ engineer's, else the project's default, else `DEFAULT_MODEL` — and
 on that model and report it in the outcome's `model` field. A runner whose AI
 CLI cannot serve `model_provider` (Claude Code asked for an OpenAI model, for
 example) uses its own model and says so in the run log. Usage reported by a
-runner is recorded as `runner/<model>` at no cost, because the AI CLI's own
-sign-in pays for it.
+runner is recorded as `runner/<model>` and shown at API prices: the outcome's
+`cost_usd` when the AI CLI reports one (Claude Code does), otherwise an
+estimate from the token counts. With a subscription sign-in nothing is billed
+per token, so the figure measures usage, not a charge.
 
 ### Outcome payload
 
@@ -68,11 +70,11 @@ sign-in pays for it.
   "branch_name": "gravel/task-1a2b3c4d",
   "pr_url": "https://github.com/acme/web/pull/42",
   "deploy_url": null,
-  "tokens_in": 12000, "tokens_out": 3400, "model": "claude-opus-5-5",
+  "tokens_in": 12000, "tokens_out": 3400, "model": "claude-opus-5-5", "cost_usd": 0.31,
   "verdict": "pass | changes_requested",
   "documents": [{"kind": "plan", "title": "Plan", "body": "…"}],
   "acceptance_criteria": ["…"],
-  "open_questions": [{"question": "…", "owner": "…"}],
+  "open_questions": [{"question": "…", "owner": "…", "options": ["…", "…"]}],
   "resolved_questions": [{"id": "…", "answer": "…"}],
   "knowledge": [{"kind": "decision", "title": "…", "body": "…"}]
 }
@@ -150,3 +152,7 @@ documents of the same kind.
   build and testing phases) commit and push. Analyze, refine, plan, review, verify and deploy
   only read the repository and send documents back to Gravel.
 - A pull request is opened (or reused) after a successful build that pushed.
+- When `repo_url` is a folder on the runner's computer (an absolute path
+  instead of a GitHub address), the runner clones that folder, pushes the task
+  branch back into it and opens no pull request: the branch in the folder is
+  the result.

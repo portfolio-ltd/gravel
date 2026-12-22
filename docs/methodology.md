@@ -84,7 +84,7 @@ Every stage — in-process or in a runtime — reports one JSON object:
 | `verdict` | `pass`, `changes_requested` or `none` (review/verify only) |
 | `documents` | `[{kind, title, body}]` |
 | `acceptance_criteria` | The complete revised list, or empty to leave unchanged |
-| `open_questions` | `[{question, owner}]` |
+| `open_questions` | `[{question, owner, options}]` — `options` are two to four short answers to pick from when the question is a choice between alternatives, otherwise empty |
 | `resolved_questions` | `[{id, answer}]` — ids from `QUESTIONS.md`, answer cites its source |
 | `knowledge` | `[{kind, title, body}]` — proposed entries |
 

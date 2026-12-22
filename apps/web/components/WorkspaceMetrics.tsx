@@ -41,9 +41,10 @@ export default function WorkspaceMetrics() {
       icon: Clock,
     },
     {
-      label: "LLM spend this week",
+      // At API prices: with a Claude Code or Codex subscription this measures usage, it is not a charge
+      label: "AI cost this week",
       value: money(m?.cost_usd_week ?? 0),
-      note: `${money(m?.total_cost_usd ?? 0)} · ${formatTokens(m?.total_tokens ?? 0)} tokens all time`,
+      note: `${money(m?.total_cost_usd ?? 0)} · ${formatTokens(m?.total_tokens ?? 0)} tokens all time, at API prices`,
       icon: Coins,
     },
   ]

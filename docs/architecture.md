@@ -97,7 +97,8 @@ apps/api/
 - **TaskDocument** — versioned stage documents (analysis, spec, plan,
   scenarios, review, verification, notes).
 - **OpenQuestion** — question, owner, status (open/answered/deferred/dismissed),
-  blocking flag, answer.
+  blocking flag, answer options (from the stage that raised it, or suggested
+  on request), answer.
 - **KnowledgeEntry** — workspace- or project-scoped decision / pattern / glossary /
   runbook / convention / wiki page with status proposed → accepted (decisions
   get numbers), a unique **slug** for `[[wikilinks]]`, and an optional parent.

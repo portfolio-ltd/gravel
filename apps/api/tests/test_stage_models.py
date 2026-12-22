@@ -2,6 +2,7 @@
 import asyncio
 from types import SimpleNamespace
 
+import pytest
 from httpx import AsyncClient
 from sqlalchemy import func, select
 
@@ -119,16 +120,17 @@ async def test_runtime_poll_carries_stage_model_and_usage_rolls_up(client: Async
     sonnet = estimate_cost("claude-sonnet-4-6", 20_000, 4_000)
     assert haiku != sonnet
     by_model = await _usage_by_model(task_id)
-    # Recorded per model; a runner's usage is on your AI CLI sign-in, so it carries no cost
+    # Recorded per model and shown at API prices: estimated from the tokens when the runner names no cost
     assert set(by_model) == {"runner/claude-haiku-5-5", "runner/claude-sonnet-4-6"}
-    assert by_model["runner/claude-haiku-5-5"][2] == 0 and by_model["runner/claude-sonnet-4-6"][2] == 0
+    assert by_model["runner/claude-haiku-5-5"][2] == pytest.approx(haiku)
+    assert by_model["runner/claude-sonnet-4-6"][2] == pytest.approx(sonnet)
 
     summary = (await client.get(f"/api/tasks/{task_id}/token-summary", headers=auth_headers)).json()
     assert summary["calls"] == 2
     assert summary["tokens_in"] == 120_000 and summary["tokens_out"] == 14_000
-    assert summary["cost_usd"] == 0
+    assert summary["cost_usd"] == pytest.approx(haiku + sonnet, abs=1e-4)
     proj = (await client.get(f"/api/projects/{pid}/token-summary", headers=auth_headers)).json()
-    assert proj["calls"] == 2 and proj["cost_usd"] == 0
+    assert proj["calls"] == 2 and proj["cost_usd"] == pytest.approx(haiku + sonnet, abs=1e-4)
 
 
 async def test_in_process_executor_uses_stage_model(client: AsyncClient, auth_headers: dict, monkeypatch):

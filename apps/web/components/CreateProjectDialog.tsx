@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, useRef } from "react"
-import { Loader2, Upload, FileText, X, CheckCircle2, ChevronRight, Zap, Github, Sparkles } from "lucide-react"
+import { Loader2, Upload, FileText, X, CheckCircle2, ChevronRight, Zap, FolderGit2, Sparkles } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
@@ -13,7 +13,8 @@ import { useUploadFile, useParseAgent } from "@/hooks/useAgent"
 import { useMeta } from "@/hooks/useSdlc"
 import { usePreferences } from "@/contexts/PreferencesContext"
 import { toast } from "sonner"
-import { repoUrlOf } from "@/lib/quickStart"
+import { isFolderPath, repoUrlOf } from "@/lib/quickStart"
+import { FolderStatus, useFolderCheck } from "@/components/projects/FolderStatus"
 import type { Project } from "@/types"
 
 /** "tpl:<template key>" | "wf:<workflow id>" | "default" */
@@ -47,6 +48,10 @@ export default function CreateProjectDialog({ open, onOpenChange, onCreated }: C
   const [workflowChoice, setWorkflowChoice] = useState<WorkflowChoice>("")
   const [showIssues, setShowIssues] = useState(false)
   const [issuesRepo, setIssuesRepo] = useState("")
+  // The same field takes a folder on this computer; issues then come from its GitHub remote, if it has one
+  const folder = useFolderCheck(issuesRepo)
+  const fromFolder = isFolderPath(issuesRepo)
+  const issuesSource = fromFolder ? (folder.data?.github_repo ?? "") : issuesRepo.trim()
   const [postComments, setPostComments] = useState(false)
   const [syncIssues, setSyncIssues] = useState(true)
   const [project, setProject] = useState<Project | null>(null)
@@ -62,6 +67,9 @@ export default function CreateProjectDialog({ open, onOpenChange, onCreated }: C
   // Defaults arrive asynchronously (meta + preferences); fill them once
   useEffect(() => { if (!model && preferredModel) setModel(preferredModel) }, [model, preferredModel])
   useEffect(() => { if (!workflowChoice && meta) setWorkflowChoice(initialWorkflow) }, [workflowChoice, meta, initialWorkflow])
+  // A folder names the project when no name was typed yet
+  const folderName = fromFolder ? folder.data?.name : undefined
+  useEffect(() => { if (folderName) setName((current) => current || folderName) }, [folderName])
 
   function reset() {
     setStep("name")
@@ -93,10 +101,10 @@ export default function CreateProjectDialog({ open, onOpenChange, onCreated }: C
         default_model: model || undefined,
         workflow_id: workflowChoice.startsWith("wf:") ? workflowChoice.slice(3) : undefined,
         workflow_template: workflowChoice.startsWith("tpl:") ? workflowChoice.slice(4) : undefined,
-        // An existing repo: mapped into a code graph (repo_url) and, optionally, its issues synced
+        // Existing code (a folder or a GitHub repo): mapped into a code graph (repo_url) and, optionally, its issues synced
         repo_url: repoUrlOf(issuesRepo),
-        issues_repo: issuesRepo.trim() && syncIssues ? issuesRepo.trim() : undefined,
-        post_issue_comments: issuesRepo.trim() && syncIssues ? postComments : undefined,
+        issues_repo: issuesSource && syncIssues ? issuesSource : undefined,
+        post_issue_comments: issuesSource && syncIssues ? postComments : undefined,
       })
       created = proj
       setProject(proj)
@@ -223,22 +231,27 @@ export default function CreateProjectDialog({ open, onOpenChange, onCreated }: C
                 aria-expanded={showIssues}
                 className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium"
               >
-                <Github className="h-3.5 w-3.5" /> Start from an existing GitHub repository
-                <span className="font-normal text-muted-foreground">— optional</span>
+                <FolderGit2 className="h-3.5 w-3.5" /> Start from existing code
+                <span className="font-normal text-muted-foreground">a folder or a GitHub repository, optional</span>
                 <ChevronRight className={cn("ml-auto h-3.5 w-3.5 transition-transform", showIssues && "rotate-90")} />
               </button>
               {showIssues && (
                 <div className="space-y-3 border-t px-3 py-3">
-                  <Field label="Repository" hint="owner/repo or a GitHub URL. Gravel maps its code into a graph that grounds every run; private repos need a GitHub integration.">
-                    <Input value={issuesRepo} onChange={(e) => setIssuesRepo(e.target.value)} placeholder="acme/web" className="font-mono text-xs" />
+                  <Field label="Folder or repository" hint="The full path of a Git repository on this computer, or owner/repo for GitHub. Gravel maps its code into a graph that grounds every run; private GitHub repos need a GitHub integration.">
+                    <Input value={issuesRepo} onChange={(e) => setIssuesRepo(e.target.value)} placeholder="/Users/you/code/my-app or acme/web" className="font-mono text-xs"
+                      spellCheck={false} autoCapitalize="off" autoCorrect="off" />
+                    <FolderStatus input={issuesRepo} check={folder} />
                   </Field>
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-xs">Sync its issues (import them from the project page)</span>
-                    <Switch checked={syncIssues} onChange={setSyncIssues} disabled={!issuesRepo.trim()} label="Sync its issues" />
+                    <span className="text-xs">
+                      {fromFolder && issuesSource ? `Sync issues from ${issuesSource} (import them from the project page)`
+                        : fromFolder ? "Sync its issues (needs a GitHub remote)" : "Sync its issues (import them from the project page)"}
+                    </span>
+                    <Switch checked={syncIssues && !!issuesSource} onChange={setSyncIssues} disabled={!issuesSource} label="Sync its issues" />
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-xs">Post stage results as issue comments</span>
-                    <Switch checked={postComments} onChange={setPostComments} disabled={!issuesRepo.trim() || !syncIssues} label="Post stage results as issue comments" />
+                    <Switch checked={postComments} onChange={setPostComments} disabled={!issuesSource || !syncIssues} label="Post stage results as issue comments" />
                   </div>
                 </div>
               )}

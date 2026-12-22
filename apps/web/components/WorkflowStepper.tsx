@@ -1,16 +1,17 @@
 "use client"
 
 import { Check } from "lucide-react"
+import { Tooltip } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 import type { ProjectStatus } from "@/types"
 
-const STEPS: { status: ProjectStatus; label: string }[] = [
-  { status: "setup",    label: "Setup" },
-  { status: "running",  label: "Building" },
-  { status: "qa",       label: "QA" },
-  { status: "review",   label: "Review" },
-  { status: "done",     label: "Done" },
-  { status: "deployed", label: "Deployed" },
+const STEPS: { status: ProjectStatus; label: string; hint: string }[] = [
+  { status: "setup",    label: "Setup",    hint: "Add tasks and connect your code. Needs at least one task to move on." },
+  { status: "running",  label: "Building", hint: "Engineers work through the tasks. Needs at least one finished task to move on." },
+  { status: "qa",       label: "QA",       hint: "You try the result and send back what is not right." },
+  { status: "review",   label: "Review",   hint: "A last look at the whole change before you call it done." },
+  { status: "done",     label: "Done",     hint: "The work is accepted." },
+  { status: "deployed", label: "Deployed", hint: "The work is live." },
 ]
 
 const ORDER: Record<ProjectStatus, number> = {
@@ -34,7 +35,8 @@ export default function WorkflowStepper({ status, className }: WorkflowStepperPr
 
         return (
           <div key={step.status} className="flex items-center">
-            <div className="flex flex-col items-center gap-1">
+            <Tooltip side="bottom" content={<><span className="block font-semibold">{step.label}{active ? " (now)" : ""}</span><span className="text-muted-foreground">{step.hint}</span></>}>
+            <div className="flex flex-col items-center gap-1 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0}>
               <div className={cn(
                 "w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-all",
                 done   ? "bg-success border-success text-success-foreground"
@@ -47,6 +49,7 @@ export default function WorkflowStepper({ status, className }: WorkflowStepperPr
                 active ? "text-foreground" : done ? "text-success" : "text-muted-foreground"
               )}>{step.label}</span>
             </div>
+            </Tooltip>
             {i < STEPS.length - 1 && (
               <div className={cn(
                 "h-0.5 w-8 mx-1 mb-4 transition-all",

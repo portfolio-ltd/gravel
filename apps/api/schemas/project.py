@@ -13,6 +13,7 @@ from schemas.task import TaskOut
 class ProjectCreate(BaseModel):
     name: str
     default_model: str = settings.DEFAULT_MODEL
+    # A GitHub address, or the full path of a Git repository on this computer
     repo_url: str | None = None
     default_branch: str = "main"
     workflow_id: str | None = None
@@ -21,6 +22,21 @@ class ProjectCreate(BaseModel):
     workflow_template: str | None = None
     issues_repo: str | None = None
     post_issue_comments: bool = False
+
+
+class FolderCheckIn(BaseModel):
+    path: str
+
+
+class FolderCheckOut(BaseModel):
+    """A folder on this computer that can be a project's code (services/local_repo.py)."""
+    path: str
+    name: str
+    branch: str
+    commit: str
+    github_repo: str | None = None
+    uncommitted: int = 0
+    files: int = 0
 
 
 class ProjectUpdate(BaseModel):

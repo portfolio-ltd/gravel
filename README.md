@@ -27,9 +27,10 @@ machine, in one data folder.
   the task goes back to Build, up to a limit you set.
 - **You hold the gates.** Choose which stages wait for your approval. Everything
   that needs you shows on Home.
-- **It starts from your real code.** Point a project at a GitHub repository and
-  Gravel maps its modules, dependencies, stack and test commands first. Every
-  run gets the part of that map its task touches.
+- **It starts from your real code.** Point a project at a folder on your
+  computer or a GitHub repository and Gravel maps its modules, dependencies,
+  stack and test commands first. Every run gets the part of that map its task
+  touches.
 - **Knowledge that compounds.** Decisions, patterns, glossary terms and runbooks
   are handed to every run; runs propose new entries and you accept them.
 - **Workflows you can shape.** Stages, approval gates, rework loops and bounded

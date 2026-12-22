@@ -28,8 +28,9 @@ figure comes from recorded runs; nothing is estimated from outside data.
   days before. *Waiting for you* counts open human gates and how long the
   oldest has waited. *Stages finished* counts runs that completed their stage
   (not ones that stopped for a person or failed). *Agent time* adds up
-  claimed → finished time of runs that ended in the window. *LLM spend* comes
-  from the usage ledger.
+  claimed → finished time of runs that ended in the window. *AI cost* comes
+  from the usage ledger and is shown at API prices; with a Claude Code or
+  Codex subscription it measures usage, it is not a charge.
 - **Needs your approval**: open gates with who did the work, the stage and
   how long it has waited, with Approve / Request changes / Stop in the row.
 - **Running now** (`GET /api/overview/running`): every run without an

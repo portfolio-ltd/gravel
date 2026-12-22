@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { ChevronRight, ChevronsUpDown, Folder, Key, Laptop, Moon, Palette, Search, Sun, Zap } from "lucide-react"
+import { ChevronRight, ChevronsUpDown, Compass, Folder, Key, Laptop, ListChecks, Moon, Palette, Search, Sun, Zap } from "lucide-react"
 import { useAuth } from "@/contexts/AuthContext"
 import { usePreferences } from "@/contexts/PreferencesContext"
 import { useProjects } from "@/hooks/useProjects"
+import { openGuide } from "@/components/onboarding/Guide"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Tooltip } from "@/components/ui/tooltip"
 import {
@@ -201,6 +202,7 @@ export function ThemeToggle({ className }: { className?: string }) {
 export function UserMenu({ compact = false, align = "end" }: { compact?: boolean; align?: "start" | "end" }) {
   const { user } = useAuth()
   const router = useRouter()
+  const { update } = usePreferences()
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -227,6 +229,12 @@ export function UserMenu({ compact = false, align = "end" }: { compact?: boolean
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => router.push("/settings?tab=appearance")}>
           <Palette className="h-4 w-4" /> Appearance
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={openGuide}>
+          <Compass className="h-4 w-4" /> How Gravel works
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => { update({ gettingStartedHidden: false }); router.push("/home") }}>
+          <ListChecks className="h-4 w-4" /> Getting started
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

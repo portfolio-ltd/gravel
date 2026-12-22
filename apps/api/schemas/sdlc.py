@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from models.sdlc import DocumentKind, KnowledgeKind, KnowledgeStatus, QuestionStatus
 from models.task_run import CommentAuthorType
@@ -35,6 +35,7 @@ class QuestionOut(BaseModel):
     owner: str | None
     status: QuestionStatus
     blocking: bool
+    options: list[str] = []
     answer: str | None
     answered_by_id: str | None
     answered_at: datetime | None
@@ -43,11 +44,17 @@ class QuestionOut(BaseModel):
 
     model_config = {"from_attributes": True}
 
+    @field_validator("options", mode="before")
+    @classmethod
+    def _no_options(cls, value):
+        return value or []
+
 
 class QuestionIn(BaseModel):
     question: str = Field(min_length=1)
     owner: str | None = None
     blocking: bool = True
+    options: list[str] | None = None
 
 
 class QuestionUpdate(BaseModel):
@@ -56,6 +63,7 @@ class QuestionUpdate(BaseModel):
     blocking: bool | None = None
     status: QuestionStatus | None = None
     answer: str | None = None
+    options: list[str] | None = None
 
 
 class KnowledgeOut(BaseModel):

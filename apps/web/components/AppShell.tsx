@@ -7,6 +7,7 @@ import { Bell, ChevronRight, Menu, PanelLeftClose, PanelLeftOpen, Search, X } fr
 import { usePreferences } from "@/contexts/PreferencesContext"
 import { useAttentionTasks } from "@/hooks/useBoard"
 import CommandPalette from "@/components/shell/CommandPalette"
+import Guide from "@/components/onboarding/Guide"
 import { BrandMark, NavGroups, SearchButton, ThemeToggle, UserMenu } from "@/components/shell/ShellParts"
 import { Tooltip } from "@/components/ui/tooltip"
 import { NAV, isActive, isMorePage } from "@/lib/nav"
@@ -117,6 +118,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <main className="flex-1 overflow-hidden">{children}</main>
         {mobileDrawer}
         <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+        <Guide />
       </div>
     )
   }
@@ -189,6 +191,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       </div>
       {mobileDrawer}
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+      <Guide />
     </div>
   )
 }
