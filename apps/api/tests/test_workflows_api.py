@@ -56,7 +56,7 @@ async def test_stage_crud_and_validation(client: AsyncClient, auth_headers: dict
 
 
 async def test_reorder_route_not_shadowed(client: AsyncClient, auth_headers: dict):
-    """Regression for the DevBoss bug: 'reorder' parsed as a stage_id → 422."""
+    """Regression: 'reorder' must not be parsed as a stage_id (→ 422)."""
     wf = await _create_workflow(client, auth_headers)
     wf_id = wf["id"]
     ids = [s["id"] for s in wf["stages"]]

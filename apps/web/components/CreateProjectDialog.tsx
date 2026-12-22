@@ -208,7 +208,7 @@ export default function CreateProjectDialog({ open, onOpenChange, onCreated }: C
                   >
                     <p className="flex items-center gap-1 text-xs font-semibold">
                       {m.label}
-                      {m.id === meta?.default_model && <Sparkles className="h-3 w-3 text-primary" aria-label="server default" />}
+                      {m.id === meta?.default_model && <Sparkles className="h-3 w-3 text-primary" aria-label="default model" />}
                     </p>
                     <p className="text-[10px] text-muted-foreground">{m.note}</p>
                   </button>

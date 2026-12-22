@@ -225,12 +225,11 @@ function DisconnectDialog({ item, onClose, onDone }: { item: Connected | null; o
   const label = item.provider.label
   const impact = item.type === "git"
     ? (item.provider.id === "github"
-      ? ["Engineers launched from now on won't get GitHub access (running containers keep it until restarted).",
-        "Importing GitHub issues as tasks stops unless another GitHub connection is active.",
+      ? ["Importing GitHub issues and mapping private repositories stop unless another GitHub connection is active.",
         "The stored token is deleted. Revoke it in GitHub too if it was shared."]
       : ["The stored token is deleted."])
     : (item.provider.id === "aws"
-      ? ["Engineers launched from now on won't get these AWS credentials.", "Deploys through this environment stop.", "The stored credentials are deleted."]
+      ? ["Deploys through this environment stop.", "The stored credentials are deleted."]
       : ["The stored credentials are deleted."])
 
   async function confirm() {
@@ -587,8 +586,8 @@ export default function IntegrationsPage() {
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold">How credentials are handled</p>
           <p className="text-xs text-muted-foreground">
-            Encrypted at rest and never shown again. Docker engineers receive an active GitHub token and AWS keys as environment
-            variables when they launch; local runners use your own machine’s credentials instead.
+            Stored encrypted in your data folder and never shown again. The runner clones, pushes and opens pull requests
+            with the git and gh sign-in already on this computer.
           </p>
         </div>
         <a href="https://github.com/portfolio-ltd/gravel/blob/main/docs/self-hosting.md" target="_blank" rel="noreferrer"

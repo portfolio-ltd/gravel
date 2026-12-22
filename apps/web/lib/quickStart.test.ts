@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { projectNameFor, repoUrlOf } from "./quickStart"
+import { formatBytes, projectNameFor, repoUrlOf } from "./quickStart"
 
 describe("quickStart helpers", () => {
   it("normalizes repository input", () => {
@@ -13,5 +13,12 @@ describe("quickStart helpers", () => {
     expect(projectNameFor("acme/web-app")).toBe("web-app")
     expect(projectNameFor("https://github.com/acme/site.io")).toBe("site")
     expect(projectNameFor("")).toBe("My first project")
+  })
+
+  it("formats file sizes", () => {
+    expect(formatBytes(512)).toBe("512 B")
+    expect(formatBytes(1536)).toBe("1.5 KB")
+    expect(formatBytes(480 * 1024)).toBe("480 KB")
+    expect(formatBytes(3 * 1024 * 1024)).toBe("3.0 MB")
   })
 })

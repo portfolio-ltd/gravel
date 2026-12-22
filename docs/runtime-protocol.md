@@ -1,40 +1,30 @@
-# Engineer runtime protocol
+# Runner protocol
 
-An engineer runtime is a worker that claims task runs from the API, does the
-work in a git workspace, and reports a structured result. The reference
-implementation lives in `apps/runtime`; any program that speaks this protocol
-can be an engineer.
+A runner is a worker that claims task runs from the local service, does the
+work in a git checkout, and reports a structured result. The built-in runner is
+`gravel work` (`apps/runtime`), which the app starts for the AI CLI you choose;
+any program that speaks this protocol can be a runner.
 
 ## Authentication
 
-Launching an engineer (`POST /api/engineers/{id}/launch`) returns a one-time
-**runtime token**. The container receives it as `GRAVEL_RUNTIME_TOKEN` and
-sends it as `Authorization: Bearer <token>` on every call. Stopping the
-engineer revokes the token and re-queues any claimed run.
-
-Environment injected at launch: `GRAVEL_API_BASE_URL`, `GRAVEL_ENGINEER_ID`,
-`GRAVEL_RUNTIME_ID`, `GRAVEL_RUNTIME_TOKEN`, `GRAVEL_MODEL_PROVIDER`,
-`GRAVEL_MODEL_NAME`, `GRAVEL_EXECUTOR`, `GRAVEL_POLL_INTERVAL_SECONDS`,
-`GRAVEL_HEARTBEAT_INTERVAL_SECONDS`, optional `GRAVEL_GITHUB_TOKEN`, and the
-owner's provider key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GROQ_API_KEY`).
-
-A **local runner** (`gravel work` on someone's machine) gets its runtime token
-from `POST /api/runners/register` instead, authenticated with the person's API
-token, and uses the same endpoints below. Personal runners only claim runs from
-projects their owner owns. See [local-runners.md](local-runners.md).
+A runner registers with `POST /api/runners/register`, authenticated with the
+app's launch token (`GRAVEL_TOKEN`, or `connection.json` in the data folder),
+and receives a one-time **runtime token** it sends as
+`Authorization: Bearer <token>` on every call below. Stopping the runner
+revokes the token and re-queues any claimed run.
 
 ## Endpoints
 
 | Method & path | Purpose |
 |---|---|
 | `POST /api/engineers/runtimes/{runtime_id}/heartbeat` | Runtime liveness |
-| `POST /api/agent/poll-next-task` | Claim the oldest pending run in the engineer's org (one at a time) |
+| `POST /api/agent/poll-next-task` | Claim the oldest pending run (one at a time) |
 | `POST /api/agent/task-runs/{run_id}/heartbeat` | Run liveness while working |
 | `POST /api/agent/task-runs/{run_id}/logs` | `{message, level}` — appears in the run timeline |
 | `POST /api/agent/task-runs/{run_id}/outcome` | Report the result (once per run) |
-| `POST /api/agent/poll-next-job` | Local runners: claim a keyless model call for their owner |
-| `POST /api/agent/jobs/{job_id}/result` | Local runners: `{text, error, tokens_in, tokens_out}` |
-| `POST /api/agent/runner/stop` | Local runners: go offline |
+| `POST /api/agent/poll-next-job` | claim a keyless model call for their owner |
+| `POST /api/agent/jobs/{job_id}/result` | `{text, error, tokens_in, tokens_out}` |
+| `POST /api/agent/runner/stop` | go offline |
 
 ### Poll response
 

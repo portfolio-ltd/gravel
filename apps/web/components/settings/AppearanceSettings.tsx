@@ -136,7 +136,7 @@ export default function AppearanceSettings() {
               </label>
               {prefs.accent && (
                 <Button variant="ghost" size="sm" onClick={() => update({ accent: null })}>
-                  {orgAppearance?.accent ? "Use organization accent" : "Reset"}
+                  Reset
                 </Button>
               )}
             </div>
@@ -237,7 +237,7 @@ export default function AppearanceSettings() {
             <RotateCcw className="h-3.5 w-3.5" /> Reset appearance
           </Button>
           <p className="text-[11px] text-muted-foreground">
-            Saved to your account and applied on every device you sign in to.
+            Saved with your data on this computer.
           </p>
         </div>
       </div>

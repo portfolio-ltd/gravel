@@ -2,13 +2,14 @@
 
 import { Suspense, useEffect, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { CheckCircle2, Cpu, Eye, EyeOff, Loader2, Lock, Mic, Palette, Settings, User } from "lucide-react"
+import { CheckCircle2, Cpu, Eye, EyeOff, HardDrive, Loader2, Lock, Mic, Palette, Settings, User } from "lucide-react"
 import { toast } from "sonner"
 import { useAuth } from "@/contexts/AuthContext"
 import { usePreferences } from "@/contexts/PreferencesContext"
 import { useApiKeys, useSaveApiKeys, useUpdateMe } from "@/hooks/useUsers"
 import { useMeta } from "@/hooks/useSdlc"
 import AppearanceSettings from "@/components/settings/AppearanceSettings"
+import DataSettings from "@/components/settings/DataSettings"
 import EngineSettings from "@/components/settings/EngineSettings"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -19,7 +20,7 @@ import type { ModelOption } from "@/types"
 import { cn, getInitials } from "@/lib/utils"
 import { DICTATION_LANGUAGES, getSpeechRecognition } from "@/lib/dictation"
 
-const TABS = ["engine", "appearance", "profile"] as const
+const TABS = ["engine", "data", "appearance", "profile"] as const
 type Tab = (typeof TABS)[number]
 
 const PROVIDERS: { key: ModelOption["provider"]; label: string; placeholder: string; url: string }[] = [
@@ -102,8 +103,8 @@ function ModelsTab() {
         <div className="mb-4 flex items-start gap-3 rounded-lg border bg-muted/40 px-3.5 py-3">
           <Lock className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
           <p className="text-xs text-muted-foreground">
-            Keys are encrypted at rest (Fernet) and only ever shown masked. They&apos;re used for your projects&apos; in-process
-            runs and passed to engineer runtimes you launch.
+            Keys are stored encrypted in your data folder and only ever shown masked. They are used when your engine is
+            set to API key.
           </p>
         </div>
         <form onSubmit={handleSaveKeys} className="space-y-4">
@@ -151,7 +152,7 @@ function ModelsTab() {
                   <span className="flex flex-wrap items-center gap-1.5">
                     <span className="text-sm font-semibold">{m.label}</span>
                     {m.id === meta?.default_model && (
-                      <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">Server default</span>
+                      <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">Default</span>
                     )}
                   </span>
                   <span className="mt-0.5 block text-xs text-muted-foreground">{m.note}</span>
@@ -249,13 +250,15 @@ function SettingsContent() {
 
   return (
     <Page>
-      <PageHeader icon={<Settings className="h-4 w-4" />} title="Settings" description="Your AI engine, models and how Gravel looks." />
+      <PageHeader icon={<Settings className="h-4 w-4" />} title="Settings" description="Your AI engine, your data and backups, and how Gravel looks." />
       <Tabs value={tab} onValueChange={(v) => router.replace(`${pathname}?tab=${v}`, { scroll: false })}>
         <TabsList className="mb-5">
           <TabsTrigger value="engine" className="gap-1.5"><Cpu className="h-3.5 w-3.5" /> AI engine</TabsTrigger>
+          <TabsTrigger value="data" className="gap-1.5"><HardDrive className="h-3.5 w-3.5" /> Your data</TabsTrigger>
           <TabsTrigger value="appearance" className="gap-1.5"><Palette className="h-3.5 w-3.5" /> Appearance</TabsTrigger>
           <TabsTrigger value="profile" className="gap-1.5"><User className="h-3.5 w-3.5" /> Profile</TabsTrigger>
         </TabsList>
+        <TabsContent value="data"><DataSettings /></TabsContent>
         <TabsContent value="appearance"><AppearanceSettings /></TabsContent>
         <TabsContent value="engine" className="space-y-5"><EngineSettings /><ModelsTab /></TabsContent>
         <TabsContent value="profile"><ProfileTab /></TabsContent>

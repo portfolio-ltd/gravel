@@ -76,7 +76,7 @@ function KnowledgeEntryPageInner() {
   if (error || !entry) {
     return (
       <Page>
-        <EmptyState title="Knowledge entry not found" description="It may have been deleted, or it belongs to another organization."
+        <EmptyState title="Knowledge entry not found" description="It may have been deleted."
           action={<Link href="/knowledge" className="text-sm font-medium text-primary hover:underline">Back to Knowledge</Link>} />
       </Page>
     )

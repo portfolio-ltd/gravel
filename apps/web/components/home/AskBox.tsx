@@ -65,7 +65,7 @@ export default function AskBox({ onOpenTask, className }: {
         qc.invalidateQueries({ queryKey: [key] })
       }
       const open = { label: "Open", onClick: () => onOpenTask(task.project_id, task.id) }
-      if (waitingFor) toast.info(`Queued for the '${waitingFor}' account. Start: gravel work --account ${waitingFor}`, { action: open })
+      if (waitingFor) toast.info(`Queued. It waits for a runner on the '${waitingFor}' account.`, { action: open })
       else if (startError) toast.warning(`Task added, but not started: ${startError}`, { action: open })
       else toast.success(start ? "Task added and queued" : "Task added to the backlog", { action: open })
     },

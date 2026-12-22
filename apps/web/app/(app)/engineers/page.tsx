@@ -5,7 +5,6 @@ import { Bot, Plus, X } from "lucide-react"
 import { useEngineers, useCreateEngineer, useUpdateEngineer } from "@/hooks/useEngineers"
 import { useMeta } from "@/hooks/useSdlc"
 import EngineerCard from "@/components/EngineerCard"
-import RunnerAccounts from "@/components/RunnerAccounts"
 import { Button } from "@/components/ui/button"
 import type { Engineer, EngineerCreate } from "@/types"
 import { HelpHint } from "@/components/ui/tooltip"
@@ -13,7 +12,7 @@ import { HelpHint } from "@/components/ui/tooltip"
 const TEMPLATES = [
   { value: "frontend", label: "Frontend Engineer", skills: "React, TypeScript, Tailwind CSS, Next.js, testing with Vitest" },
   { value: "backend",  label: "Backend Engineer",  skills: "Python, FastAPI, SQLAlchemy, PostgreSQL, REST API design" },
-  { value: "fullstack",label: "Full-stack Engineer",skills: "React + Next.js frontend, Python + FastAPI backend, Postgres, Docker" },
+  { value: "fullstack",label: "Full-stack Engineer",skills: "React + Next.js frontend, Python + FastAPI backend, SQL, CI" },
 ]
 
 function EngineerDialog({
@@ -32,7 +31,7 @@ function EngineerDialog({
   const [provider, setProvider] = useState(initial?.model_provider ?? "anthropic")
   const [modelName, setModelName] = useState(initial?.model_name ?? "")
   const providerModels = (meta?.models ?? []).filter((m) => m.provider === provider)
-  // New engineers start on the server default (or the provider's first catalog model)
+  // New engineers start on the default model (or the provider's first catalog model)
   const effectiveModel = modelName || (provider === "anthropic" && meta?.default_model?.startsWith("claude")
     ? meta.default_model : providerModels[0]?.id ?? "")
 
@@ -174,8 +173,6 @@ export default function EngineersPage() {
             <Plus className="w-3.5 h-3.5" /> New engineer
           </Button>
         </div>
-
-        <RunnerAccounts />
 
         {isLoading ? (
           <div className="text-sm text-muted-foreground">Loading engineers…</div>

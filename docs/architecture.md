@@ -1,45 +1,80 @@
 # Architecture
 
+Gravel is a desktop app for one person. Everything runs on that person's
+computer:
+
 ```
-apps/web      Next.js 15 App Router · Tailwind · React Query · dnd-kit
-apps/api      FastAPI · SQLAlchemy 2 (async) · Alembic · Postgres or SQLite
-apps/runtime  Python worker run as a Docker container per engineer runtime
+apps/desktop   Tauri 2 shell (Rust): picks a port and a token, starts the service, opens the window
+apps/api       FastAPI · SQLAlchemy 2 (async) · Alembic · SQLite. Also serves the UI.
+apps/web       Next.js 15 App Router · Tailwind · React Query, exported as static files
+apps/runtime   The runner (poll → check out → run the agent → push → report) and the gravel CLI
 ```
+
+```
+ Gravel window (system web view)
+        │  http://127.0.0.1:<port>  +  launch token
+        ▼
+ Local service (apps/api) ── gravel.db, uploads, logs in the data folder
+        │  starts and stops
+        ▼
+ Built-in runner (apps/runtime) ── runs `claude` or `codex` in task checkouts
+```
+
+## Starting up
+
+1. The shell (`apps/desktop/src-tauri/src/lib.rs`) reads the login shell's
+   `PATH`, picks a free port (47810 when free) and generates a token.
+2. It starts `uvicorn main:app` with `DATA_DIR`, `LOCAL_TOKEN`, `SELF_URL`,
+   `WEB_DIR` and `RUNTIME_PATH`, and shows a splash page.
+3. The API runs migrations (`db/migrate.py`), creates the local user on first
+   use, writes `connection.json` for the CLI, and starts the built-in runner if
+   the chosen engine is an AI CLI (`services/local_runner.py`).
+4. When `/health` answers, the window loads `/home`. The shell injects
+   `window.gravel = { apiUrl, token }` before any page script runs
+   (`apps/web/lib/connection.ts`).
+5. On quit the shell sends SIGTERM; the API stops the runner and removes
+   `connection.json`.
 
 ## API layout
 
 ```
 apps/api/
-  main.py            app, CORS, request logging, router registration
-  config.py          settings from env (.env discovered up the tree)
+  main.py            app, startup/shutdown, request logging, router registration
+  config.py          settings; DATA_DIR and what lives in it
+  dependencies.py    the launch token check, the local user and workspace
+  web_static.py      serves apps/web's static export
+  db/migrate.py      Alembic upgrade at startup
   models/            SQLAlchemy models
   schemas/           Pydantic request/response models
   routers/           HTTP + WebSocket endpoints (all under /api, ws at /ws/{project_id})
   services/
-    orchestrator.py  the run state machine: stages, gates, rework, bundle
+    orchestrator.py  the run state machine: stages, gates, rework, loops, bundle
     sdlc.py          the method: stage roles, templates, result contract, artifacts
-    agent.py         in-process executor (LLM or simulated) + drain loop
-    llm.py           provider-neutral LLM calls (Anthropic / OpenAI / Groq)
+    agent.py         in-process executor (API key or sample output) + drain loop
+    local_runner.py  keeps `gravel work` alive for the chosen AI CLI
+    runners.py       runner registration, liveness, and model calls answered by a runner
+    backup.py        daily database backups
+    llm.py           provider-neutral LLM calls (Anthropic / OpenAI / Groq / runner)
     issues.py        GitHub Issues import and comment-back
-    harness.py       agent harnesses: templates, resolution (stage → org default → built-in)
+    harness.py       agent harnesses: templates and resolution
     subagents.py     the built-in harness and the .gravel/ files that render any harness
     knowledge_graph  wikilinks, slugs, the map, Obsidian export / markdown import
     code_graph.py    repository mapping (modules, imports, stack, commands)
-    runtime_manager  launches/stops engineer containers
     token_usage.py   usage ledger and price map
-  alembic/versions/  migrations (run `alembic upgrade head`)
+  alembic/versions/  migrations
 ```
 
 ## Data model
 
-- **Organization** ← members (admin/member). Everything below is org-scoped.
+- **User** and **Organization** — exactly one of each: the person and their
+  workspace. Everything below belongs to that workspace.
 - **Project** — repo, default model, optional **Workflow**, optional GitHub
   `issues_repo`.
 - **Workflow** → ordered **WorkflowStage**s (role, approval gate, open-question
   gate, AI/manual, rework target, success edge, attempt budget, assigned
   engineer, optional model — runs resolve stage → engineer → project →
   `DEFAULT_MODEL` — and optional **harness**).
-- **AgentHarness** — org-scoped: subagents, routing per role, test gate, review
+- **AgentHarness** — subagents, routing per role, test gate, review
   rounds, turn and tool limits, extra instructions; one may be the default.
 - **Task** — status, priority, type, `acceptance_criteria` (JSON checklist with
   human/ai source), current stage, branch/PR/deploy links, external issue link.
@@ -50,20 +85,20 @@ apps/api/
   scenarios, review, verification, notes).
 - **OpenQuestion** — question, owner, status (open/answered/deferred/dismissed),
   blocking flag, answer.
-- **KnowledgeEntry** — org- or project-scoped decision / pattern / glossary /
+- **KnowledgeEntry** — workspace- or project-scoped decision / pattern / glossary /
   runbook / convention / wiki page with status proposed → accepted (decisions
   get numbers), a unique **slug** for `[[wikilinks]]`, and an optional parent.
 - **ExternalLink** — a URL (docs, design, ticket, dashboard, repo, spec) attached
   to a project, task, PRD or knowledge entry.
 - **CodeGraph** — one per project: modules, import edges, stack, commands.
-- **Engineer** → **EngineerRuntime** (container, token hash, heartbeat, claim).
+- **Engineer** → **EngineerRuntime** (a runner: token hash, heartbeat, claim).
 - **PRD**, **Tag**, **TokenUsage**, **ChangelogEntry**, integrations.
 
 ## Run lifecycle
 
 ```
 enter_stage ──▶ TaskRun (pending)
-                   │  claimed by runtime (poll) or in-process drain
+                   │  claimed by the runner (poll) or the in-process drain
                    ▼
             apply_outcome
               ├─ persist artifacts (documents, criteria, questions, knowledge)
@@ -77,22 +112,31 @@ approve ─▶ next stage (or rerun a parked AI stage)
 reject  ─▶ request changes: comment + rework target / rerun
 ```
 
-Parked runs appear on the Attention page, the board and the task panel.
+Parked runs appear on Home, the Attention page, the board and the task panel.
 
 ## Real-time updates
 
 The API broadcasts JSON events per project over `/ws/{project_id}`
 (`task.updated`, `task.artifacts`, `task_run.outcome`, `agent.progress`,
-`changelog.added`, `tasks.imported`, …). With `REDIS_URL` set, events fan out
-across API workers via Redis pub/sub; the web app invalidates the matching
-React Query caches.
+`changelog.added`, `tasks.imported`, …); the UI invalidates the matching React
+Query caches.
 
 ## Security model
 
-- JWT access tokens + rotating refresh tokens; `X-Org-Id` selects the active
-  org and membership is checked on every request.
-- BYOK provider keys, Git tokens and deploy configs are Fernet-encrypted with
-  `ENCRYPTION_KEY`.
-- Uploads get sanitized names inside `UPLOAD_DIR` and are only served through
-  authenticated, org-checked endpoints.
-- Runtime tokens are stored hashed and revoked on stop.
+- The service binds to `127.0.0.1` and every `/api` and `/ws` call needs the
+  launch token (`dependencies.is_local_token`). With no token configured
+  (development) any local caller is accepted.
+- The window only navigates to the service's own origin; other links open in
+  the browser (`launch::is_internal`).
+- Provider keys and git tokens are Fernet-encrypted with `secret.key` in the
+  data folder.
+- Uploads get sanitized names inside the data folder and are only served
+  through token-checked endpoints.
+- Runner tokens are stored hashed and revoked on stop.
+
+## The data folder
+
+`gravel.db`, `uploads/`, `work/` (task checkouts), `backups/`, `api.log`,
+`runner.log`, `secret.key` and `connection.json` (while the app runs).
+macOS: `~/Library/Application Support/Gravel`; Windows: `%APPDATA%\Gravel`;
+Linux: `~/.local/share/gravel`.

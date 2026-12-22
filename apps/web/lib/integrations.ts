@@ -44,7 +44,7 @@ export const PROVIDERS: ProviderInfo[] = [
   {
     id: "github", kind: "git", label: "GitHub", category: "Code", color: "bg-[#24292e] text-white", monogram: "GH",
     blurb: "Repositories, branches and pull requests for your engineers.",
-    usage: "Docker engineers receive the token to clone, push a branch per task and open a pull request. It also imports GitHub issues as tasks.",
+    usage: "Gravel uses the token to import issues as tasks, post stage results back, and map private repositories. The runner clones, pushes and opens pull requests with the git and gh sign-in on this computer.",
     active: true, tokenPlaceholder: "ghp_…",
     capabilities: [
       { key: "repo:read", label: "Clone and read repositories", risk: "low" },
@@ -54,76 +54,9 @@ export const PROVIDERS: ProviderInfo[] = [
       { key: "merge", label: "Merge to the default branch", risk: "never", note: "People merge" },
     ],
   },
-  {
-    id: "gitlab", kind: "git", label: "GitLab", category: "Code", color: "bg-[#fc6d26] text-white", monogram: "GL",
-    blurb: "Merge requests and CI for GitLab.com or self-managed.",
-    usage: "Stored encrypted. Gravel's built-in Git automation uses GitHub today; GitLab import is tracked in issue #8.",
-    active: false, tokenPlaceholder: "glpat-…", capabilities: STORED,
-  },
-  {
-    id: "bitbucket", kind: "git", label: "Bitbucket", category: "Code", color: "bg-[#0052cc] text-white", monogram: "BB",
-    blurb: "Repositories on Bitbucket Cloud.",
-    usage: "Stored encrypted. Gravel's built-in Git automation uses GitHub today.",
-    active: false, tokenPlaceholder: "App password", capabilities: STORED,
-  },
-  {
-    id: "gitea", kind: "git", label: "Gitea", category: "Code", color: "bg-[#609926] text-white", monogram: "GT",
-    blurb: "Self-hosted Git with Gitea or Forgejo.",
-    usage: "Stored encrypted. Gravel's built-in Git automation uses GitHub today.",
-    active: false, tokenPlaceholder: "Access token", needsBaseUrl: true, capabilities: STORED,
-  },
-  {
-    id: "aws", kind: "deploy", label: "AWS", category: "Cloud", color: "bg-[#ff9900] text-white", monogram: "AWS",
-    blurb: "Static deploys to S3 with CloudFront invalidation.",
-    usage: "Docker engineers receive these credentials as environment variables, so tools inside their container can use them. The deploy endpoint uploads a build to S3 and invalidates CloudFront.",
-    active: true,
-    capabilities: [
-      { key: "s3:put", label: "Upload builds to S3", risk: "high" },
-      { key: "cloudfront:invalidate", label: "Invalidate CloudFront", risk: "medium" },
-      { key: "env", label: "Available to tools inside engineer containers", risk: "high", note: "Scope the IAM key tightly" },
-    ],
-    fields: [
-      { key: "access_key_id", label: "Access key ID", placeholder: "AKIA…" },
-      { key: "secret_access_key", label: "Secret access key", placeholder: "wJalr…", secret: true },
-      { key: "bucket", label: "S3 bucket", placeholder: "my-site-bucket" },
-      { key: "distribution_id", label: "CloudFront distribution (optional)", placeholder: "E2ABC…" },
-    ],
-  },
-  {
-    id: "gcp", kind: "deploy", label: "Google Cloud", category: "Cloud", color: "bg-[#4285f4] text-white", monogram: "GCP",
-    blurb: "A service account for Google Cloud projects.",
-    usage: "Stored encrypted. Gravel doesn't deploy to Google Cloud automatically yet.",
-    active: false, capabilities: STORED,
-    fields: [
-      { key: "project_id", label: "Project ID", placeholder: "my-project-123" },
-      { key: "service_account", label: "Service account JSON", placeholder: '{"type": "service_account", …}', secret: true },
-    ],
-  },
-  {
-    id: "azure", kind: "deploy", label: "Azure", category: "Cloud", color: "bg-[#0078d4] text-white", monogram: "AZ",
-    blurb: "A service principal for Azure subscriptions.",
-    usage: "Stored encrypted. Gravel doesn't deploy to Azure automatically yet.",
-    active: false, capabilities: STORED,
-    fields: [
-      { key: "tenant_id", label: "Tenant ID", placeholder: "xxxxxxxx-…" },
-      { key: "client_id", label: "Client ID", placeholder: "xxxxxxxx-…" },
-      { key: "client_secret", label: "Client secret", placeholder: "xxxxxxxx~…", secret: true },
-    ],
-  },
-  {
-    id: "custom", kind: "deploy", label: "Your server", category: "Server", color: "bg-slate-700 text-white", monogram: "SSH",
-    blurb: "Any machine you reach over SSH.",
-    usage: "Stored encrypted. Gravel doesn't deploy over SSH automatically yet.",
-    active: false, capabilities: STORED,
-    fields: [
-      { key: "server_url", label: "Server URL", placeholder: "https://your-server.com" },
-      { key: "ssh_user", label: "SSH user", placeholder: "deploy" },
-      { key: "ssh_key", label: "SSH private key", placeholder: "-----BEGIN OPENSSH PRIVATE KEY-----", secret: true },
-    ],
-  },
 ]
 
-export const CATEGORIES: IntegrationCategory[] = ["Code", "Cloud", "Server"]
+export const CATEGORIES: IntegrationCategory[] = ["Code"]
 
 export const RISK_LABEL: Record<Risk, string> = {
   low: "Low risk",

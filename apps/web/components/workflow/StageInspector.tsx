@@ -177,9 +177,9 @@ export default function StageInspector({ stage, workflowId, stages, loops, roles
             </Field>
 
             <Field label="Harness" help="harness"
-              hint={stage.harness_id ? "Pinned for this stage's runs." : defaultHarness ? `Inherits the organization default — ${defaultHarness.name}.` : "Inherits Gravel's built-in harness for the role."}>
+              hint={stage.harness_id ? "Pinned for this stage's runs." : defaultHarness ? `Inherits your default — ${defaultHarness.name}.` : "Inherits Gravel's built-in harness for the role."}>
               <Select value={stage.harness_id ?? ""} onChange={(e) => patch({ harness_id: e.target.value || null })} disabled={!stage.is_ai_executable} aria-label="Stage harness">
-                <option value="">Inherit — organization default or built-in</option>
+                <option value="">Inherit — your default or built-in</option>
                 {(harnesses ?? []).map((h) => (
                   <option key={h.id} value={h.id}>{h.name}{h.roles.length && !h.roles.includes(stage.role) ? ` (meant for ${h.roles.join(", ")})` : ""}</option>
                 ))}

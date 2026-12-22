@@ -15,6 +15,7 @@ from db.session import engine
 from routers import (
     agent,
     artifacts,
+    backups,
     board,
     changelog,
     code_graph,
@@ -59,7 +60,7 @@ async def lifespan(app: FastAPI):
 
     from db.migrate import upgrade
     from db.session import AsyncSessionLocal
-    from services import local_runner
+    from services import backup, local_runner
     from services.users import local_user
 
     await asyncio.to_thread(upgrade)
@@ -71,7 +72,14 @@ async def lifespan(app: FastAPI):
         await db.commit()
         preferences = user.preferences
     await local_runner.sync(preferences)
+
+    async def current_preferences() -> dict | None:
+        async with AsyncSessionLocal() as db:
+            return (await local_user(db)).preferences
+
+    backups_task = asyncio.create_task(backup.run_daily(current_preferences))
     yield
+    backups_task.cancel()
     await local_runner.shutdown()
     (settings.data_dir / "connection.json").unlink(missing_ok=True)
     await engine.dispose()
@@ -156,6 +164,7 @@ app.include_router(runners.router,     prefix=API)
 app.include_router(harnesses.router,   prefix=API)
 app.include_router(knowledge_map.router, prefix=API)
 app.include_router(links.router,       prefix=API)
+app.include_router(backups.router,     prefix=API)
 app.include_router(ws.router)  # /ws/{project_id} — no /api prefix
 
 # Uploaded files are not served statically — evidence downloads go through the

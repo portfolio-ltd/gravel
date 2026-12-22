@@ -22,7 +22,12 @@ __pycache__/
 # Local data
 *.db
 apps/api/uploads/
-apps/api/gravel.db
+
+# Build output
+apps/web/out/
+apps/desktop/build/
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
 
 # Environment — never commit secrets
 .env
@@ -42,8 +47,6 @@ apps/web/.env.local
 *.sln
 *.sw?
 
-# Third-party proprietary material — never commit
-ai-sdlc/
-
 # Vite cache
 .vite
+.gravel-dev/

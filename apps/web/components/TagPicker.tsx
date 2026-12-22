@@ -43,7 +43,7 @@ export default function TagPicker({ selected, onChange, disabled }: Props) {
           <div className="absolute z-50 mt-1 w-52 rounded-xl border bg-background shadow-lg p-1.5 max-h-56 overflow-y-auto">
             {(allTags ?? []).length === 0 && (
               <p className="text-xs text-muted-foreground p-2">
-                No tags yet — create them on the organization page.
+                No tags yet.
               </p>
             )}
             {(allTags ?? []).map((tag) => (

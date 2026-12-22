@@ -1,12 +1,11 @@
 "use client"
 
 import { useState } from "react"
-import { Play, Square, ChevronDown, ChevronUp, MoreHorizontal, Edit2, Trash2, Bot, RotateCw } from "lucide-react"
+import { Square, ChevronDown, ChevronUp, MoreHorizontal, Edit2, Trash2, Bot, RotateCw } from "lucide-react"
 import { formatDistanceToNow } from "date-fns"
 import type { Engineer } from "@/types"
-import { useLaunchEngineer, useStopEngineer, useDeleteEngineer, useStopRuntime, useRestartRuntime } from "@/hooks/useEngineers"
+import { useDeleteEngineer, useStopRuntime, useRestartRuntime } from "@/hooks/useEngineers"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown"
 import { cn } from "@/lib/utils"
 
@@ -30,15 +29,13 @@ interface Props {
 
 export default function EngineerCard({ engineer, onEdit }: Props) {
   const [showRuntimes, setShowRuntimes] = useState(false)
-  const launch = useLaunchEngineer()
-  const stop = useStopEngineer()
   const del = useDeleteEngineer()
   const stopRuntime = useStopRuntime()
   const restartRuntime = useRestartRuntime()
   const cfg = STATUS_CONFIG[engineer.status] ?? STATUS_CONFIG.idle
 
   const activeRuntime = engineer.runtimes.find((r) => r.is_active)
-  // A local runner (`gravel work`) is started and stopped from its own machine
+  // The runner the app starts for the chosen AI engine
   const localRunner = activeRuntime?.kind === "local" ? activeRuntime : engineer.runtimes.find((r) => r.kind === "local")
   const isStale = activeRuntime?.kind === "local"
     ? !activeRuntime.online
@@ -96,33 +93,11 @@ export default function EngineerCard({ engineer, onEdit }: Props) {
           <p className="mb-3 text-[11px] text-muted-foreground">
             Runs on <b className="font-medium text-foreground">{localRunner.host_label ?? "a local machine"}</b> with {localRunner.executor ?? "an AI CLI"}
             {localRunner.account_label && <>{" · account "}<b className="font-mono font-medium text-foreground">{localRunner.account_label}</b></>}
-            {" · "}{localRunner.scope === "mine" ? "its owner's projects" : "the whole organization"}
-            {" · "}<span className={localRunner.online ? "text-success" : ""}>{localRunner.online ? "online" : "offline — start it with gravel work"}</span>
+                        {" · "}<span className={localRunner.online ? "text-success" : ""}>{localRunner.online ? "online" : "offline"}</span>
           </p>
         )}
 
         <div className="flex items-center gap-2">
-          {localRunner ? null : engineer.status !== "running" ? (
-            <Button
-              size="sm"
-              className="h-7 text-xs flex-1"
-              onClick={() => launch.mutate(engineer.id)}
-              disabled={launch.isPending}
-            >
-              <Play className="w-3 h-3" /> Launch
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-7 text-xs flex-1"
-              onClick={() => stop.mutate(engineer.id)}
-              disabled={stop.isPending}
-            >
-              <Square className="w-3 h-3" /> Stop
-            </Button>
-          )}
-
           <button
             onClick={() => setShowRuntimes((v) => !v)}
             className="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground transition-colors px-2 py-1 rounded-lg hover:bg-muted"

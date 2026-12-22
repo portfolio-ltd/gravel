@@ -26,7 +26,7 @@ function CommentItem({ comment, taskId }: { comment: TaskComment; taskId: string
       </span>
       <div className="min-w-0 flex-1">
         <div className="mb-1 flex items-center gap-2 text-[11px]">
-          <span className="font-semibold">{ai ? "Engineer" : "Team"}</span>
+          <span className="font-semibold">{ai ? "Engineer" : "You"}</span>
           {changes && (
             <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-1.5 py-0.5 font-semibold text-warning">
               <MessageSquareWarning className="h-2.5 w-2.5" /> Changes requested

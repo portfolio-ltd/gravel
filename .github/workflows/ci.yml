@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, uat]
+    branches: [main]
   pull_request:
 
 permissions:
@@ -20,14 +20,12 @@ jobs:
         working-directory: apps/api
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
-      - run: uv venv .venv && uv pip install --python .venv/bin/python -r requirements.txt ruff
+      - run: uv venv .venv && uv pip install --python .venv/bin/python -r requirements-dev.txt
       - run: .venv/bin/ruff check .
       - run: .venv/bin/python -m pytest -q
-        env:
-          RUNTIME_MODE: simulated
 
   runtime:
     runs-on: ubuntu-latest
@@ -36,7 +34,7 @@ jobs:
         working-directory: apps/runtime
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
       - run: uv venv .venv && uv pip install --python .venv/bin/python -e ".[test]"
@@ -59,33 +57,16 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
-        env:
-          NEXT_PUBLIC_API_URL: http://localhost:8000
 
-  vscode:
-    runs-on: ubuntu-latest
+  desktop:
+    runs-on: macos-latest
     defaults:
       run:
-        working-directory: apps/vscode
+        working-directory: apps/desktop/src-tauri
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: apps/vscode/package-lock.json
-      - run: npm ci
-      - run: npm run lint
-      - run: npm test
-
-  docker:
-    runs-on: ubuntu-latest
-    needs: [api, runtime, web, vscode]
-    if: github.event_name == 'push'
-    steps:
-      - uses: actions/checkout@v7
-      - name: Build images
-        run: |
-          docker build -t gravel-api ./apps/api
-          docker build -t gravel-web --build-arg NEXT_PUBLIC_API_URL=http://localhost:8000 ./apps/web
-          docker build -t gravel-engineer ./apps/runtime
+          workspaces: apps/desktop/src-tauri
+      - run: cargo test --lib

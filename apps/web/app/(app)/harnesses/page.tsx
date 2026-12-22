@@ -150,7 +150,7 @@ export default function HarnessesPage() {
             <p className="font-medium text-foreground">How a run picks its harness</p>
             <ol className="mt-1.5 list-decimal space-y-0.5 pl-5">
               <li>The harness pinned to the workflow stage, if any (Workflows → stage → Harness).</li>
-              <li>Otherwise the organization's <b>default</b> harness.</li>
+              <li>Otherwise your <b>default</b> harness.</li>
               <li>Otherwise Gravel's built-in harness for the stage's role.</li>
             </ol>
             <p className="mt-2 inline-flex items-center gap-1"><Check className="h-3 w-3" /> Subagents and the Stop-hook test gate apply to the Claude Code executor; turn and tool limits too. Every executor gets the routing and instructions as plain markdown.</p>

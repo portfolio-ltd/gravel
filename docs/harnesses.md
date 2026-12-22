@@ -17,7 +17,7 @@ run is wrapped before an agent executes it.
 A run picks its harness as follows:
 
 1. The harness **pinned to the workflow stage** (Workflows → stage → Harness).
-2. Otherwise the organization's **default** harness (Harnesses → Make default).
+2. Otherwise your **default** harness (Harnesses → Make default).
 3. Otherwise Gravel's **built-in** harness for the stage's role
    (`apps/api/services/subagents.py`): explorer for the thinking stages;
    explorer, parallel implementers, test runner and fresh-context reviewer for

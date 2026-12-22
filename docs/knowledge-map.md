@@ -17,7 +17,7 @@ In any knowledge entry (and in task descriptions, task documents and PRDs):
 ```
 
 Every entry gets a **slug** when it is created (`Stream large exports` →
-`stream-large-exports`, unique per organization). Renaming keeps the slug so
+`stream-large-exports`, unique). Renaming keeps the slug so
 links don't break; the editor can set a new one. Links resolve by slug first,
 then by title.
 
@@ -46,13 +46,13 @@ external links, and a **local graph** of its neighbourhood.
 
 ## The Map
 
-`/map` draws the organization's graph:
+`/map` draws the graph:
 
 | Node | Comes from |
 |---|---|
 | Knowledge entry (coloured by kind) | `knowledge_entries` |
-| Task | tasks of the org's projects |
-| PRD | PRDs that mention an entry (all PRDs in the org-wide view) |
+| Task | tasks of your projects |
+| PRD | PRDs that mention an entry (all PRDs in the all-projects view) |
 | Project | projects |
 | External link | `external_links` |
 | Code module | the project's code graph (project-scoped view only) |

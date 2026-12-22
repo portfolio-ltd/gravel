@@ -35,6 +35,8 @@ export interface Preferences {
   runOn: "machine" | null
   /** Which AI CLI the built-in runner uses when runOn is "machine" */
   executor: "claude-code" | "codex"
+  /** Folder for the daily database backups; null = backups/ in the data folder. Read by the API. */
+  backupDir: string | null
   reduceMotion: boolean
   /** Preselected model for new projects; null = the server's DEFAULT_MODEL */
   defaultModel: string | null
@@ -90,6 +92,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   navMore: false,
   runOn: null,
   executor: "claude-code",
+  backupDir: null,
   reduceMotion: false,
   defaultModel: null,
   dictationLang: DEFAULT_DICTATION_LANGUAGE,
