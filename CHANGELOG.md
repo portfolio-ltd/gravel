@@ -12,6 +12,11 @@ All notable changes to Gravel are recorded here. The format follows
   folder, or on an external or network drive. The path is resolved (`~`, `..`
   and links) before it is checked, and a saved folder that is not allowed is
   ignored in favour of the default.
+- A repository counts as GitHub only when its host is exactly `github.com`.
+  An address that merely contains that text, or a `git@` address on another
+  host, is no longer read as a GitHub repository.
+- Every uploaded file is written, read and deleted through one check that
+  resolves the path and keeps it inside the uploads folder.
 
 ## [0.2.0]
 
