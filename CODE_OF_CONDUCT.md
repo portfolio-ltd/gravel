@@ -15,7 +15,7 @@ chat — and when representing the project in public.
 ## Reporting
 
 Report unacceptable behaviour privately to the maintainer,
-[@sagarchandagarwal](https://github.com/sagarchandagarwal) — use the contact
+[@sagaragarwal94](https://github.com/sagaragarwal94) — use the contact
 details on that GitHub profile, not a public issue. All reports are
 reviewed promptly and kept confidential. Maintainers will act according to the
 enforcement guidelines of the Contributor Covenant, from a private warning up
