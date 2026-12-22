@@ -3,12 +3,14 @@ GitHub integration service.
 Uses the GitHub REST API via httpx — no heavy SDK dependency.
 """
 import logging
+from urllib.parse import urlsplit
 
 import httpx
 
 logger = logging.getLogger(__name__)
 
 GITHUB_API = "https://api.github.com"
+GITHUB_HOSTS = {"github.com", "www.github.com"}
 
 
 def _headers(token: str) -> dict:
@@ -22,10 +24,17 @@ def _headers(token: str) -> dict:
 def normalize_repo(value: str) -> str:
     """'owner/repo' from a URL, SSH remote, or 'owner/repo' string."""
     v = value.strip()
-    if v.startswith("git@"):
-        v = v.split(":", 1)[-1]
-    if "github.com/" in v:
-        v = v.split("github.com/", 1)[-1]
+    # The host is read out and compared whole: "github.com" somewhere in the text is not enough
+    host = None
+    if v.startswith("git@"):                      # git@github.com:owner/repo.git
+        host, _, v = v[len("git@"):].partition(":")
+    elif "://" in v:                              # https://github.com/owner/repo
+        parsed = urlsplit(v)
+        host, v = parsed.hostname or "", parsed.path
+    elif "." in v.split("/", 1)[0]:               # github.com/owner/repo (an owner name has no dot)
+        host, _, v = v.partition("/")
+    if host is not None and host.lower() not in GITHUB_HOSTS:
+        raise ValueError(f"Not a GitHub repository: {value!r}")
     v = v.split("?", 1)[0].split("#", 1)[0].strip("/")
     if v.endswith(".git"):
         v = v[: -len(".git")]

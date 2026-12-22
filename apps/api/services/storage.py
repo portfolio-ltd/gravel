@@ -4,6 +4,7 @@ Client-supplied filenames are never trusted as paths: every stored file gets
 a sanitized name with a random prefix, and every read/delete is confined to
 UPLOAD_DIR. Files are served only through authenticated endpoints.
 """
+import os
 import re
 import uuid
 from pathlib import Path
@@ -37,14 +38,19 @@ def safe_filename(name: str | None) -> str:
     return base[-120:]
 
 
-def resolve_stored(file_path: str) -> Path:
-    """Absolute path for a stored file; refuses anything outside UPLOAD_DIR."""
-    root = _root()
-    p = Path(file_path)
-    p = (p if p.is_absolute() else root / p).resolve()
-    if root != p and root not in p.parents:
+def _inside_root(*parts: str) -> Path:
+    """UPLOAD_DIR joined with `parts`, `..` and links resolved; 404 unless the result is inside UPLOAD_DIR."""
+    root = os.path.join(os.path.realpath(_root()), "")
+    # Resolved first, then compared: every path that is read, written or deleted goes through here
+    target = os.path.realpath(os.path.join(root, *parts))
+    if not target.startswith(root):
         raise HTTPException(status_code=404, detail="File not found")
-    return p
+    return Path(target)
+
+
+def resolve_stored(file_path: str) -> Path:
+    """Absolute path for a stored file (relative to UPLOAD_DIR, or absolute); refuses anything outside UPLOAD_DIR."""
+    return _inside_root(file_path)
 
 
 def check_type(file: UploadFile, allowed: set[str]) -> None:
@@ -73,7 +79,7 @@ async def _write(file: UploadFile, dest: Path) -> int:
 async def save_upload(file: UploadFile, project_id: str, allowed_types: set[str]) -> dict:
     check_type(file, allowed_types)
     name = safe_filename(file.filename)
-    dest = _root() / safe_filename(project_id) / f"{uuid.uuid4().hex[:8]}-{name}"
+    dest = _inside_root(safe_filename(project_id), f"{uuid.uuid4().hex[:8]}-{name}")
     size = await _write(file, dest)
     return {
         "file_path": str(dest),
@@ -88,7 +94,7 @@ async def save_artifact(file: UploadFile, task_run_id: str) -> tuple[str, str]:
     check_type(file, ALLOWED_ARTIFACT_TYPES)
     name = safe_filename(file.filename)
     rel = Path("artifacts") / safe_filename(task_run_id) / f"{uuid.uuid4().hex[:8]}-{name}"
-    await _write(file, _root() / rel)
+    await _write(file, _inside_root(str(rel)))
     return str(rel), name
 
 
