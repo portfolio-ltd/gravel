@@ -1,9 +1,9 @@
 /**
  * Where the app's local API listens and the token that opens it.
  *
- * In the desktop app the shell injects both as `window.gravel` (apps/desktop/preload.js).
- * Running the web app on its own during development falls back to NEXT_PUBLIC_API_URL
- * and an API started without a token.
+ * In the desktop app the shell injects the token as `window.gravel` before the page
+ * loads (apps/desktop/src-tauri/src/lib.rs), and the UI is served by the API itself.
+ * `next dev` during development uses NEXT_PUBLIC_API_URL and an API started without a token.
  */
 declare global {
   interface Window {
@@ -11,10 +11,10 @@ declare global {
   }
 }
 
-const DEV_API = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:47810"
-
+/** The desktop app serves this UI from the API itself, so the page's own origin is the API. */
 export function apiBase(): string {
-  return (typeof window !== "undefined" && window.gravel?.apiUrl) || DEV_API
+  if (typeof window === "undefined") return process.env.NEXT_PUBLIC_API_URL ?? ""
+  return window.gravel?.apiUrl || process.env.NEXT_PUBLIC_API_URL || window.location.origin
 }
 
 export function apiToken(): string {

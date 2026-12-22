@@ -4,7 +4,7 @@ import { parseWikilinks, rewriteWikilinks } from "./wikilinks"
 describe("wikilinks", () => {
   it("rewrites targets, aliases and headings into markdown links", () => {
     expect(rewriteWikilinks("See [[Invoice]] and [[invoice|a bill]] at [[Exports#Why]].")).toBe(
-      "See [Invoice](/knowledge/by-slug/Invoice) and [a bill](/knowledge/by-slug/invoice) at [Exports](/knowledge/by-slug/Exports#Why).",
+      "See [Invoice](/knowledge/by-slug?slug=Invoice) and [a bill](/knowledge/by-slug?slug=invoice) at [Exports](/knowledge/by-slug?slug=Exports#Why).",
     )
   })
 
@@ -12,7 +12,7 @@ describe("wikilinks", () => {
     const md = "Use `[[not a link]]` and\n```\n[[also not]]\n```\nbut [[Yes]]"
     expect(rewriteWikilinks(md)).toContain("`[[not a link]]`")
     expect(rewriteWikilinks(md)).toContain("[[also not]]")
-    expect(rewriteWikilinks(md)).toContain("[Yes](/knowledge/by-slug/Yes)")
+    expect(rewriteWikilinks(md)).toContain("[Yes](/knowledge/by-slug?slug=Yes)")
     expect(parseWikilinks(md)).toEqual(["Yes"])
   })
 

@@ -2,13 +2,13 @@
  * Obsidian-style wikilinks in markdown: [[Target]], [[Target|alias]], [[Target#Heading]].
  *
  * The API resolves targets by slug or title; the UI turns them into links to
- * /knowledge/by-slug/<target>, which redirects to the entry (or offers to
+ * /knowledge/by-slug?slug=<target>, which redirects to the entry (or offers to
  * create it when nothing matches).
  */
 export const WIKILINK_RE = /\[\[([^[\]|#]+?)(?:#([^[\]|]*))?(?:\|([^[\]]+?))?\]\]/g
 
 export function wikiHref(target: string): string {
-  return `/knowledge/by-slug/${encodeURIComponent(target.trim())}`
+  return `/knowledge/by-slug?slug=${encodeURIComponent(target.trim())}`
 }
 
 /** Rewrites wikilinks into ordinary markdown links so react-markdown can render them. */

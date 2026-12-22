@@ -58,3 +58,19 @@ async def test_calls_need_the_local_token(client: AsyncClient, auth_headers: dic
     assert me.status_code == 200 and me.json()["role"] == "admin"
     # The same person every time: one local user, one workspace
     assert (await client.get("/api/users/me", headers=auth_headers)).json()["id"] == me.json()["id"]
+
+
+def test_ui_files_resolve_inside_the_web_folder_only(tmp_path):
+    import web_static
+    root = tmp_path / "out"
+    (root / "workflows").mkdir(parents=True)
+    (root / "index.html").write_text("root")
+    (root / "home.html").write_text("home")
+    (root / "workflows" / "edit.html").write_text("edit")
+    (tmp_path / "secret.key").write_text("k")
+    assert web_static.resolve(root, "").name == "index.html"
+    assert web_static.resolve(root, "home").name == "home.html"
+    assert web_static.resolve(root, "/workflows/edit").name == "edit.html"
+    assert web_static.resolve(root, "nope") is None
+    assert web_static.resolve(root, "../secret.key") is None
+    assert web_static.resolve(root, "workflows/../../secret.key") is None

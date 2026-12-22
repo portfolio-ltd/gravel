@@ -54,6 +54,7 @@ class Settings(BaseSettings):
     # Keep a `gravel work` process running for the chosen AI CLI (services/local_runner.py)
     BUILTIN_RUNNER: bool = True
     RUNTIME_PATH: str = ""  # apps/runtime; empty = next to apps/api
+    WEB_DIR: str = ""  # the web UI's static export; empty = apps/web/out next to apps/api
 
     # ── Runners ───────────────────────────────────────────────────────────────
     RUNTIME_POLL_INTERVAL_SECONDS: int = 5

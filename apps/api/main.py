@@ -161,3 +161,9 @@ app.include_router(ws.router)  # /ws/{project_id} — no /api prefix
 # Uploaded files are not served statically — evidence downloads go through the
 # authenticated GET /api/artifacts/{id}/download.
 os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+
+# The web UI, when its static export is present (always in the desktop app). Last, so it
+# only answers what no API route did.
+import web_static  # noqa: E402
+
+web_static.mount(app)

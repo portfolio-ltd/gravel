@@ -66,7 +66,7 @@ export default function PRDsPage() {
             {prds.map((prd) => (
               <Link
                 key={prd.id}
-                href={`/prds/${prd.id}`}
+                href={`/prds/view?id=${prd.id}`}
                 className="block bg-background rounded-xl border p-4 hover:shadow-sm transition-all"
               >
                 <div className="flex items-center gap-2 flex-wrap">
