@@ -33,6 +33,9 @@ EXECUTORS = {"claude-code": ("claude_command", "anthropic", "claude-opus-5-5"),
 
 logger = logging.getLogger("gravel")
 
+# Consecutive failed polls before a runner decides the app has gone away
+MAX_UNREACHABLE_POLLS = 12
+
 
 def data_dir() -> Path:
     """Where the desktop app keeps its database and connection file (same rule as apps/api/config.py)."""
@@ -199,11 +202,13 @@ def cmd_work(args, transport=None) -> int:
         if sig is not None:
             signal.signal(sig, interrupt)
     done = 0
+    unreachable = 0
     try:
         while not stop.is_set():
             try:
                 client.engineer_heartbeat()
                 payload = client.poll_next_task()
+                unreachable = 0
                 if payload.get("task_run"):
                     main._execute_run(client, payload)
                     done += 1
@@ -215,6 +220,11 @@ def cmd_work(args, transport=None) -> int:
             except Exception as exc:
                 if "-> 401" in str(exc):  # the runner was stopped from Gravel (or its token revoked)
                     print("This runner was stopped from Gravel.")
+                    break
+                # The app is gone (quit or crashed without stopping us): don't poll a dead address forever
+                unreachable += 1
+                if unreachable >= MAX_UNREACHABLE_POLLS:
+                    print("Gravel is not answering any more; stopping the runner.")
                     break
                 logger.warning("poll cycle failed: %s", exc)
             stop.wait(config.poll_interval_seconds)

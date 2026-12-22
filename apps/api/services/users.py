@@ -14,17 +14,36 @@ async def local_user(db: AsyncSession) -> User:
     """The one person this installation belongs to, created on first use."""
     user = (await db.execute(select(User).order_by(User.created_at).limit(1))).scalar_one_or_none()
     if user is None:
-        import getpass
-        try:
-            name = getpass.getuser().replace(".", " ").replace("_", " ").title() or "You"
-        except Exception:
-            name = "You"
+        name = _os_user_name()
         user = User(name=name[:120], email=LOCAL_EMAIL, role=UserRole.admin)
         db.add(user)
         await db.flush()
         from services.organizations import ensure_personal_org
         await ensure_personal_org(db, user)
     return user
+
+
+def _os_user_name() -> str:
+    """The person's name as the operating system knows it, for the greeting; "You" when it can't tell."""
+    import getpass
+    import subprocess
+    import sys
+    try:
+        if sys.platform == "darwin":
+            full = subprocess.run(["id", "-F"], capture_output=True, text=True, timeout=2).stdout.strip()
+            if full:
+                return full
+        else:
+            import pwd
+            full = pwd.getpwnam(getpass.getuser()).pw_gecos.split(",")[0].strip()
+            if full:
+                return full
+    except Exception:
+        pass
+    try:
+        return getpass.getuser().replace(".", " ").replace("_", " ").title() or "You"
+    except Exception:
+        return "You"
 
 
 async def get_user(db: AsyncSession, user_id: str) -> User | None:

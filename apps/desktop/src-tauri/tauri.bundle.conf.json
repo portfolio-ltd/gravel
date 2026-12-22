@@ -1,0 +1,10 @@
+{
+  "bundle": {
+    "resources": {
+      "../build/resources/api": "api",
+      "../build/resources/runtime": "runtime",
+      "../build/resources/web": "web",
+      "../build/resources/python": "python"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gravel</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fafafa; --fg: #18181b; --muted: #71717a; --accent: #7c3aed; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0b0b0f; --fg: #f4f4f5; --muted: #a1a1aa; } }
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+         background: var(--bg); color: var(--fg); font: 14px/1.5 -apple-system, "Segoe UI", system-ui, sans-serif; }
+  .mark { width: 44px; height: 44px; border-radius: 12px; background: var(--accent); display: grid; place-items: center; }
+  .mark svg { width: 22px; height: 22px; fill: #fff; }
+  p { margin: 0; color: var(--muted); max-width: 30rem; text-align: center; padding: 0 24px; }
+  p.error { color: var(--fg); }
+  .dot { animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
+</style>
+</head>
+<body>
+  <div class="mark dot" id="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></div>
+  <p id="status" role="status">Starting Gravel…</p>
+  <script>
+    // Called by the shell (src-tauri/src/lib.rs) when the local service does not come up
+    window.gravelStartFailed = function (reason) {
+      document.getElementById("mark").classList.remove("dot")
+      var p = document.getElementById("status")
+      p.className = "error"
+      p.textContent = "Gravel could not start its local service. " + reason
+    }
+  </script>
+</body>
+</html>
