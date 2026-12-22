@@ -29,5 +29,8 @@ run and no sign-in: open the app and your work stays on your computer.
 - Task dependencies, a code graph of an existing repository, project knowledge
   with wikilinks and a map, agent harnesses (subagents, test gate, limits),
   GitHub Issues import, PRDs with AI chat and task splitting, a usage ledger.
+- Nothing is lost when the app quits during a run: the run goes back to the
+  queue and starts again at the next launch, and a runner that stops
+  responding is replaced.
 - `gravel` command line that talks to the running app: `projects`, `tasks`,
   `gates`, `approve`, `reject`, `work`.

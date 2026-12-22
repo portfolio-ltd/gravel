@@ -65,7 +65,6 @@ async def register(db: AsyncSession, user: User, organization_id: str, *, host_l
             engineer = Engineer(
                 name=name, template="fullstack", owner_id=user.id, organization_id=organization_id,
                 model_provider=EXECUTOR_PROVIDERS[executor],
-                skills_markdown=f"Runs on {host_label} with {executor}.",
             )
             db.add(engineer)
             await db.flush()

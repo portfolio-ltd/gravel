@@ -184,13 +184,13 @@ STAGE_ROLES: dict[str, dict] = {
     },
     "deploy": {
         "label": "Deploy",
-        "description": "Ships the change using the project's deploy configuration.",
+        "description": "Ships the change by following the project's runbooks.",
         "produces": [],
         "pushes_code": False,
         "effort": "medium",
         "instructions": (
-            "Deploy the change using the project's deployment configuration and "
-            "runbooks. Capture evidence: the deployed URL, release identifiers, logs. "
+            "Deploy the change by following the project's runbooks and deploy scripts. "
+            "Capture evidence: the deployed URL, release identifiers, logs. "
             "Report blocked when credentials or configuration are missing, failed when "
             "the deployment errored. Do not re-run QA here."
         ),

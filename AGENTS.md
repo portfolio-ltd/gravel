@@ -12,6 +12,7 @@ apps/api       FastAPI + SQLAlchemy 2 (async) + Alembic on SQLite. Python 3.12, 
 apps/web       Next.js 15 App Router, exported as static files. Tailwind, React Query. Node 22, eslint, vitest.
 apps/runtime   The runner (poll → check out → execute → push → report) and the `gravel` CLI.
 docs/          Methodology, architecture, runner protocol, harnesses, knowledge map, loops.
+site/          The landing page: static HTML and CSS, no build step. Screenshots live in site/images.
 ```
 
 ## How the pieces fit

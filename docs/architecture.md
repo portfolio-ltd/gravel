@@ -35,6 +35,19 @@ apps/runtime   The runner (poll → check out → run the agent → push → rep
 5. On quit the shell sends SIGTERM; the API stops the runner and removes
    `connection.json`.
 
+Compiled Python files go to the operating system's cache folder
+(`PYTHONPYCACHEPREFIX`), so nothing is written into the installed app.
+
+## When something stops midway
+
+- Stopping a runner puts the run it was working on back in the queue and
+  revokes its token (`runners.stop`).
+- At startup every runner from the previous launch is retired and its run
+  re-queued (`runners.recover(restarted=True)`), so quitting during a run loses
+  nothing but that run's progress.
+- A watchdog (`main.watch`, every 30 seconds) retires runners that stopped
+  sending heartbeats and restarts the built-in runner if it died.
+
 ## API layout
 
 ```
@@ -133,6 +146,11 @@ Query caches.
 - Uploads get sanitized names inside the data folder and are only served
   through token-checked endpoints.
 - Runner tokens are stored hashed and revoked on stop.
+- The runner is started without the API's settings in its environment, and it
+  removes every `GRAVEL_*` variable before starting an AI CLI
+  (`executor.cli_env`), so an agent does not inherit the launch token. An agent
+  still runs as the same OS user and could read `connection.json`; approval
+  gates are a review step, not a sandbox.
 
 ## The data folder
 

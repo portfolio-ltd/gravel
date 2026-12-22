@@ -35,7 +35,7 @@ its result is interpreted.
 | `build` | — | Implements the plan section by section with tests; addresses blocking review findings; never weakens a test. Pushes code and opens a PR. |
 | `review` | `review` | Findings marked Blocking or Suggestion under plan adherence, decisions & patterns, acceptance coverage, quality, risks. Verdict `pass` or `changes_requested`. |
 | `verify` | `verification` | Pass/Fail with evidence for every criterion. Verdict `pass` or `changes_requested`. |
-| `deploy` | — | Deploys using the project's configuration and runbooks. |
+| `deploy` | — | Ships the change by following the project's runbooks; reports the deployed URL. |
 | `custom` | — | Your own instructions. Treated as code-writing for runtime push purposes. |
 
 ## Gates, questions and rework
@@ -98,5 +98,5 @@ Every stage — in-process or in a runtime — reports one JSON object:
 
 ◆ approval gate · ❓ blocks on open questions · ↺ rework target
 
-Projects without a workflow use the legacy four-phase pipeline (grooming,
-build, testing, deployment) with a gate after each phase.
+Projects without a workflow use the built-in three-phase pipeline (grooming,
+build, testing) with a gate after each phase.

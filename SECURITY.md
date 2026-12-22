@@ -21,6 +21,10 @@ release only.
   `127.0.0.1` only and requires a token that the app generates at each launch
   and gives only to its own window and runner. The token is also written to
   `connection.json` in the data folder (owner-readable) for the `gravel` CLI.
+- The runner removes Gravel's settings and tokens from the environment before
+  it starts an AI CLI. That stops accidental use, not a determined agent: it
+  runs as your user and can read files you can read, `connection.json`
+  included. Gravel does not sandbox agents.
 - The window loads only Gravel's own pages; every other link opens in your
   browser.
 - **Agents run code on your machine.** The built-in runner executes AI-written

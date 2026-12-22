@@ -1,61 +1,93 @@
-# Gravel engineer runtime
+# Gravel runner and CLI
 
-> Running tasks on your own machine with your Claude Code or Codex login? Install
-> this package and use the `gravel` CLI (`gravel login`, `gravel work`) — see
-> [docs/local-runners.md](../../docs/local-runners.md).
+This package holds two things:
 
-The worker behind an "engineer" in Gravel. The API launches one container per
-runtime (`apps/api/services/runtime_manager.py`); the container then loops:
+- **The runner** (`gravel work`): the worker behind an engineer in Gravel. The
+  desktop app starts it for the AI engine you choose, so you rarely run it by
+  hand.
+- **The `gravel` command**: list projects and tasks, see what is waiting for
+  you, approve or request changes from a terminal.
 
-1. heartbeat → `POST /api/engineers/runtimes/{id}/heartbeat`
-2. claim work → `POST /api/agent/poll-next-task`
-3. clone the project repo and check out the task branch — continuing from
-   `origin`'s copy when it exists, so review and verify see what build pushed
-4. write the task bundle into `.gravel/` (excluded via `.git/info/exclude`,
-   never committed): task, stage instructions, comments, project context,
-   knowledge base, questions, earlier stage documents, output contract
-5. execute the stage with `opencode`, Claude Code (`GRAVEL_EXECUTOR=claude-code`),
-   the Codex CLI (`GRAVEL_EXECUTOR=codex`), or one LLM call (`GRAVEL_EXECUTOR=llm`)
-6. collect the result from `.gravel/output/` (`result.json`, `<kind>.md`)
-7. for code-writing roles only (`build`, `custom`, legacy build/testing):
-   commit, push, and open a PR after a successful build
-8. report → `POST /api/agent/task-runs/{id}/outcome`
+Both talk to the app running on this computer. The app writes where it listens
+and its access token to `connection.json` in its data folder; the CLI reads
+that file (or `GRAVEL_SERVER` and `GRAVEL_TOKEN`).
+
+## Commands
+
+```bash
+pip install ./apps/runtime
+
+gravel whoami                   # check the connection to the app
+gravel projects
+gravel tasks PROJECT_ID
+gravel gates                    # runs waiting for you
+gravel approve RUN_ID -m "ok"
+gravel reject RUN_ID -m "the export must quote commas"
+
+gravel work --executor claude-code      # or: codex
+```
+
+`gravel work` options: `--model`, `--name` (how the runner shows up under
+Engineers; default the hostname), `--ssh` (clone GitHub repositories over SSH
+with your own keys), `--workdir` (where task checkouts go), `--once` (take one
+run, then exit).
+
+## What a runner does
+
+1. Registers with the app (`POST /api/runners/register`) and gets its own token.
+2. Polls for a run (`POST /api/agent/poll-next-task`) and sends heartbeats.
+3. Clones the project's repository and checks out the task branch, continuing
+   from `origin`'s copy when it exists, so review and verify see what build
+   pushed.
+4. Writes the task bundle into `.gravel/` (excluded through
+   `.git/info/exclude`, never committed): task, stage instructions, comments,
+   project context, knowledge, questions, earlier stage documents, the code
+   map and the output contract.
+5. Runs the stage with `claude -p` or `codex exec`, using your own sign-in.
+6. Collects the result from `.gravel/output/` (`result.json`, `<kind>.md`).
+7. For code-writing stages only (`build`, `custom`): commits, pushes, and
+   opens a pull request after a successful build.
+8. Reports the outcome (`POST /api/agent/task-runs/{id}/outcome`).
+
+Between runs it also answers the app's own model calls (planning a request,
+drafting a PRD) with the same AI CLI, so no API key is needed.
+
+When the runner stops, the app gives its unfinished run back to the queue. A
+runner exits on its own when the app has been unreachable for about a minute.
 
 Full protocol: [docs/runtime-protocol.md](../../docs/runtime-protocol.md).
 
-## Configuration
+## Settings
 
-Everything arrives as `GRAVEL_*` environment variables injected at launch:
-`GRAVEL_API_BASE_URL`, `GRAVEL_ENGINEER_ID`, `GRAVEL_RUNTIME_ID`,
-`GRAVEL_RUNTIME_TOKEN` (one-time bearer token), `GRAVEL_MODEL_PROVIDER`,
-`GRAVEL_MODEL_NAME` (default `claude-opus-5-5`), `GRAVEL_EXECUTOR`
-(`opencode` | `claude-code` | `llm`, set from the API's `RUNTIME_EXECUTOR`),
-`GRAVEL_GITHUB_TOKEN`, `GRAVEL_DRY_RUN`. Provider keys
-(`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY`) come from the
-engineer owner's BYOK settings.
+`gravel work` sets the connection and identity itself. The rest can be set with
+environment variables:
 
-The `claude-code` executor runs `claude -p … --output-format json` headless
-with permissions skipped (the container is the sandbox). It needs an
-Anthropic model and `ANTHROPIC_API_KEY`; `GRAVEL_CLAUDE_MAX_TURNS` caps its
-agent turns (default `0`, no cap). The image pins the CLI version with the
-`CLAUDE_CODE_VERSION` build arg:
+| Variable | Default | Meaning |
+|---|---|---|
+| `GRAVEL_CLAUDE_COMMAND` | `claude` | The Claude Code binary |
+| `GRAVEL_CODEX_COMMAND` | `codex` | The Codex binary |
+| `GRAVEL_CLAUDE_MAX_TURNS` | `0` | Turn limit for Claude Code (0 = none; a run still ends after 60 minutes) |
+| `GRAVEL_CLAUDE_SUBAGENTS` | `true` | Pass the bundle's subagents to Claude Code |
+| `GRAVEL_CLAUDE_TEST_GATE` | `true` | Run the project's tests before a code-writing run may finish |
+| `GRAVEL_CODEX_SANDBOX` | `workspace-write` | `codex exec --sandbox` mode |
+| `GRAVEL_CODEX_ARGS` | | Extra `codex exec` flags |
+| `GRAVEL_GITHUB_TOKEN` | | Token for clone, push and pull requests; without it your own `git` and `gh` credentials are used |
+| `GRAVEL_GIT_SSH` | `false` | Clone GitHub repositories over SSH |
+| `GRAVEL_POLL_INTERVAL_SECONDS` | `5` | How often to ask for work |
+
+## What the AI CLI can see
+
+The agent runs as you, in the task checkout, with permission prompts turned
+off. Before starting it the runner removes Gravel's own settings from its
+environment (every `GRAVEL_*` variable, including the app's access token), so
+an agent cannot approve its own gates through the API by reading its
+environment. It still has your user account's file access: review the pull
+request before merging, as you would for any contributor.
+
+## Tests
 
 ```bash
-docker build --build-arg CLAUDE_CODE_VERSION=2.1.308 -t gravel-engineer:latest apps/runtime
-```
-
-## Build and test
-
-```bash
-docker build -t gravel-engineer:latest apps/runtime
-
 cd apps/runtime
 uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e ".[test]"
-.venv/bin/python -m pytest -q     # uses real local git repos, no network
+.venv/bin/python -m pytest -q     # uses real local git repositories, no network
 ```
-
-## Security
-
-The runtime executes AI-written code with push access to your repository.
-Scope `GRAVEL_GITHUB_TOKEN` to the repositories Gravel works on, and run
-runtimes on infrastructure you're comfortable treating as untrusted.

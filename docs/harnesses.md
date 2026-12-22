@@ -80,7 +80,7 @@ The runtime applies `harness.json` on top of its own environment:
   lower it.
 - `GRAVEL_CLAUDE_SUBAGENTS=false` / `GRAVEL_CLAUDE_TEST_GATE=false` turn those
   parts off regardless of the harness.
-- The opencode and single-LLM executors read the markdown files only.
+- The Codex executor and API-key runs read the markdown files only.
 
 ## API
 

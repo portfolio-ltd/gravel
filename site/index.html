@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gravel: AI coding agents that plan before they build</title>
+<meta name="description" content="Gravel is a free, open-source desktop app that takes a request through a spec, a plan, the build, a review against the plan and verification. It uses your own Claude Code or Codex sign-in, and your work stays on your computer.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Gravel: AI coding agents that plan before they build">
+<meta property="og:description" content="A free, open-source desktop app for spec-driven work with Claude Code or Codex. No account, no server; your work stays on your computer.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="images/icon.png">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap top-row">
+    <a class="brand" href="#" aria-label="Gravel, top of page">
+      <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span>
+      Gravel
+    </a>
+    <nav aria-label="Sections">
+      <a href="#how">How it works</a>
+      <a href="#engines">AI engines</a>
+      <a href="#data">Your data</a>
+      <a href="#install">Install</a>
+    </nav>
+    <a class="btn ghost small" href="https://github.com/portfolio-ltd/gravel">GitHub</a>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="hero wrap">
+  <p class="eyebrow">Free and open source · Apache-2.0</p>
+  <h1>AI coding agents that plan before they build.</h1>
+  <p class="lead">
+    Gravel is a desktop app that takes a request through analysis, a spec, a
+    plan, the build, a review against that plan, and verification. You approve
+    the steps that matter. It runs on the Claude Code or Codex sign-in you
+    already have, and your work stays on your computer.
+  </p>
+  <div class="cta">
+    <a class="btn primary" href="#install">Get Gravel</a>
+    <a class="btn ghost" href="https://github.com/portfolio-ltd/gravel">View the source</a>
+  </div>
+  <p class="fine">No account. No server. No API key required.</p>
+
+  <figure class="shot hero-shot">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="images/home-dark.png">
+      <img src="images/home-light.png" width="2160" height="1350"
+           alt="Gravel's Home screen: a box to ask for work, a task waiting for approval with Approve and Request changes buttons, and this week's numbers.">
+    </picture>
+  </figure>
+</section>
+
+<section id="how" class="band">
+  <div class="wrap">
+    <h2>One request, six stages</h2>
+    <p class="section-lead">
+      Describe what you want in a sentence. Gravel turns it into a task and
+      walks it through the stages below. Each stage gets the task, the earlier
+      documents, your decisions and a map of the code it touches.
+    </p>
+    <ol class="stages">
+      <li>
+        <span class="num">1</span>
+        <h3>Analyze</h3>
+        <p>Reads the code and the request. Anything it cannot decide becomes a question for you instead of a guess.</p>
+      </li>
+      <li>
+        <span class="num">2</span>
+        <h3>Refine spec</h3>
+        <p>Writes what will change and the acceptance criteria.</p>
+        <span class="gate">You approve</span>
+      </li>
+      <li>
+        <span class="num">3</span>
+        <h3>Plan</h3>
+        <p>Changes by area, risks, and a test scenario per criterion. Waits while a blocking question is open.</p>
+        <span class="gate">You approve</span>
+      </li>
+      <li>
+        <span class="num">4</span>
+        <h3>Build</h3>
+        <p>Implements the approved plan on a task branch and opens a pull request.</p>
+      </li>
+      <li>
+        <span class="num">5</span>
+        <h3>Review</h3>
+        <p>Checks the change against the plan and the criteria. If it falls short, the task goes back to Build.</p>
+        <span class="loop">Back to Build if needed</span>
+      </li>
+      <li>
+        <span class="num">6</span>
+        <h3>Verify</h3>
+        <p>Runs the tests and goes through every criterion, with evidence.</p>
+        <span class="gate">You approve</span>
+      </li>
+    </ol>
+    <p class="note">
+      This is the default workflow. Stages, gates, rework paths and
+      work-check-repeat loops can all be changed.
+    </p>
+  </div>
+</section>
+
+<section class="wrap feature">
+  <div class="feature-text">
+    <h2>You hold the gates</h2>
+    <p>
+      A task that needs you shows on Home, on the board and in its own panel:
+      what was done, what was checked, and the criteria it was checked against.
+      Approve it, or say what needs to change and it goes back with your note.
+    </p>
+    <ul class="ticks">
+      <li>Choose which stages wait for approval</li>
+      <li>Rework is limited to a number of rounds you set</li>
+      <li>Every run keeps its documents, logs and evidence</li>
+    </ul>
+  </div>
+  <figure class="shot">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="images/task-dark.png">
+      <img loading="lazy" src="images/task-light.png" width="2160" height="1350"
+           alt="A task at the Verify gate: six stages with one rework round, the verification summary, acceptance criteria, and Approve and Request changes buttons.">
+    </picture>
+  </figure>
+</section>
+
+<section class="wrap feature flip">
+  <div class="feature-text">
+    <h2>It starts from your real code</h2>
+    <p>
+      Point a project at a GitHub repository and Gravel maps its modules,
+      dependencies, stack and test commands first. Each run gets the part of
+      that map its task touches, along with the decisions, patterns and
+      runbooks you have accepted into the project's knowledge.
+    </p>
+    <ul class="ticks">
+      <li>Import GitHub issues as tasks</li>
+      <li>Runs propose new knowledge; you accept or dismiss it</li>
+      <li>Task dependencies decide what can start</li>
+    </ul>
+  </div>
+  <figure class="shot">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="images/board-dark.png">
+      <img loading="lazy" src="images/board-light.png" width="2160" height="1350"
+           alt="The project board. Lanes follow the workflow's stages; one task in the Verify lane is awaiting approval.">
+    </picture>
+  </figure>
+</section>
+
+<section class="wrap feature">
+  <div class="feature-text">
+    <h2>A workflow you can shape</h2>
+    <p>
+      The six stages are a starting point. On the canvas you add or remove
+      stages, decide where approval is needed, set where failed work returns
+      to, and build loops that repeat until a check passes or a limit is
+      reached.
+    </p>
+  </div>
+  <figure class="shot">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="images/workflow-dark.png">
+      <img loading="lazy" src="images/workflow-light.png" width="2160" height="1350"
+           alt="The workflow canvas with stages connected by success and rework paths.">
+    </picture>
+  </figure>
+</section>
+
+<section id="engines" class="band">
+  <div class="wrap">
+    <h2>Use the AI you already pay for</h2>
+    <p class="section-lead">
+      Pick an engine when you first open Gravel, and change it any time under
+      Settings.
+    </p>
+    <div class="cards">
+      <article class="card">
+        <h3>Claude Code</h3>
+        <p>Runs the <code>claude</code> command on your computer with your own sign-in. No API key.</p>
+      </article>
+      <article class="card">
+        <h3>Codex</h3>
+        <p>Runs the <code>codex</code> command on your computer with your own sign-in. No API key.</p>
+      </article>
+      <article class="card">
+        <h3>API key</h3>
+        <p>Anthropic, OpenAI or Groq, called from the app. The key is stored encrypted on your computer.</p>
+      </article>
+    </div>
+    <p class="note">
+      With no engine set up, stages produce clearly labelled sample output, so
+      you can walk through the whole flow first. Using a Claude or ChatGPT
+      subscription for automated work is subject to that provider's terms.
+    </p>
+    <figure class="shot wide">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="images/engine-dark.png">
+        <img loading="lazy" src="images/engine-light.png" width="2160" height="1350"
+             alt="Settings, AI engine: Claude Code is selected and ready to pick up work.">
+      </picture>
+    </figure>
+  </div>
+</section>
+
+<section id="data" class="wrap feature flip">
+  <div class="feature-text">
+    <h2>Your work stays on your computer</h2>
+    <p>
+      Projects, tasks, documents and settings live in one folder. Nothing is
+      sent to a Gravel server, because there isn't one. The only network
+      traffic is your AI engine and GitHub.
+    </p>
+    <ul class="ticks">
+      <li>A database backup once a day; the newest 14 are kept</li>
+      <li>You choose the backup folder: Documents, iCloud Drive, Dropbox, anywhere</li>
+      <li>The app listens on your own machine only, behind a token made at each launch</li>
+    </ul>
+    <table class="paths">
+      <caption>Where the data folder is</caption>
+      <tbody>
+        <tr><th scope="row">macOS</th><td><code>~/Library/Application Support/Gravel</code></td></tr>
+        <tr><th scope="row">Windows</th><td><code>%APPDATA%\Gravel</code></td></tr>
+        <tr><th scope="row">Linux</th><td><code>~/.local/share/gravel</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <figure class="shot">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="images/data-dark.png">
+      <img loading="lazy" src="images/data-light.png" width="2160" height="1350"
+           alt="Settings, Your data: the data folder, the backup folder with a Save button, the last backup time and Back up now.">
+    </picture>
+  </figure>
+</section>
+
+<section id="install" class="band">
+  <div class="wrap narrow">
+    <h2>Install</h2>
+    <div class="steps">
+      <div>
+        <h3>Installer</h3>
+        <p>
+          Installers are published on the
+          <a href="https://github.com/portfolio-ltd/gravel/releases">Releases page</a>.
+          The macOS build is not signed yet: the first time, right-click the
+          app and choose Open.
+        </p>
+      </div>
+      <div>
+        <h3>From source</h3>
+        <p>Needs Python 3.12 with uv, Node 22 and Rust. Works on macOS, Windows and Linux.</p>
+<pre><code>git clone https://github.com/portfolio-ltd/gravel
+cd gravel
+make setup
+make desktop</code></pre>
+      </div>
+    </div>
+    <p class="note">
+      For a CLI engine, install and sign in to
+      <a href="https://claude.com/claude-code">Claude Code</a> or
+      <a href="https://github.com/openai/codex">Codex</a> first. To
+      open pull requests, sign in to the GitHub CLI (<code>gh auth login</code>)
+      or connect GitHub in the app.
+    </p>
+  </div>
+</section>
+
+<section class="wrap narrow faq">
+  <h2>Questions</h2>
+  <details>
+    <summary>What does it cost?</summary>
+    <p>Gravel is free and open source under Apache-2.0. You pay your AI provider as you already do: your Claude Code or Codex plan, or usage on your own API key.</p>
+  </details>
+  <details>
+    <summary>Do agents run in a sandbox?</summary>
+    <p>No. The agent runs as you, in a checkout of the task's branch inside the data folder, the same as running Claude Code or Codex yourself. The plan, the review stage and your approval gates are the checks. Read the pull request before you merge it.</p>
+  </details>
+  <details>
+    <summary>What happens if I quit while something is running?</summary>
+    <p>The run goes back to the queue and starts again the next time you open Gravel. Finished stages and their documents are kept.</p>
+  </details>
+  <details>
+    <summary>Can a team use it?</summary>
+    <p>Gravel is built for one person on one computer. The work it produces is ordinary branches and pull requests, so your team reviews it the usual way.</p>
+  </details>
+  <details>
+    <summary>Is there a command line?</summary>
+    <p>Yes. While the app is open, <code>gravel gates</code>, <code>gravel approve</code> and <code>gravel reject</code> work from a terminal, along with <code>gravel projects</code> and <code>gravel tasks</code>.</p>
+  </details>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-row">
+    <span>Gravel · Apache-2.0</span>
+    <nav aria-label="Project links">
+      <a href="https://github.com/portfolio-ltd/gravel">GitHub</a>
+      <a href="https://github.com/portfolio-ltd/gravel/tree/main/docs">Docs</a>
+      <a href="https://github.com/portfolio-ltd/gravel/discussions">Discussions</a>
+      <a href="https://github.com/portfolio-ltd/gravel/blob/main/SECURITY.md">Security</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

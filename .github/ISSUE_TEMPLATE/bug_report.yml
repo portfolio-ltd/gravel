@@ -21,15 +21,15 @@ body:
   - type: input
     id: version
     attributes:
-      label: Version / commit
+      label: Gravel version or commit, and your operating system
   - type: dropdown
     id: area
     attributes:
       label: Area
-      options: [Web UI, API, Engineer runtime, Workflows / method, Integrations, Self-hosting, Other]
+      options: [Desktop app / installer, Interface, Local service, Runner / AI engine, Workflows / method, GitHub integration, Command line, Other]
   - type: textarea
     id: logs
     attributes:
       label: Logs
-      description: Relevant API or runtime logs (remove secrets).
+      description: Relevant lines from api.log or runner.log in the data folder (Settings → Your data → Show folder). Remove secrets.
       render: shell

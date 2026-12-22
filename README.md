@@ -10,7 +10,10 @@ No account, no server, no API key required: it uses the Claude Code or Codex
 CLI you are already signed in to. Your tasks, plans and code stay on your
 machine, in one data folder.
 
-![A project board in Gravel](docs/images/board-light.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/images/home-dark.png">
+  <img alt="Gravel's Home: what is running and what is waiting for you" src="site/images/home-light.png">
+</picture>
 
 ## What it does
 
@@ -32,6 +35,31 @@ machine, in one data folder.
 - **Workflows you can shape.** Stages, approval gates, rework loops and bounded
   work-check-repeat loops are editable on a canvas.
 
+## A look around
+
+**A task at its Verify gate.** Six stages, one rework round, the verification
+summary and the acceptance criteria, with Approve and Request changes.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/images/task-dark.png">
+  <img alt="A task waiting at the Verify gate, with its stages, verification summary and acceptance criteria" src="site/images/task-light.png">
+</picture>
+
+**The board.** Lanes follow the project's workflow; a task waiting for you can
+be approved from its card.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/images/board-dark.png">
+  <img alt="The project board with a task awaiting approval in the Verify lane" src="site/images/board-light.png">
+</picture>
+
+**The workflow canvas.** Stages, gates, rework paths and loops.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/images/workflow-dark.png">
+  <img alt="The workflow canvas showing stages, gates and rework paths" src="site/images/workflow-light.png">
+</picture>
+
 ## Who does the work
 
 Pick an engine in the first-run box or under Settings → AI engine:
@@ -48,6 +76,11 @@ task, spec, plan, questions and code map, pushes a task branch and opens a pull
 request with your own `git` and `gh` credentials. With no engine set up, stages
 produce clearly labelled sample output, so you can walk through the whole flow
 first.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/images/engine-dark.png">
+  <img alt="Settings, AI engine: Claude Code selected and ready" src="site/images/engine-light.png">
+</picture>
 
 Using a Claude or ChatGPT subscription for automated work is subject to that
 provider's terms; check them for your plan.
@@ -78,7 +111,17 @@ checkouts, logs, and the key that encrypts saved API keys.
 | Windows | `%APPDATA%\Gravel` |
 | Linux | `~/.local/share/gravel` |
 
-Back it up by copying the folder while the app is closed.
+Gravel copies its database once a day while it is open and keeps the newest 14
+copies. The backup folder is `backups` inside the data folder until you choose
+another under **Settings → Your data**; a folder your backup or sync tool
+already covers (Documents, iCloud Drive, Dropbox) protects you if the disk
+fails. To restore, quit Gravel, copy a backup into the data folder as
+`gravel.db` and open Gravel again. Backups hold the database only.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/images/data-dark.png">
+  <img alt="Settings, Your data: the data folder, the backup folder and Back up now" src="site/images/data-light.png">
+</picture>
 
 ## Command line
 
@@ -100,6 +143,7 @@ apps/desktop   Tauri 2 shell (Rust): starts the local service, opens the window
 apps/api       FastAPI + SQLite: tasks, workflows, knowledge, the orchestrator; serves the UI
 apps/web       Next.js UI, exported as static files
 apps/runtime   The runner (poll → check out → run the agent → push → report) and the gravel CLI
+site           The landing page (static files)
 ```
 
 The service listens on `127.0.0.1` only, behind a token generated at each
