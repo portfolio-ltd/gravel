@@ -101,7 +101,7 @@ export const GLOSSARY = {
   },
   project: {
     term: "Project",
-    body: "A repository plus its tasks. A project can follow a workflow; without one it uses groom → build → test → deploy.",
+    body: "A repository plus its tasks. A project can follow a workflow; without one it uses groom → build → test.",
   },
   board: {
     term: "Board",

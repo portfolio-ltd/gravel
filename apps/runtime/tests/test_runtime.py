@@ -100,7 +100,6 @@ def claude_code(monkeypatch):
     monkeypatch.setattr(config, "model_provider", "anthropic")
     monkeypatch.setattr(config, "model_name", "claude-opus-5-5")
     monkeypatch.setattr(config, "claude_max_turns", 0)
-    monkeypatch.setattr(config, "dry_run", False)
     calls = {"stdout": "", "returncode": 0}
 
     def fake_run(cmd, **kwargs):
@@ -114,9 +113,9 @@ def claude_code(monkeypatch):
 
 
 def test_execute_selects_executor(monkeypatch, tmp_path: Path):
-    for name in ("run_opencode", "run_claude_code", "run_llm"):
+    for name in ("run_claude_code", "run_codex"):
         monkeypatch.setattr(executor, name, lambda _ws, _provider, _model, name=name: {"ran": name})
-    for selected, expected in (("opencode", "run_opencode"), ("claude-code", "run_claude_code"), ("llm", "run_llm")):
+    for selected, expected in (("claude-code", "run_claude_code"), ("codex", "run_codex")):
         monkeypatch.setattr(config, "executor", selected)
         assert executor.execute(tmp_path) == {"ran": expected}
 
@@ -130,7 +129,7 @@ def test_claude_code_command(claude_code, monkeypatch, tmp_path: Path):
     assert cmd[cmd.index("--output-format") + 1] == "json"
     assert cmd[cmd.index("--model") + 1] == "claude-opus-5-5"
     assert "--dangerously-skip-permissions" in cmd and cmd[cmd.index("--max-turns") + 1] == "40"
-    assert claude_code["kwargs"]["cwd"] == str(tmp_path) and claude_code["kwargs"]["env"]["IS_SANDBOX"] == "1"
+    assert claude_code["kwargs"]["cwd"] == str(tmp_path) and "GRAVEL_TOKEN" not in claude_code["kwargs"]["env"]
 
 
 def test_claude_code_result_matches_contract(claude_code, tmp_path: Path):
@@ -251,7 +250,6 @@ def test_claude_code_applies_the_harness_limits(claude_code, monkeypatch, tmp_pa
 # ── Codex executor, local-runner git, keyless jobs, CLI ──────────────────────
 
 def test_codex_command_and_result(monkeypatch, tmp_path: Path):
-    monkeypatch.setattr(config, "dry_run", False)
     monkeypatch.setattr(config, "codex_args", "--config model_reasoning_effort=high")
     calls = {}
 
@@ -327,7 +325,7 @@ def test_jobs_answer_with_claude_and_codex(monkeypatch):
     monkeypatch.setattr(config, "executor", "codex")
     monkeypatch.setattr(jobs.subprocess, "run", fake_codex)
     assert jobs.run_job(job) == {"text": "an answer"}
-    monkeypatch.setattr(config, "executor", "opencode")
+    monkeypatch.setattr(config, "executor", "something-else")
     assert "can't answer" in jobs.run_job(job)["error"]
 
 
@@ -358,14 +356,15 @@ def test_cli_tasks_show_what_they_wait_on(monkeypatch, tmp_path: Path, capsys):
     assert "API  (waiting on 1)" in out and "Schema\n" in out
 
 
-def test_runner_label_includes_the_account():
-    from gravel_runtime.cli import runner_label
-    assert runner_label(None, None, "mbp") == "mbp"
-    assert runner_label(None, " work ", "mbp") == "mbp (work)"
-    assert runner_label("studio", "work", "mbp") == "studio"
-
-
-def test_work_accepts_an_account_flag():
-    from gravel_runtime.cli import build_parser
-    args = build_parser().parse_args(["work", "--executor", "codex", "--account", "personal"])
-    assert args.account == "personal"
+def test_ai_cli_never_sees_gravels_own_environment(monkeypatch):
+    own = str(Path(executor.__file__).resolve().parent.parent)
+    monkeypatch.setenv("GRAVEL_TOKEN", "the-apps-token")
+    monkeypatch.setenv("GRAVEL_SERVER", "http://127.0.0.1:47810")
+    monkeypatch.setenv("PYTHONPYCACHEPREFIX", "/cache")
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join([own, "/mine"]))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "kept")
+    env = executor.cli_env(EXTRA="1")
+    assert not any(k.startswith("GRAVEL_") for k in env) and "PYTHONPYCACHEPREFIX" not in env
+    assert env["PYTHONPATH"] == "/mine" and env["ANTHROPIC_API_KEY"] == "kept" and env["EXTRA"] == "1"
+    monkeypatch.setenv("PYTHONPATH", own)
+    assert "PYTHONPATH" not in executor.cli_env()

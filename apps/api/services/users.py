@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from config import settings
-from models.user import User, UserRole
+from models.user import User
 from schemas.user import ApiKeysIn, ApiKeysMasked
 
 LOCAL_EMAIL = "you@gravel.local"
@@ -15,11 +15,9 @@ async def local_user(db: AsyncSession) -> User:
     user = (await db.execute(select(User).order_by(User.created_at).limit(1))).scalar_one_or_none()
     if user is None:
         name = _os_user_name()
-        user = User(name=name[:120], email=LOCAL_EMAIL, role=UserRole.admin)
+        user = User(name=name[:120], email=LOCAL_EMAIL)
         db.add(user)
         await db.flush()
-        from services.organizations import ensure_personal_org
-        await ensure_personal_org(db, user)
     return user
 
 

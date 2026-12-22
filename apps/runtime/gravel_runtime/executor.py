@@ -1,6 +1,6 @@
-"""Task execution: opencode, Claude Code or Codex CLI (agentic, edits the repo) or a direct LLM call.
+"""Task execution with the AI CLI on this machine: Claude Code or Codex.
 
-All paths end in the same result dict (see .gravel/OUTPUT_CONTRACT.md):
+Both end in the same result dict (see .gravel/OUTPUT_CONTRACT.md):
 outcome_type, summary, blocking_reason, plus optional structured stage
 results — documents, acceptance criteria, questions, knowledge, verdict.
 """
@@ -35,20 +35,37 @@ _JSON_RE = re.compile(r"\{.*\}", re.DOTALL)
 
 PROVIDER_KEY_ENV = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "groq": "GROQ_API_KEY"}
 
+_OWN_PATH = Path(__file__).resolve().parent.parent
+
+
+def cli_env(**extra: str) -> dict:
+    """The environment an AI CLI runs in: yours, without Gravel's own entries.
+
+    The agent must not be handed the token that approves its gates (GRAVEL_*),
+    and the task's code must not import from, or cache through, the Python that
+    runs this runner.
+    """
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith("GRAVEL_") and k not in ("PYTHONPYCACHEPREFIX", "PYTHONUNBUFFERED", "PYTHONHOME")}
+    paths = [p for p in env.pop("PYTHONPATH", "").split(os.pathsep) if p and Path(p).resolve() != _OWN_PATH]
+    if paths:
+        env["PYTHONPATH"] = os.pathsep.join(paths)
+    return {**env, **extra}
+
 
 def select_model(payload: dict) -> tuple[str, str, str | None]:
     """(provider, model, note) for a claimed run.
 
     Gravel resolves the run's model (stage → engineer → project → default)
-    and sends it with the poll. A runtime only holds the API key for its
-    engineer's provider, so a model from another provider falls back to the
-    launch model and the note explains why.
+    and sends it with the poll. A runner drives one AI CLI, so a model from
+    another provider falls back to the runner's own model unless that
+    provider's API key is in the environment; the note explains why.
     """
     model = payload.get("model") or config.model_name
     provider = payload.get("model_provider") or config.model_provider
     if provider != config.model_provider and not os.environ.get(PROVIDER_KEY_ENV.get(provider, "")):
         return config.model_provider, config.model_name, (
-            f"No {provider} access in this runtime — using {config.model_name or 'the executor’s default model'} "
+            f"No {provider} access on this runner — using {config.model_name or 'the executor’s default model'} "
             f"instead of {model}."
         )
     return provider, model, None
@@ -95,30 +112,6 @@ def collect_outputs(workspace: Path, result: dict) -> dict:
     return result
 
 
-def run_opencode(workspace: Path, provider: str, model: str) -> dict:
-    if config.dry_run:
-        return {"outcome_type": "needs_human_input", "summary": "Dry run — no work executed.",
-                "blocking_reason": "Runtime launched with GRAVEL_DRY_RUN=true"}
-    cmd = [
-        config.opencode_command, "run",
-        "--model", f"{provider}/{model}",
-        "--dangerously-skip-permissions",
-        SYSTEM_INSTRUCTIONS,
-    ]
-    try:
-        result = subprocess.run(cmd, cwd=str(workspace), capture_output=True, text=True, timeout=3600)
-    except subprocess.TimeoutExpired:
-        return _failed("opencode timed out after 60 minutes.")
-    except FileNotFoundError:
-        return _failed(f"opencode binary '{config.opencode_command}' not found in runtime image.")
-    if result.returncode != 0:
-        return _failed(f"opencode exited {result.returncode}", result.stderr or result.stdout or "")
-    parsed = _parse(result.stdout)
-    if parsed is None and not (workspace / ".gravel" / "output" / "result.json").exists():
-        return _failed("Executor produced no parseable result.", result.stdout or "no output")
-    return collect_outputs(workspace, parsed or {"outcome_type": "failed", "summary": ""})
-
-
 def read_harness(workspace: Path) -> dict:
     """Executor settings from the bundle's harness (.gravel/harness.json), or {} when absent."""
     path = workspace / ".gravel" / "harness.json"
@@ -157,9 +150,6 @@ def claude_graph_args(workspace: Path) -> list[str]:
 
 
 def run_claude_code(workspace: Path, provider: str, model: str) -> dict:
-    if config.dry_run:
-        return {"outcome_type": "needs_human_input", "summary": "Dry run — no work executed.",
-                "blocking_reason": "Runtime launched with GRAVEL_DRY_RUN=true"}
     if provider != "anthropic":
         return _failed(f"Claude Code needs an Anthropic model, not provider '{provider}'.")
     cmd = [
@@ -172,11 +162,8 @@ def run_claude_code(workspace: Path, provider: str, model: str) -> dict:
     if config.claude_max_turns > 0 and "--max-turns" not in graph_args:
         cmd += ["--max-turns", str(config.claude_max_turns)]
     cmd += graph_args
-    # The container runs as root, where Claude Code only skips permission
-    # prompts once told it is inside a sandbox
-    env = {**os.environ, "IS_SANDBOX": "1"}
     try:
-        result = subprocess.run(cmd, cwd=str(workspace), capture_output=True, text=True, timeout=3600, env=env)
+        result = subprocess.run(cmd, cwd=str(workspace), capture_output=True, text=True, timeout=3600, env=cli_env())
     except subprocess.TimeoutExpired:
         return _failed("Claude Code timed out after 60 minutes.")
     except FileNotFoundError:
@@ -205,9 +192,6 @@ def run_claude_code(workspace: Path, provider: str, model: str) -> dict:
 
 def run_codex(workspace: Path, provider: str, model: str) -> dict:
     """OpenAI's Codex CLI (`codex exec`), signed in with an API key or a ChatGPT account."""
-    if config.dry_run:
-        return {"outcome_type": "needs_human_input", "summary": "Dry run — no work executed.",
-                "blocking_reason": "Runtime launched with GRAVEL_DRY_RUN=true"}
     last_message = workspace / ".gravel" / "output" / "last_message.txt"
     last_message.parent.mkdir(parents=True, exist_ok=True)
     cmd = [config.codex_command, "exec", "--skip-git-repo-check", "--sandbox", config.codex_sandbox,
@@ -217,7 +201,7 @@ def run_codex(workspace: Path, provider: str, model: str) -> dict:
     cmd += shlex.split(config.codex_args)
     cmd.append(SYSTEM_INSTRUCTIONS)
     try:
-        result = subprocess.run(cmd, cwd=str(workspace), capture_output=True, text=True, timeout=3600)
+        result = subprocess.run(cmd, cwd=str(workspace), capture_output=True, text=True, timeout=3600, env=cli_env())
     except subprocess.TimeoutExpired:
         return _failed("Codex timed out after 60 minutes.")
     except FileNotFoundError:
@@ -231,58 +215,8 @@ def run_codex(workspace: Path, provider: str, model: str) -> dict:
     return collect_outputs(workspace, parsed or {"outcome_type": "failed", "summary": ""})
 
 
-def _bundle_text(workspace: Path) -> str:
-    base = workspace / ".gravel"
-    parts = []
-    for path in sorted(base.rglob("*")):
-        if path.is_file() and "output" not in path.relative_to(base).parts:
-            parts.append(f"---- .gravel/{path.relative_to(base)} ----\n{path.read_text()}")
-    return "\n\n".join(parts)
-
-
-def run_llm(workspace: Path, provider: str, model: str) -> dict:
-    """Single-shot LLM execution: reasons over the bundle, cannot edit the repo."""
-    prompt = (SYSTEM_INSTRUCTIONS + "\nYou cannot edit files in this mode; reply with the JSON object only.\n\n"
-              + _bundle_text(workspace))
-    try:
-        if provider == "anthropic":
-            import anthropic
-            client = anthropic.Anthropic()
-            msg = client.messages.create(
-                model=model, max_tokens=16000,
-                messages=[{"role": "user", "content": prompt}],
-            )
-            if msg.stop_reason == "refusal":
-                return {"outcome_type": "needs_human_input", "summary": "The model declined this request.",
-                        "blocking_reason": "Model refusal — review the task and retry with adjusted instructions."}
-            # Content may open with thinking blocks — only text blocks carry the answer
-            text = "".join(b.text for b in msg.content if b.type == "text")
-            usage = getattr(msg, "usage", None)
-            tokens = (getattr(usage, "input_tokens", 0) or 0, getattr(usage, "output_tokens", 0) or 0)
-        else:
-            from openai import OpenAI
-            base_url = "https://api.groq.com/openai/v1" if provider == "groq" else None
-            api_key = os.environ.get("GROQ_API_KEY") if provider == "groq" else os.environ.get("OPENAI_API_KEY")
-            resp = OpenAI(base_url=base_url, api_key=api_key).chat.completions.create(
-                model=model, messages=[{"role": "user", "content": prompt}], max_tokens=16000,
-            )
-            text = resp.choices[0].message.content or ""
-            usage = getattr(resp, "usage", None)
-            tokens = (getattr(usage, "prompt_tokens", 0) or 0, getattr(usage, "completion_tokens", 0) or 0)
-    except Exception as exc:
-        return _failed(f"LLM call failed: {exc}")
-    outcome = _parse(text) or _failed("Executor produced no parseable result.", text)
-    outcome.setdefault("tokens_in", tokens[0])
-    outcome.setdefault("tokens_out", tokens[1])
-    return outcome
-
-
 def execute(workspace: Path, provider: str | None = None, model: str | None = None) -> dict:
     provider, model = provider or config.model_provider, model or config.model_name
-    if config.executor == "llm":
-        return run_llm(workspace, provider, model)
-    if config.executor == "claude-code":
-        return run_claude_code(workspace, provider, model)
     if config.executor == "codex":
         return run_codex(workspace, provider, model)
-    return run_opencode(workspace, provider, model)
+    return run_claude_code(workspace, provider, model)

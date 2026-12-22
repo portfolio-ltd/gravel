@@ -87,8 +87,8 @@ function Preview() {
 }
 
 export default function AppearanceSettings() {
-  const { prefs, update, reset, orgAppearance } = usePreferences()
-  const activeAccent = prefs.accent ?? orgAppearance?.accent ?? DEFAULT_ACCENT
+  const { prefs, update, reset } = usePreferences()
+  const activeAccent = prefs.accent ?? DEFAULT_ACCENT
 
   return (
     <div className="space-y-5">

@@ -13,19 +13,19 @@ router = APIRouter(tags=["runners"])
 
 @router.post("/runners/register", response_model=RunnerRegistered, status_code=201)
 async def register(body: RunnerRegister, current_user: CurrentUser, org: CurrentOrg, db: DB):
-    """`gravel work` calls this with the user's API token to become a local runner."""
+    """`gravel work` calls this with the app's token to become a runner."""
     runtime, engineer, token = await runners.register(
-        db, current_user, org.id, host_label=body.host_label, executor=body.executor, scope=body.scope,
-        engineer_id=body.engineer_id, engineer_name=body.engineer_name, account=body.account,
+        db, current_user, org.id, host_label=body.host_label, executor=body.executor,
+        engineer_id=body.engineer_id, engineer_name=body.engineer_name,
     )
     return RunnerRegistered(
         runtime_id=runtime.id, engineer_id=engineer.id, engineer_name=engineer.name, runtime_token=token,
-        scope=runtime.scope, account=runtime.account_label, poll_interval_seconds=settings.RUNTIME_POLL_INTERVAL_SECONDS,
+        poll_interval_seconds=settings.RUNTIME_POLL_INTERVAL_SECONDS,
         heartbeat_interval_seconds=settings.RUNTIME_HEARTBEAT_INTERVAL_SECONDS,
     )
 
 
-# Runner-facing endpoints — authenticated by the runtime token register returned
+# Runner-facing endpoints — authenticated by the runner token register returned
 
 @router.post("/agent/runner/stop", status_code=204)
 async def stop(db: AsyncSession = Depends(get_db), runtime: EngineerRuntime = Depends(get_current_runtime)):
@@ -34,7 +34,7 @@ async def stop(db: AsyncSession = Depends(get_db), runtime: EngineerRuntime = De
 
 @router.post("/agent/poll-next-job", response_model=RunnerJobPoll)
 async def poll_next_job(db: AsyncSession = Depends(get_db), runtime: EngineerRuntime = Depends(get_current_runtime)):
-    """A model call waiting for this runner's owner (keyless projects), if any."""
+    """A model call the app is waiting on, if any."""
     job = await runners.claim_job(db, runtime)
     return RunnerJobPoll(job=RunnerJobOut.model_validate(job, from_attributes=True) if job else None)
 

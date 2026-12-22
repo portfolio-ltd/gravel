@@ -4,7 +4,6 @@ from sqlalchemy import select
 import services.prds as prd_service
 from db.base import new_uuid
 from dependencies import DB, CurrentOrg, CurrentUser
-from models.organization import OrgRole
 from models.prd import PRD, PRDComment, PRDStatus
 from models.tag import Tag
 from models.task_run import CommentAuthorType
@@ -79,11 +78,6 @@ async def update_prd(prd_id: str, body: PRDUpdate, current_user: CurrentUser, or
 @router.delete("/{prd_id}", status_code=204)
 async def delete_prd(prd_id: str, current_user: CurrentUser, org: CurrentOrg, db: DB):
     prd = await _prd_or_404(db, prd_id, org)
-    if prd.created_by_user_id != current_user.id:
-        from services.organizations import get_membership
-        membership = await get_membership(db, org.id, current_user.id)
-        if not membership or membership.role != OrgRole.admin:
-            raise HTTPException(403, "Only the creator or an org admin can delete a PRD")
     await db.delete(prd)
     await db.flush()
 

@@ -54,3 +54,12 @@ async def project(client: AsyncClient, auth_headers: dict):
     resp = await client.post("/api/projects", json={"name": "Test Project"}, headers=auth_headers)
     assert resp.status_code == 201, resp.text
     return resp.json()
+
+
+async def start_runner(client: AsyncClient, headers: dict, name: str = "This computer",
+                       executor: str = "claude-code") -> tuple[dict, dict]:
+    """Register a runner the way `gravel work` does. Returns (registration, the runner's auth headers)."""
+    resp = await client.post("/api/runners/register", json={"host_label": name, "executor": executor}, headers=headers)
+    assert resp.status_code == 201, resp.text
+    registration = resp.json()
+    return registration, {"Authorization": f"Bearer {registration['runtime_token']}"}

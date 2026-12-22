@@ -55,7 +55,7 @@ async def test_calls_need_the_local_token(client: AsyncClient, auth_headers: dic
     assert (await client.get("/api/projects")).status_code == 401
     assert (await client.get("/api/projects", headers={"Authorization": "Bearer guess"})).status_code == 401
     me = await client.get("/api/users/me", headers=auth_headers)
-    assert me.status_code == 200 and me.json()["role"] == "admin"
+    assert me.status_code == 200 and me.json()["email"] == "you@gravel.local"
     # The same person every time: one local user, one workspace
     assert (await client.get("/api/users/me", headers=auth_headers)).json()["id"] == me.json()["id"]
 

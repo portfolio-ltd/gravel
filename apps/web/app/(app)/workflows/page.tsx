@@ -124,7 +124,7 @@ export default function WorkflowsPage() {
           <EmptyState
             icon={<GitBranch className="h-5 w-5" />}
             title="No workflows yet"
-            description="Pick a template above, or design your own pipeline. Projects without a workflow use the default groom → build → test → deploy flow."
+            description="Pick a template above, or design your own pipeline. Projects without a workflow use the default groom → build → test flow."
           />
         )}
       </section>

@@ -1,11 +1,10 @@
 """
-In-process agent executor — the fallback engineer.
+In-process executor: stages run in the app itself, with your API key.
 
-When a project owner has no active engineer runtimes (Docker containers),
-pending TaskRuns are executed here instead: each phase becomes one LLM call
-(BYOK keys from the owner's settings) whose outcome feeds the same
-orchestrator gate machinery the real runtimes use. Without any API key the
-executor produces simulated outcomes so the workflow stays demoable.
+When no runner is online and the AI engine is an API key, pending TaskRuns are
+executed here: each stage becomes one model call whose outcome feeds the same
+gate machinery the runner uses. With no key saved it produces clearly marked
+placeholder output, so a new install can be explored before choosing an engine.
 """
 import asyncio
 import json
@@ -91,21 +90,17 @@ async def drain_project(project_id: str, user_id: str) -> None:
                     break
                 run, task, project = row
 
-                # Pinned to an AI account: only that account's runner may do it
-                if project.runner_account:
-                    break
-
-                # If real runtimes came online, leave the queue to them.
+                # A runner came online: leave the queue to it.
                 if await orchestrator.has_active_runtimes(db, project.organization_id, project.owner_id):
                     break
 
                 user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
                 keys = await runners.llm_keys(db, user)
-                # "Run on my machine", or keyless with a local runner set up: the run waits
-                # for that runner (it claims it when it comes online) instead of running here.
+                # The engine is an AI CLI, or there is no key but a runner has been set up:
+                # the run waits for the runner (it claims it when it comes online).
                 if runners.prefers_runner(user) or (
                         not any(keys.get(p) for p in ("anthropic", "openai", "groq"))
-                        and await runners.has_local_runner(db, user_id)):
+                        and await runners.has_runner(db, user_id)):
                     break
 
                 # NOTE: the drain deliberately ignores per-stage engineer
@@ -154,7 +149,6 @@ PHASE_TASK_PROMPTS = {
     TaskRunPhase.grooming: "Assess whether this task is implementation-ready. List concrete acceptance criteria and implementation steps. Keep it under 200 words.",
     TaskRunPhase.build: "Describe the implementation you would ship for this task: key changes, files touched, and how you verified them. Keep it under 200 words.",
     TaskRunPhase.testing: "Produce a test report for this task: what you tested against the acceptance criteria and the results. Keep it under 200 words.",
-    TaskRunPhase.deployment: "Summarize the deployment of this change: build, upload, cache invalidation, and the resulting URL. Keep it under 150 words.",
 }
 
 
@@ -266,8 +260,7 @@ async def _execute_phase(phase: TaskRunPhase, task: Task, project: Project,
     if provider is None:
         await asyncio.sleep(1.0)
         return complete, (
-            f"[simulated {phase.value}] {task.title} — configure an API key in "
-            "Settings → API Keys for real LLM execution."
+            f"[simulated {phase.value}] {task.title} — choose an AI engine in Settings for real work."
         ), None
 
     prompt = (

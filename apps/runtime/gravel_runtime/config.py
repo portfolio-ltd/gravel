@@ -2,18 +2,18 @@ from pydantic_settings import BaseSettings
 
 
 class RuntimeConfig(BaseSettings):
-    api_base_url: str = "http://host.docker.internal:8000"
+    """Runner settings. `gravel work` fills in the connection and identity after it
+    registers; the rest can be set with GRAVEL_* environment variables."""
+    api_base_url: str = "http://127.0.0.1:47810"
     engineer_id: str = ""
     runtime_id: str = ""
     runtime_token: str = ""
     model_provider: str = "anthropic"
     model_name: str = "claude-opus-5-5"
-    poll_interval_seconds: int = 15
+    poll_interval_seconds: int = 5
     heartbeat_interval_seconds: int = 60
-    workspace_dir: str = "/tmp/gravel-runtime"
-    # "opencode", "claude-code" or "codex" (agentic CLIs), or "llm" (single API call)
-    executor: str = "opencode"
-    opencode_command: str = "opencode"
+    workspace_dir: str = ""
+    executor: str = "claude-code"  # claude-code | codex
     claude_command: str = "claude"
     codex_command: str = "codex"
     codex_sandbox: str = "workspace-write"  # `codex exec --sandbox`; network stays off inside it
@@ -22,9 +22,7 @@ class RuntimeConfig(BaseSettings):
     claude_subagents: bool = True  # pass the bundle's subagents (.gravel/claude/agents.json)
     claude_test_gate: bool = True  # run the project's tests before a code-writing run finishes
     github_token: str = ""
-    # Local runners: clone GitHub repos over SSH (your own keys) instead of HTTPS
-    git_ssh: bool = False
-    dry_run: bool = False
+    git_ssh: bool = False  # clone GitHub repos over SSH (your own keys) instead of HTTPS
 
     model_config = {"env_prefix": "GRAVEL_"}
 

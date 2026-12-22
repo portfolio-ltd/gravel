@@ -14,7 +14,7 @@ task back for rework). The principles every role follows:
   * Humans approve at the gates the workflow defines.
 
 Stages report results through one contract (STAGE_RESULT_SCHEMA), whether they
-run in-process (services/agent.py) or in an engineer runtime container.
+run in the app with an API key (services/agent.py) or through the runner's AI CLI.
 """
 import re
 from dataclasses import dataclass, field
@@ -699,7 +699,7 @@ async def bundle_files(db: AsyncSession, task: Task, project: Project) -> dict[s
     return flatten_bundle_wikilinks(files, knowledge)
 
 
-# ── Simulated output (no API key) ────────────────────────────────────────────
+# ── Placeholder output (no AI engine yet) ────────────────────────────────────────────
 
 def simulated_result(role: str, task: Task, open_questions: list[OpenQuestion]) -> dict:
     """Plausible, clearly-labelled output so the whole flow is demoable offline."""
@@ -708,7 +708,7 @@ def simulated_result(role: str, task: Task, open_questions: list[OpenQuestion]) 
         f"Given a signed-in user, when they use '{title}', then the expected result is shown",
         f"Given invalid input, when they use '{title}', then a clear error explains how to fix it",
     ]
-    note = "_Simulated output — add an API key in Settings → API keys for real engineering._\n\n"
+    note = "_Placeholder output. Choose an AI engine in Settings for real work._\n\n"
     result: dict = {"outcome": "completed", "summary": f"[simulated] {STAGE_ROLES.get(role, STAGE_ROLES['custom'])['label']}: {title}",
                     "blocking_reason": "", "verdict": "none", "documents": [], "acceptance_criteria": [],
                     "open_questions": [], "resolved_questions": [], "knowledge": []}

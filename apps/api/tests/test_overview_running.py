@@ -5,12 +5,11 @@ from httpx import AsyncClient
 
 from db.session import AsyncSessionLocal
 from models.task_run import TaskRun, TaskRunOutcome, TaskRunPhase
+from tests.conftest import start_runner
 
 
 async def _launch(client: AsyncClient, headers: dict, name: str = "Sprout") -> dict:
-    eng = (await client.post("/api/engineers", json={"name": name, "template": "fullstack"}, headers=headers)).json()
-    resp = await client.post(f"/api/engineers/{eng['id']}/launch", headers=headers)
-    return {"Authorization": f"Bearer {resp.json()['runtime_token']}"}
+    return (await start_runner(client, headers, name=name))[1]
 
 
 async def test_running_lists_queued_then_claimed_runs(client: AsyncClient, auth_headers: dict, project: dict):
@@ -27,7 +26,7 @@ async def test_running_lists_queued_then_claimed_runs(client: AsyncClient, auth_
     assert item["started_at"] is None and item["engineer_name"] is None
     assert item["task_title"] == "Research savings apps"
     assert item["project_name"] == project["name"]
-    assert (item["stage_name"], item["stage_index"], item["stage_count"]) == ("grooming", 1, 4)
+    assert (item["stage_name"], item["stage_index"], item["stage_count"]) == ("grooming", 1, 3)
     assert item["typical_seconds"] is None  # no history yet: no estimate is shown
 
     payload = (await client.post("/api/agent/poll-next-task", headers=rt)).json()
@@ -51,7 +50,9 @@ async def test_running_lists_queued_then_claimed_runs(client: AsyncClient, auth_
     metrics = (await client.get("/api/overview/metrics", headers=auth_headers)).json()
     assert metrics["stages_completed_week"] == 1
     assert metrics["stages_completed_prev_week"] == 0
-    assert metrics["cost_usd_week"] > 0 and metrics["cost_usd_prev_week"] == 0
+    # The runner works on your AI CLI sign-in: tokens are counted, nothing is billed through Gravel
+    assert metrics["total_tokens"] == 12_000
+    assert metrics["cost_usd_week"] == 0 and metrics["cost_usd_prev_week"] == 0
     assert metrics["agent_seconds_week"] >= 0
 
 

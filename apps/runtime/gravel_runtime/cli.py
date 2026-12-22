@@ -28,8 +28,7 @@ import httpx
 
 DEFAULT_SERVER = "http://127.0.0.1:47810"
 EXECUTORS = {"claude-code": ("claude_command", "anthropic", "claude-opus-5-5"),
-             "codex": ("codex_command", "openai", ""),
-             "opencode": ("opencode_command", "anthropic", "claude-opus-5-5")}
+             "codex": ("codex_command", "openai", "")}
 
 logger = logging.getLogger("gravel")
 
@@ -136,20 +135,8 @@ def cmd_reject(args, transport=None) -> int:
     return 0
 
 
-# Where each AI CLI keeps its login, so one machine can run a runner per account
-ACCOUNT_DIRS = {"claude-code": "CLAUDE_CONFIG_DIR", "opencode": None, "codex": "CODEX_HOME"}
-
-
-def runner_label(name: str | None, account: str | None, hostname: str) -> str:
-    """The runner's name in Gravel. With --account and no --name it includes the account, so two
-    runners on one machine (one per account) don't retire each other on start."""
-    if name:
-        return name
-    return f"{hostname} ({account.strip()})" if account and account.strip() else hostname
-
-
 def cmd_work(args, transport=None) -> int:
-    from . import jobs, main
+    from . import jobs, runs
     from .client import GravelClient
     from .config import config
 
@@ -159,10 +146,8 @@ def cmd_work(args, transport=None) -> int:
         raise SystemExit(f"'{binary}' isn't on your PATH. Install it and sign in first "
                          f"({'claude' if args.executor == 'claude-code' else args.executor} login).")
     api = _api(args, transport)
-    account = args.account or os.environ.get("GRAVEL_ACCOUNT") or None
     reg = api.call("POST", "/api/runners/register", {
-        "host_label": runner_label(args.name, account, socket.gethostname()), "executor": args.executor,
-        "scope": "org" if args.team else "mine", "account": account,
+        "host_label": args.name or socket.gethostname(), "executor": args.executor,
     })
     config.api_base_url = api.server
     config.runtime_id, config.engineer_id, config.runtime_token = reg["runtime_id"], reg["engineer_id"], reg["runtime_token"]
@@ -174,16 +159,11 @@ def cmd_work(args, transport=None) -> int:
         Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "gravel" / "work")
     config.git_ssh = args.ssh or config.git_ssh
     client = GravelClient()
-    who = "projects you own" if reg["scope"] == "mine" else "your whole organization"
-    print(f"Runner '{reg['engineer_name']}' is online, using {args.executor} ({who}). Ctrl+C to stop.")
-    if reg.get("account"):
-        env = ACCOUNT_DIRS.get(args.executor)
-        where = f" with {env}={os.environ[env]}" if env and os.environ.get(env) else ""
-        print(f"Account '{reg['account']}'{where}: projects pinned to it run only here.")
+    print(f"Runner '{reg['engineer_name']}' is online, using {args.executor}. Ctrl+C to stop.")
 
     stop = threading.Event()
 
-    def answer_jobs() -> None:  # keyless model calls, answered while a long run may be going on
+    def answer_jobs() -> None:  # model calls the app asks for (PRD parsing, chat), answered even mid-run
         while not stop.wait(3):
             try:
                 job = client.poll_next_job()
@@ -210,7 +190,7 @@ def cmd_work(args, transport=None) -> int:
                 payload = client.poll_next_task()
                 unreachable = 0
                 if payload.get("task_run"):
-                    main._execute_run(client, payload)
+                    runs.execute_run(client, payload)
                     done += 1
                     if args.once:
                         break
@@ -218,7 +198,7 @@ def cmd_work(args, transport=None) -> int:
                 if args.once:
                     break
             except Exception as exc:
-                if "-> 401" in str(exc):  # the runner was stopped from Gravel (or its token revoked)
+                if "-> 401" in str(exc):  # the app retired this runner (engine changed, or a newer one took over)
                     print("This runner was stopped from Gravel.")
                     break
                 # The app is gone (quit or crashed without stopping us): don't poll a dead address forever
@@ -260,12 +240,9 @@ def build_parser() -> argparse.ArgumentParser:
     work.add_argument("--executor", choices=sorted(EXECUTORS), default="claude-code",
                       help="the AI CLI you're signed in to (default claude-code)")
     work.add_argument("--model", help="model for the executor (default: Gravel's choice, or Codex's default)")
-    work.add_argument("--name", help="how this machine shows up in Gravel (default: hostname)")
-    work.add_argument("--team", action="store_true", help="take runs from the whole organization, not just your projects")
+    work.add_argument("--name", help="how this runner shows up in Gravel (default: hostname)")
     work.add_argument("--ssh", action="store_true", help="clone GitHub repos over SSH with your own keys")
     work.add_argument("--workdir", help="where task checkouts go (default ~/.cache/gravel/work)")
-    work.add_argument("--account", help="label for the AI account this CLI is signed in to (e.g. work); "
-                      "projects pinned to it run only on runners with this label. Env: GRAVEL_ACCOUNT")
     work.add_argument("--once", action="store_true", help="take at most one run, then exit")
     return parser
 

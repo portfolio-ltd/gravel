@@ -11,7 +11,6 @@ export interface NavItem {
   hint: string
   keywords?: string
   badge?: "attention"
-  adminOnly?: boolean
 }
 
 export interface NavGroup {
@@ -52,7 +51,7 @@ export const NAV: NavGroup[] = [
     items: [
       { href: "/workflows", label: "Workflows", icon: GitBranch, hint: "Design the stages a task moves through, on a canvas.", keywords: "stages pipeline templates roles canvas" },
       { href: "/loops", label: "Loops", icon: Repeat, hint: "Loop engineering: bounded work → check → repeat cycles with exit conditions.", keywords: "loop engineering iterate retry until green exit condition passes budget" },
-      { href: "/engineers", label: "Engineers", icon: Bot, hint: "The AI workers that run stages: containers, local runners and AI accounts.", keywords: "agents runtimes containers runners" },
+      { href: "/engineers", label: "Engineers", icon: Bot, hint: "The AI workers that run stages on this computer.", keywords: "agents runtimes containers runners" },
       { href: "/harnesses", label: "Harnesses", icon: Wrench, hint: "Subagents, routing, test gates and limits around each agent run.", keywords: "subagents routing test gate tools turns agent harness" },
     ],
   },
@@ -60,7 +59,7 @@ export const NAV: NavGroup[] = [
     label: "Manage",
     more: true,
     items: [
-      { href: "/integrations", label: "Integrations", icon: Plug, hint: "Connect GitHub and deploy targets; see what engineers may do with them.", keywords: "github gitlab deploy aws connect" },
+      { href: "/integrations", label: "Integrations", icon: Plug, hint: "Connect GitHub; see what engineers may do with it.", keywords: "github gitlab deploy aws connect" },
     ],
   },
 ]

@@ -9,7 +9,6 @@ import {
   normalizePreferences,
   readLocalPreferences,
   writeLocalPreferences,
-  type OrgAppearance,
   type Preferences,
 } from "@/lib/theme"
 
@@ -18,18 +17,14 @@ interface PreferencesContextValue {
   /** Shallow-merge a patch; nested objects (board, home) are replaced as given. */
   update: (patch: Partial<Preferences>) => void
   reset: () => void
-  orgAppearance: OrgAppearance | null
-  setOrgAppearance: (appearance: OrgAppearance | null) => void
   isDark: boolean
 }
 
 const PreferencesContext = createContext<PreferencesContextValue | null>(null)
-const ORG_ACCENT_KEY = "gravel.orgAccent"
 
 export function PreferencesProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth()
   const [prefs, setPrefs] = useState<Preferences>(DEFAULT_PREFERENCES)
-  const [orgAppearance, setOrgAppearanceState] = useState<OrgAppearance | null>(null)
   const [isDark, setIsDark] = useState(false)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const syncedUser = useRef<string | null>(null)
@@ -37,7 +32,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   // Local preferences first (the boot script already painted them)
   useEffect(() => { setPrefs(readLocalPreferences()) }, [])
 
-  // On sign-in, server preferences win — they follow the user across devices
+  // Saved preferences win over what this window remembered
   useEffect(() => {
     if (!user || syncedUser.current === user.id) return
     syncedUser.current = user.id
@@ -49,17 +44,17 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   }, [user])
 
   useEffect(() => {
-    applyPreferences(prefs, orgAppearance)
+    applyPreferences(prefs)
     setIsDark(document.documentElement.classList.contains("dark"))
     if (prefs.theme !== "system") return
     const mq = window.matchMedia("(prefers-color-scheme: dark)")
     const onChange = () => {
-      applyPreferences(prefs, orgAppearance)
+      applyPreferences(prefs)
       setIsDark(mq.matches)
     }
     mq.addEventListener("change", onChange)
     return () => mq.removeEventListener("change", onChange)
-  }, [prefs, orgAppearance])
+  }, [prefs])
 
   const persist = useCallback((next: Preferences) => {
     writeLocalPreferences(next)
@@ -84,17 +79,9 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     persist(DEFAULT_PREFERENCES)
   }, [persist])
 
-  const setOrgAppearance = useCallback((appearance: OrgAppearance | null) => {
-    setOrgAppearanceState(appearance)
-    try {
-      if (appearance?.accent) localStorage.setItem(ORG_ACCENT_KEY, appearance.accent)
-      else localStorage.removeItem(ORG_ACCENT_KEY)
-    } catch { /* ignore */ }
-  }, [])
-
   const value = useMemo(
-    () => ({ prefs, update, reset, orgAppearance, setOrgAppearance, isDark }),
-    [prefs, update, reset, orgAppearance, setOrgAppearance, isDark],
+    () => ({ prefs, update, reset, isDark }),
+    [prefs, update, reset, isDark],
   )
   return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>
 }

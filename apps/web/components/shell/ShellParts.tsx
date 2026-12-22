@@ -129,14 +129,12 @@ export function RecentProjects({ onNavigate }: { onNavigate?: () => void }) {
 export function NavGroups({ collapsed, attentionCount, onNavigate }: {
   collapsed?: boolean; attentionCount: number; onNavigate?: () => void
 }) {
-  const { user } = useAuth()
   const pathname = usePathname()
   const { prefs, update } = usePreferences()
   // "More" stays open while you're on one of its pages, so the current page is always visible
   const moreOpen = prefs.navMore || isMorePage(pathname)
-  const visible = (group: (typeof NAV)[number]) => group.items.filter((i) => !i.adminOnly || user?.role === "admin")
   const renderGroup = (group: (typeof NAV)[number]) => {
-    const items = visible(group)
+    const items = group.items
     if (!items.length) return null
     return (
       <div key={group.label} className={cn("space-y-0.5", collapsed && "flex flex-col items-center")}>

@@ -1,4 +1,4 @@
-"""Local runners and keyless model calls through a runner."""
+"""Runners, and model calls answered through a runner when there is no API key."""
 import asyncio
 from datetime import datetime, timedelta, timezone
 
@@ -7,7 +7,6 @@ from httpx import AsyncClient
 from config import settings
 from db.session import AsyncSessionLocal
 from models.engineer import EngineerRuntime
-from models.project import Project
 from services import runners
 from services.llm import call_llm, pick_provider
 
@@ -24,46 +23,36 @@ async def _register(client: AsyncClient, token: str, **body) -> dict:
     return resp.json()
 
 
-# ── API tokens and device login ───────────────────────────────────────────────
+# ── Runners ───────────────────────────────────────────────────────────────────
 
-
-
-# ── Local runners ─────────────────────────────────────────────────────────────
-
-async def test_personal_runner_only_takes_its_owners_runs(client: AsyncClient, auth_headers: dict):
+async def test_runner_takes_runs_and_shows_as_an_engineer(client: AsyncClient, auth_headers: dict):
     token = (await _token(client, auth_headers))["token"]
-    mine = (await client.post("/api/projects", json={"name": "Mine"}, headers=auth_headers)).json()
-    theirs = (await client.post("/api/projects", json={"name": "Teammate's"}, headers=auth_headers)).json()
-    for p in (mine, theirs):
-        await client.post(f"/api/projects/{p['id']}/tasks", json={"title": f"Task in {p['name']}"}, headers=auth_headers)
-    async with AsyncSessionLocal() as db:  # hand one project to someone else in the org
-        project = await db.get(Project, theirs["id"])
-        project.owner_id = "someone-else"
-        await db.commit()
+    first = (await client.post("/api/projects", json={"name": "First"}, headers=auth_headers)).json()
+    await client.post(f"/api/projects/{first['id']}/tasks", json={"title": "A task"}, headers=auth_headers)
 
     runner = await _register(client, token, executor="codex")
-    assert runner["scope"] == "mine" and runner["engineer_name"].endswith("'s mbp")
+    assert runner["engineer_name"] == "mbp"
     rt = {"Authorization": f"Bearer {runner['runtime_token']}"}
-    for p in (mine, theirs):
-        assert (await client.post(f"/api/agent/run/{p['id']}", headers=auth_headers)).status_code == 202
+    assert (await client.post(f"/api/agent/run/{first['id']}", headers=auth_headers)).status_code == 202
 
     payload = (await client.post("/api/agent/poll-next-task", headers=rt)).json()
-    assert payload["project"]["id"] == mine["id"]
+    assert payload["project"]["id"] == first["id"]
     await client.post(f"/api/agent/task-runs/{payload['task_run']['id']}/outcome",
                       json={"outcome": "grooming_complete", "summary": "ok"}, headers=rt)
     assert (await client.post("/api/agent/poll-next-task", headers=rt)).json()["task_run"] is None
 
-    # The engineers list shows it as an online local runner; stopping takes it offline
+    # The engineers list shows it online; stopping takes it offline
     engineers = (await client.get("/api/engineers", headers=auth_headers)).json()
-    local = next(r for e in engineers for r in e["runtimes"] if r["id"] == runner["runtime_id"])
-    assert local["kind"] == "local" and local["online"] and local["executor"] == "codex"
+    listed = next(r for e in engineers for r in e["runtimes"] if r["id"] == runner["runtime_id"])
+    assert listed["online"] and listed["executor"] == "codex" and listed["host_label"] == "mbp"
     assert (await client.post("/api/agent/runner/stop", headers=rt)).status_code == 204
     assert (await client.post("/api/agent/poll-next-task", headers=rt)).status_code == 401
+    assert (await client.post("/api/runners/register", json={"executor": "opencode"}, headers=auth_headers)).status_code == 400
 
 
 async def test_stale_runner_is_offline(client: AsyncClient, auth_headers: dict):
     token = (await _token(client, auth_headers))["token"]
-    runner = await _register(client, token, scope="org")
+    runner = await _register(client, token)
     async with AsyncSessionLocal() as db:
         rt = await db.get(EngineerRuntime, runner["runtime_id"])
         assert rt.online
@@ -72,7 +61,7 @@ async def test_stale_runner_is_offline(client: AsyncClient, auth_headers: dict):
         rt = await db.get(EngineerRuntime, runner["runtime_id"])
         assert not rt.online
         user_id = rt.owner_user_id
-        assert await runners.online_local_runner(db, user_id) is None
+        assert await runners.online_runner(db, user_id) is None
         assert "runner" not in await runners.llm_keys(db, await db.get(runners.User, user_id))
 
 
@@ -139,7 +128,7 @@ async def test_restarting_on_the_same_machine_retires_the_old_runner(client: Asy
 
 
 async def test_run_on_my_machine_waits_even_without_a_runner_yet(client: AsyncClient, auth_headers: dict):
-    """Home's first-run choice: the task is queued for a runner that doesn't exist yet, not simulated."""
+    """An AI CLI as the engine: the task is queued for a runner that isn't up yet, never run in the app."""
     await client.put("/api/users/me/preferences", json={"preferences": {"runOn": "machine"}}, headers=auth_headers)
     project = (await client.post("/api/projects", json={"name": "First"}, headers=auth_headers)).json()
     task = (await client.post(f"/api/projects/{project['id']}/tasks", json={"title": "Hello"}, headers=auth_headers)).json()

@@ -1,6 +1,6 @@
 // Appearance preferences: types, defaults, and how they reach the DOM.
-// Stored locally (instant, pre-paint) and synced to the server so they follow
-// the user across devices. Org admins can set a default accent and brand name.
+// Stored locally (instant, pre-paint) and saved through the local API, which
+// reads the engine and backup-folder choices from the same record.
 
 export type ThemeMode = "light" | "dark" | "system"
 export type Density = "compact" | "default" | "comfortable"
@@ -22,7 +22,7 @@ export interface BoardCardFields {
 
 export interface Preferences {
   theme: ThemeMode
-  accent: string | null // hex; null = org default, else Gravel violet
+  accent: string | null // hex; null = Gravel violet
   density: Density
   radius: Radius
   font: FontChoice
@@ -30,8 +30,8 @@ export interface Preferences {
   sidebarCollapsed: boolean
   /** Sidebar "More" section (Board, Workflows, Engineers…) is open */
   navMore: boolean
-  /** Where AI work runs: "machine" = wait for my `gravel work` runner, never the server.
-   *  The API reads this (services/agent.py drain). null = server, with a key or simulated. */
+  /** Where AI work runs: "machine" = the AI CLI on this computer, through the built-in runner.
+   *  The API reads this (services/local_runner.py). null = in the app, with your API key. */
   runOn: "machine" | null
   /** Which AI CLI the built-in runner uses when runOn is "machine" */
   executor: "claude-code" | "codex"
@@ -49,11 +49,6 @@ export interface Preferences {
   }
   /** `known`: widget ids this user has been offered, so new widgets can be added to old layouts once */
   home: { widgets: string[]; known?: string[] }
-}
-
-export interface OrgAppearance {
-  accent?: string | null
-  brandName?: string | null
 }
 
 export const ACCENT_PRESETS: { name: string; hex: string }[] = [
@@ -181,7 +176,7 @@ export function resolveDark(theme: ThemeMode): boolean {
 }
 
 /** Push preferences onto <html>: dark class, data attributes, accent variables. */
-export function applyPreferences(prefs: Preferences, org?: OrgAppearance | null): void {
+export function applyPreferences(prefs: Preferences): void {
   const root = document.documentElement
   const dark = resolveDark(prefs.theme)
   root.classList.toggle("dark", dark)
@@ -189,7 +184,7 @@ export function applyPreferences(prefs: Preferences, org?: OrgAppearance | null)
   root.dataset.radius = prefs.radius
   root.dataset.font = prefs.font
   root.dataset.motion = prefs.reduceMotion ? "reduce" : "full"
-  const accent = prefs.accent || org?.accent || DEFAULT_ACCENT
+  const accent = prefs.accent || DEFAULT_ACCENT
   const hsl = hexToHsl(accent) ?? hexToHsl(DEFAULT_ACCENT)!
   const [h, s, l] = hsl
   const lightness = dark ? Math.min(l + 8, 72) : l
@@ -208,7 +203,7 @@ var p=JSON.parse(localStorage.getItem(${JSON.stringify(STORAGE_KEY)})||"{}"),r=d
 var t=p.theme||"system",d=t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);
 r.classList.toggle("dark",d);r.dataset.density=p.density||"default";r.dataset.radius=p.radius||"default";
 r.dataset.font=p.font||"inter";r.dataset.motion=p.reduceMotion?"reduce":"full";
-var a=p.accent||localStorage.getItem("gravel.orgAccent")||"${DEFAULT_ACCENT}",m=/^#?([0-9a-f]{6})$/i.exec(a);
+var a=p.accent||"${DEFAULT_ACCENT}",m=/^#?([0-9a-f]{6})$/i.exec(a);
 if(m){var n=parseInt(m[1],16),R=(n>>16&255)/255,G=(n>>8&255)/255,B=(n&255)/255,x=Math.max(R,G,B),y=Math.min(R,G,B),l=(x+y)/2,h=0,s=0;
 if(x!==y){var e=x-y;s=l>.5?e/(2-x-y):e/(x+y);h=(x===R?(G-B)/e+(G<B?6:0):x===G?(B-R)/e+2:(R-G)/e+4)*60}
 var L=Math.round(l*100);if(d)L=Math.min(L+8,72);var v=Math.round(h)+" "+Math.round(s*100)+"% "+L+"%";

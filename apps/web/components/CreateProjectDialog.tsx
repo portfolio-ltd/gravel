@@ -172,7 +172,7 @@ export default function CreateProjectDialog({ open, onOpenChange, onCreated }: C
               label="Workflow"
               hint={workflowChoice.startsWith("tpl:")
                 ? meta?.workflow_templates.find((t) => `tpl:${t.key}` === workflowChoice)?.description
-                : workflowChoice === "default" ? "Groom → build → test → deploy, with a gate after each phase." : undefined}
+                : workflowChoice === "default" ? "Groom → build → test, with a gate after each phase." : undefined}
             >
               <Select value={workflowChoice} onChange={(e) => setWorkflowChoice(e.target.value)}>
                 {(meta?.workflow_templates.length ?? 0) > 0 && (

@@ -1,4 +1,3 @@
-import json
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -6,11 +5,8 @@ from sqlalchemy import select
 
 from config import settings
 from dependencies import DB, CurrentOrg, CurrentUser
-from models.integration import DeployEnvironment, GitIntegration
+from models.integration import GitIntegration
 from schemas.integration import (
-    DeployEnvCreate,
-    DeployEnvOut,
-    DeployEnvUpdate,
     GitIntegrationCreate,
     GitIntegrationOut,
     GitIntegrationUpdate,
@@ -38,21 +34,6 @@ def _git_out(row: GitIntegration) -> GitIntegrationOut:
         default_branch=row.default_branch,
         is_active=row.is_active,
         has_token=bool(row.access_token_encrypted),
-        created_at=row.created_at,
-        updated_at=row.updated_at,
-    )
-
-
-def _deploy_out(row: DeployEnvironment) -> DeployEnvOut:
-    return DeployEnvOut(
-        id=row.id,
-        owner_id=row.owner_id,
-        project_id=row.project_id,
-        name=row.name,
-        provider=row.provider,
-        region=row.region,
-        is_active=row.is_active,
-        has_config=bool(row.config_encrypted),
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
@@ -108,55 +89,6 @@ async def delete_git(integration_id: str, user: CurrentUser, org: CurrentOrg, db
     await db.commit()
 
 
-# ── Deploy environments ────────────────────────────────────────────────────────
-
-@router.get("/deploy", response_model=list[DeployEnvOut])
-async def list_deploy(user: CurrentUser, org: CurrentOrg, db: DB):
-    rows = await db.scalars(select(DeployEnvironment).where(DeployEnvironment.organization_id == org.id))
-    return [_deploy_out(r) for r in rows.all()]
-
-
-@router.post("/deploy", response_model=DeployEnvOut, status_code=201)
-async def create_deploy(body: DeployEnvCreate, user: CurrentUser, org: CurrentOrg, db: DB):
-    row = DeployEnvironment(
-        owner_id=user.id,
-        organization_id=org.id,
-        project_id=body.project_id,
-        name=body.name,
-        provider=body.provider,
-        region=body.region,
-        config_encrypted=_encrypt(json.dumps(body.config)) if body.config else None,
-    )
-    db.add(row)
-    await db.commit()
-    await db.refresh(row)
-    return _deploy_out(row)
-
-
-@router.patch("/deploy/{env_id}", response_model=DeployEnvOut)
-async def update_deploy(env_id: str, body: DeployEnvUpdate, user: CurrentUser, org: CurrentOrg, db: DB):
-    row = await db.get(DeployEnvironment, env_id)
-    if not row or row.organization_id != org.id:
-        raise HTTPException(404, "Environment not found")
-    if body.name is not None:   row.name = body.name
-    if body.region is not None: row.region = body.region
-    if body.is_active is not None: row.is_active = body.is_active
-    if body.config is not None:
-        row.config_encrypted = _encrypt(json.dumps(body.config)) if body.config else None
-    await db.commit()
-    await db.refresh(row)
-    return _deploy_out(row)
-
-
-@router.delete("/deploy/{env_id}", status_code=204)
-async def delete_deploy(env_id: str, user: CurrentUser, org: CurrentOrg, db: DB):
-    row = await db.get(DeployEnvironment, env_id)
-    if not row or row.organization_id != org.id:
-        raise HTTPException(404, "Environment not found")
-    await db.delete(row)
-    await db.commit()
-
-
 # ── GitHub helpers ──────────────────────────────────────────────────────────────
 
 class BranchRequest(BaseModel):
@@ -203,43 +135,3 @@ async def create_pr(integration_id: str, body: PRRequest, user: CurrentUser, org
         raise HTTPException(404, "Integration not found")
     token = _decrypt(row.access_token_encrypted)
     return await github_svc.create_pull_request(body.repo_url, token, body.title, body.body, body.head, body.base)
-
-
-# ── AWS deployment ──────────────────────────────────────────────────────────────
-
-class DeployRequest(BaseModel):
-    build_path: str
-    prefix: str = ""
-    invalidate_paths: list[str] | None = None
-
-
-@router.post("/deploy/{environment_id}/deploy")
-async def deploy_environment(environment_id: str, body: DeployRequest, user: CurrentUser, org: CurrentOrg, db: DB):
-    """Upload a local build directory to the environment's S3 bucket and
-    invalidate its CloudFront distribution (config keys: bucket,
-    distribution_id, access_key_id, secret_access_key, region)."""
-    from services import deployment as deploy_svc
-
-    row = await db.get(DeployEnvironment, environment_id)
-    if not row or row.organization_id != org.id:
-        raise HTTPException(404, "Deploy environment not found")
-    if not row.config_encrypted:
-        raise HTTPException(400, "No deployment config stored for this environment")
-    cfg = json.loads(_decrypt(row.config_encrypted))
-    bucket = cfg.get("bucket")
-    if not bucket:
-        raise HTTPException(400, "Deployment config is missing 'bucket'")
-
-    region = row.region or cfg.get("region", "us-east-1")
-    result = await deploy_svc.deploy_to_s3(
-        body.build_path, bucket,
-        cfg.get("access_key_id", ""), cfg.get("secret_access_key", ""),
-        region=region, prefix=body.prefix,
-    )
-    if result.get("ok") and cfg.get("distribution_id"):
-        result["invalidation"] = await deploy_svc.invalidate_cloudfront(
-            cfg["distribution_id"],
-            cfg.get("access_key_id", ""), cfg.get("secret_access_key", ""),
-            region=region, paths=body.invalidate_paths,
-        )
-    return result

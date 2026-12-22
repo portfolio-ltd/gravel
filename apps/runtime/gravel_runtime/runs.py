@@ -1,13 +1,11 @@
-"""Gravel engineer runtime: heartbeat, poll, execute, report — forever."""
+"""One run, start to finish: check out the task branch, write the bundle, run the AI CLI, push, report."""
 import logging
 import threading
-import time
 
 from . import executor, github, workspace
 from .client import GravelClient
 from .config import config
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("gravel-runtime")
 
 # Stage roles that change code; every other role only reads the repo and
@@ -18,7 +16,6 @@ PHASE_COMPLETE = {
     "grooming": "grooming_complete",
     "build": "build_complete",
     "testing": "testing_complete",
-    "deployment": "deployment_complete",
 }
 
 
@@ -38,15 +35,13 @@ def _branch_for(task: dict, phase: str, project: dict, stage: dict | None) -> tu
     default = project.get("default_branch") or "main"
     if stage:  # custom workflow stages always work on the task branch
         return existing or f"gravel/task-{task['id'][:8]}", True
-    if phase == "deployment":
-        return default, False
     if phase == "build":
         branch = existing or f"gravel/task-{task['id'][:8]}"
         return branch, True
     return existing or default, False
 
 
-def _execute_run(client: GravelClient, payload: dict) -> None:
+def execute_run(client: GravelClient, payload: dict) -> None:
     run = payload["task_run"]
     task = payload["task"]
     project = payload["project"]
@@ -80,7 +75,7 @@ def _execute_run(client: GravelClient, payload: dict) -> None:
         if outcome_type == "completed":
             pushed = False
             outcome_type = "build_complete" if stage else PHASE_COMPLETE.get(phase, "failed")
-            do_push = project.get("repo_url") and config.executor != "llm" and writes_code
+            do_push = project.get("repo_url") and writes_code
             if do_push:
                 try:
                     pushed = workspace.commit_and_push(
@@ -126,22 +121,3 @@ def _execute_run(client: GravelClient, payload: dict) -> None:
     finally:
         stop.set()
 
-
-def main() -> None:
-    client = GravelClient()
-    logger.info("Gravel runtime %s starting (engineer %s, executor %s)",
-                config.runtime_id, config.engineer_id, config.executor)
-    while True:
-        try:
-            client.engineer_heartbeat()
-            payload = client.poll_next_task()
-            if payload.get("task_run"):
-                _execute_run(client, payload)
-                continue  # poll again immediately after finishing work
-        except Exception as exc:
-            logger.warning("poll cycle failed: %s", exc)
-        time.sleep(config.poll_interval_seconds)
-
-
-if __name__ == "__main__":
-    main()

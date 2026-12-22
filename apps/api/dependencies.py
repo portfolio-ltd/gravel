@@ -63,9 +63,9 @@ async def get_current_org(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> Organization:
-    """The local user's workspace: the one organization every project, workflow and tag belongs to."""
-    from services.organizations import ensure_personal_org
-    return await ensure_personal_org(db, current_user)
+    """The workspace every project, workflow and tag belongs to."""
+    from services.organizations import local_org
+    return await local_org(db)
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]

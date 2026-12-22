@@ -2,9 +2,10 @@
 
 When the person picks an AI CLI as their engine (Claude Code or Codex, signed in
 with their own account), the API keeps one `gravel work` process alive for it
-(apps/runtime). That process speaks the ordinary runner protocol back to this
-API, so the app needs no separate login or terminal. Picking an API key or the
-demo engine stops it, and the in-process executor (services/agent.py) takes over.
+(apps/runtime; main.py calls `sync` again every half minute, which restarts a
+runner that died). That process speaks the ordinary runner protocol back to
+this API, so the app needs no separate sign-in or terminal. Picking an API key
+stops it, and the in-process executor (services/agent.py) takes over.
 """
 import asyncio
 import logging
@@ -25,7 +26,7 @@ _lock = asyncio.Lock()
 
 
 def engine_of(preferences: dict | None) -> str:
-    """claude-code | codex | key | demo, from the person's saved choice (Home's first-run box, Settings)."""
+    """claude-code | codex | key, from the person's saved choice (Home's first-run box, Settings)."""
     prefs = preferences or {}
     if prefs.get("runOn") == "machine":
         return prefs.get("executor") if prefs.get("executor") in CLI_ENGINES else "claude-code"
@@ -73,8 +74,12 @@ async def sync(preferences: dict | None) -> dict:
         await asyncio.to_thread(_stop)
         runtime = _runtime_path()
         if wanted and runtime:
-            env = {**os.environ, "GRAVEL_SERVER": settings.SELF_URL, "GRAVEL_TOKEN": settings.LOCAL_TOKEN,
-                   "PYTHONPATH": os.pathsep.join(filter(None, [runtime, os.environ.get("PYTHONPATH")]))}
+            # The runner gets the connection and nothing else of the API's own settings
+            # (it strips GRAVEL_* again before it starts an AI CLI: executor.cli_env)
+            own = set(type(settings).model_fields)
+            env = {k: v for k, v in os.environ.items() if k not in own}
+            env.update(GRAVEL_SERVER=settings.SELF_URL, GRAVEL_TOKEN=settings.LOCAL_TOKEN,
+                       PYTHONPATH=os.pathsep.join(filter(None, [runtime, os.environ.get("PYTHONPATH")])))
             log = open(settings.data_dir / "runner.log", "ab")
             _proc = subprocess.Popen(
                 [sys.executable, "-m", "gravel_runtime.cli", "work", "--executor", wanted, "--name", "This computer",

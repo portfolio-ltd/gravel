@@ -60,26 +60,45 @@ async def lifespan(app: FastAPI):
 
     from db.migrate import upgrade
     from db.session import AsyncSessionLocal
+    from services import agent as agent_svc
     from services import backup, local_runner
+    from services import runners as runner_svc
     from services.users import local_user
 
     await asyncio.to_thread(upgrade)
     _write_connection()
     if not settings.LOCAL_TOKEN:
         logger.warning("LOCAL_TOKEN is empty: any local process can use this API (development only)")
-    async with AsyncSessionLocal() as db:
-        user = await local_user(db)
-        await db.commit()
-        preferences = user.preferences
-    await local_runner.sync(preferences)
+
+    async def recover(restarted: bool = False) -> dict | None:
+        """Requeue runs whose worker is gone, and let the in-process executor pick them up."""
+        async with AsyncSessionLocal() as db:
+            user = await local_user(db)
+            waiting = await runner_svc.recover(db, restarted=restarted)
+            await db.commit()
+            for project_id in waiting:
+                agent_svc.schedule_drain(project_id, user.id)
+            return user.preferences
+
+    await local_runner.sync(await recover(restarted=True))
+
+    async def watch() -> None:
+        """Every half minute: restart the runner if it died, requeue what it was doing."""
+        while True:
+            await asyncio.sleep(30)
+            try:
+                await local_runner.sync(await recover())
+            except Exception:
+                logger.exception("runner watch failed")
 
     async def current_preferences() -> dict | None:
         async with AsyncSessionLocal() as db:
             return (await local_user(db)).preferences
 
-    backups_task = asyncio.create_task(backup.run_daily(current_preferences))
+    background = [asyncio.create_task(watch()), asyncio.create_task(backup.run_daily(current_preferences))]
     yield
-    backups_task.cancel()
+    for task in background:
+        task.cancel()
     await local_runner.shutdown()
     (settings.data_dir / "connection.json").unlink(missing_ok=True)
     await engine.dispose()
@@ -87,7 +106,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Gravel API",
-    version="0.1.0",
+    version="0.2.0",
     docs_url="/docs" if settings.SHOW_DOCS else None,
     redoc_url="/redoc" if settings.SHOW_DOCS else None,
     lifespan=lifespan,

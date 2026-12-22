@@ -98,7 +98,7 @@ function ModelsTab() {
     <div className="space-y-5">
       <SectionCard
         title="API keys"
-        description="Bring your own keys. Engineers and AI features run on them; without any key Gravel runs in simulated mode."
+        description="Used when your AI engine is an API key, and for PRD parsing and chat. Without a key or an AI CLI, Gravel only produces placeholder output."
       >
         <div className="mb-4 flex items-start gap-3 rounded-lg border bg-muted/40 px-3.5 py-3">
           <Lock className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />

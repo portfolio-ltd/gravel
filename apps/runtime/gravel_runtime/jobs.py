@@ -1,10 +1,9 @@
-"""Model calls a local runner answers for its owner (keyless projects).
+"""Model calls the runner answers for the app.
 
-Gravel's server sometimes needs a plain completion — a stage run in-process,
-PRD parsing or chat, a code-graph summary. When its user has no API key but
-runs `gravel work`, the server queues the call as a job; this module answers
-it with the AI CLI the person is signed in to, in an empty directory, with no
-repository access.
+The app sometimes needs a plain completion: PRD parsing or chat, a code-map
+summary. When your engine is an AI CLI rather than an API key, it queues the
+call as a job; this module answers it with that CLI, in an empty directory,
+with no repository access.
 """
 import json
 import subprocess
@@ -12,6 +11,7 @@ import tempfile
 from pathlib import Path
 
 from .config import config
+from .executor import cli_env
 
 
 def _prompt(job: dict) -> str:
@@ -39,15 +39,14 @@ def run_job(job: dict) -> dict:
             return {"error": "The model call timed out on the runner"}
         except FileNotFoundError as exc:
             return {"error": f"Executor not found on the runner: {exc.filename}"}
-    return {"error": f"Executor '{config.executor}' can't answer model calls; run `gravel work` with "
-                     "--executor claude-code or codex"}
+    return {"error": f"Executor '{config.executor}' can't answer model calls"}
 
 
 def _claude(job: dict, model: str, cwd: str) -> dict:
     cmd = [config.claude_command, "-p", _prompt(job), "--output-format", "json", "--max-turns", "1"]
     if model.startswith("claude"):
         cmd += ["--model", model]
-    result = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=600)
+    result = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=600, env=cli_env())
     try:
         envelope = json.loads(result.stdout)
     except json.JSONDecodeError:
@@ -69,7 +68,7 @@ def _codex(job: dict, model: str, cwd: str) -> dict:
     if model.startswith(("gpt", "o1", "o3", "o4", "codex")):
         cmd += ["--model", model]
     cmd.append(_prompt(job))
-    result = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=600)
+    result = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=600, env=cli_env())
     text = out.read_text().strip() if out.exists() else ""
     if result.returncode != 0 or not text:
         return {"error": f"Codex exited {result.returncode}: {(result.stderr or result.stdout)[-500:]}"}

@@ -4,7 +4,6 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Bell, ChevronRight, Menu, PanelLeftClose, PanelLeftOpen, Search, X } from "lucide-react"
-import { useAuth } from "@/contexts/AuthContext"
 import { usePreferences } from "@/contexts/PreferencesContext"
 import { useAttentionTasks } from "@/hooks/useBoard"
 import CommandPalette from "@/components/shell/CommandPalette"
@@ -29,7 +28,6 @@ function AttentionBell({ count }: { count: number }) {
 }
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth()
   const pathname = usePathname()
   const { prefs, update } = usePreferences()
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -64,10 +62,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   )
 
   if (prefs.navLayout === "topbar") {
-    const allowed = (i: (typeof NAV)[number]["items"][number]) => !i.adminOnly || user?.role === "admin"
-    const primary = NAV.filter((g) => !g.more).flatMap((g) => g.items).filter(allowed)
+    const primary = NAV.filter((g) => !g.more).flatMap((g) => g.items)
     const moreOpen = prefs.navMore || isMorePage(pathname)
-    const secondary = moreOpen ? NAV.filter((g) => g.more).flatMap((g) => g.items).filter(allowed) : []
+    const secondary = moreOpen ? NAV.filter((g) => g.more).flatMap((g) => g.items) : []
     return (
       <div className="flex h-screen flex-col overflow-hidden bg-background">
         <header className="z-30 flex h-14 shrink-0 items-center gap-3 border-b bg-background/85 px-4 backdrop-blur">

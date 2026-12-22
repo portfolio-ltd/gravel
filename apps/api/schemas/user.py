@@ -2,15 +2,11 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
-from models.user import UserRole
-
 
 class UserOut(BaseModel):
     id: str
     name: str
     email: str
-    role: UserRole
-    is_active: bool
     preferences: dict | None = None
     created_at: datetime
 
