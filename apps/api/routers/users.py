@@ -3,7 +3,7 @@ from fastapi import APIRouter, HTTPException
 from dependencies import DB, CurrentUser
 from schemas.sdlc import PreferencesOut
 from schemas.user import ApiKeysIn, ApiKeysMasked, PreferencesIn, UserOut, UserUpdate
-from services import local_runner
+from services import backup, local_runner
 from services.users import get_masked_keys, save_api_keys
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -33,6 +33,12 @@ async def put_preferences(body: PreferencesIn, current_user: CurrentUser, db: DB
     import json
     if len(json.dumps(body.preferences)) > 32_000:
         raise HTTPException(status_code=413, detail="Preferences are too large")
+    chosen = str(body.preferences.get("backupDir") or "").strip()
+    if chosen:
+        try:
+            backup.resolve_dir(chosen)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
     current_user.preferences = body.preferences
     db.add(current_user)
     # Committed before the runner is stopped or started: a stopping runner reports

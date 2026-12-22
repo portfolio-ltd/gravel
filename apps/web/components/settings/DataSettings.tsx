@@ -76,7 +76,7 @@ export default function DataSettings() {
       >
         <form className="flex flex-col gap-2 sm:flex-row sm:items-end" onSubmit={(e) => { e.preventDefault(); saveFolder.mutate(folder) }}>
           <Field label="Backup folder" className="flex-1"
-            hint={isDefault ? "Inside the data folder. A folder your backup or sync tool already covers (Documents, iCloud Drive, Dropbox) protects you if this disk fails." : "Clear the field and save to go back to the default folder."}>
+            hint={isDefault ? "Inside the data folder. A folder your backup or sync tool already covers (Documents, iCloud Drive, Dropbox) protects you if this disk fails. It must be in your home folder or on an external drive." : "Clear the field and save to go back to the default folder."}>
             <Input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder={info.default_backup_dir} className="font-mono text-xs" spellCheck={false} />
           </Field>
           <Button type="submit" size="sm" variant="outline" className="h-9" disabled={!changed || saveFolder.isPending}>

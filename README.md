@@ -128,7 +128,8 @@ Gravel copies its database once a day while it is open and keeps the newest 14
 copies. The backup folder is `backups` inside the data folder until you choose
 another under **Settings → Your data**; a folder your backup or sync tool
 already covers (Documents, iCloud Drive, Dropbox) protects you if the disk
-fails. To restore, quit Gravel, copy a backup into the data folder as
+fails. The folder has to be in your home folder or on an external drive. To
+restore, quit Gravel, copy a backup into the data folder as
 `gravel.db` and open Gravel again. Backups hold the database only.
 
 <picture>
