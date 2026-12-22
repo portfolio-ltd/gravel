@@ -36,10 +36,6 @@ export interface ProviderInfo {
   fields?: { key: string; label: string; placeholder: string; secret?: boolean }[]
 }
 
-const STORED: Capability[] = [
-  { key: "stored", label: "Stored encrypted; no automatic use yet", risk: "stored" },
-]
-
 export const PROVIDERS: ProviderInfo[] = [
   {
     id: "github", kind: "git", label: "GitHub", category: "Code", color: "bg-[#24292e] text-white", monogram: "GH",

@@ -13,23 +13,29 @@ const aws: DeployEnvironment = {
 
 describe("integrations catalog", () => {
   it("lists connections first, then providers not connected yet", () => {
-    const items = buildItems([gh], [aws])
-    expect(items.slice(0, 2).map((i) => i.type)).toEqual(["git", "deploy"])
-    expect(items.some((i) => i.type === "available" && i.provider.id === "github")).toBe(false)
-    expect(items.some((i) => i.type === "available" && i.provider.id === "gitlab")).toBe(true)
+    const connected = buildItems([gh], [])
+    expect(connected.map((i) => i.type)).toEqual(["git"])
+    const fresh = buildItems([], [])
+    expect(fresh.some((i) => i.type === "available" && i.provider.id === "github")).toBe(true)
   })
 
   it("reports health from the stored credential and the active flag", () => {
-    const [g, d] = buildItems([gh, { ...gh, id: "g2", is_active: false }], [aws])
+    const [g, off] = buildItems([gh, { ...gh, id: "g2", is_active: false }], [])
     expect(healthOf(g)).toBe("connected")
-    expect(healthOf(d)).toBe("disabled")
-    expect(healthOf(buildItems([], [aws])[0])).toBe("incomplete")
+    expect(healthOf(off)).toBe("disabled")
+    expect(healthOf(buildItems([{ ...gh, has_token: false }], [])[0])).toBe("incomplete")
   })
 
-  it("filters by status, category and search", () => {
+  it("still shows a deploy environment saved earlier, though none can be added now", () => {
     const items = buildItems([gh], [aws])
-    expect(filterItems(items, { status: "connected", category: "all", query: "" })).toHaveLength(2)
-    expect(filterItems(items, { status: "all", category: "Cloud", query: "" }).every((i) => i.provider.category === "Cloud")).toBe(true)
+    expect(items.map((i) => i.type)).toEqual(["git", "deploy"])
+    expect(items[1].provider.label).toBeTruthy()
+  })
+
+  it("filters by status and search", () => {
+    const items = buildItems([gh], [])
+    expect(filterItems(items, { status: "connected", category: "all", query: "" })).toHaveLength(1)
+    expect(filterItems(items, { status: "available", category: "all", query: "" })).toHaveLength(0)
     expect(filterItems(items, { status: "all", category: "all", query: "acme" }).map((i) => i.key)).toEqual(["git:g1"])
   })
 })
