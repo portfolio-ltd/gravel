@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { projectNameFor, repoUrlOf, runnerCommands } from "./quickStart"
+import { formatBytes, projectNameFor, repoUrlOf } from "./quickStart"
 
 describe("quickStart helpers", () => {
   it("normalizes repository input", () => {
@@ -15,10 +15,10 @@ describe("quickStart helpers", () => {
     expect(projectNameFor("")).toBe("My first project")
   })
 
-  it("builds the three runner commands for this server", () => {
-    const cmds = runnerCommands("https://api.example.com", "codex")
-    expect(cmds).toHaveLength(3)
-    expect(cmds[1]).toBe("gravel login --server https://api.example.com")
-    expect(cmds[2]).toBe("gravel work --executor codex")
+  it("formats file sizes", () => {
+    expect(formatBytes(512)).toBe("512 B")
+    expect(formatBytes(1536)).toBe("1.5 KB")
+    expect(formatBytes(480 * 1024)).toBe("480 KB")
+    expect(formatBytes(3 * 1024 * 1024)).toBe("3.0 MB")
   })
 })

@@ -20,7 +20,7 @@ export default function Markdown({ children, className }: { children: string; cl
           a: ({ href, children }) => {
             // "/x" is in-app; "//evil.example" is protocol-relative and external
             if (href?.startsWith("/") && !href.startsWith("//")) {
-              const wiki = href.startsWith("/knowledge/by-slug/")
+              const wiki = href.startsWith("/knowledge/by-slug?")
               return <Link href={href} className={wiki ? "wikilink" : undefined}>{children}</Link>
             }
             return <a href={href} target="_blank" rel="noopener noreferrer nofollow">{children}</a>

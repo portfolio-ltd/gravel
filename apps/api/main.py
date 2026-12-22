@@ -11,13 +11,11 @@ from fastapi.responses import JSONResponse
 # Import all models so Alembic/SQLAlchemy picks them up
 import models  # noqa: F401
 from config import settings
-from db.base import Base
 from db.session import engine
 from routers import (
     agent,
-    api_tokens,
     artifacts,
-    auth,
+    backups,
     board,
     changelog,
     code_graph,
@@ -27,8 +25,6 @@ from routers import (
     integrations,
     knowledge_map,
     links,
-    operations,
-    organizations,
     prds,
     projects,
     runners,
@@ -40,7 +36,6 @@ from routers import (
     workflows,
     ws,
 )
-from services.async_operations import AsyncOperationsMiddleware
 
 logging.basicConfig(
     level=logging.INFO,
@@ -49,27 +44,79 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
+def _write_connection() -> None:
+    """Tell the `gravel` CLI on this machine where the app listens (owner-readable only)."""
+    import json
+    path = settings.data_dir / "connection.json"
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as handle:
+        json.dump({"server": settings.SELF_URL, "token": settings.LOCAL_TOKEN}, handle)
+    os.chmod(path, 0o600)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Create tables if they don't exist (dev convenience — use Alembic in prod)
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    logger.info("Database tables verified.")
+    import asyncio
+
+    from db.migrate import upgrade
+    from db.session import AsyncSessionLocal
+    from services import agent as agent_svc
+    from services import backup, local_runner
+    from services import runners as runner_svc
+    from services.organizations import local_org
+    from services.users import local_user
+
+    await asyncio.to_thread(upgrade)
+    _write_connection()
+    if not settings.LOCAL_TOKEN:
+        logger.warning("LOCAL_TOKEN is empty: any local process can use this API (development only)")
+
+    async def recover(restarted: bool = False) -> dict | None:
+        """Requeue runs whose worker is gone, and let the in-process executor pick them up."""
+        async with AsyncSessionLocal() as db:
+            # The person and their workspace exist before the first request, so the
+            # window's opening burst of calls never races to create them
+            user = await local_user(db)
+            await local_org(db)
+            waiting = await runner_svc.recover(db, restarted=restarted)
+            await db.commit()
+            for project_id in waiting:
+                agent_svc.schedule_drain(project_id, user.id)
+            return user.preferences
+
+    await local_runner.sync(await recover(restarted=True))
+
+    async def watch() -> None:
+        """Every half minute: restart the runner if it died, requeue what it was doing."""
+        while True:
+            await asyncio.sleep(30)
+            try:
+                await local_runner.sync(await recover())
+            except Exception:
+                logger.exception("runner watch failed")
+
+    async def current_preferences() -> dict | None:
+        async with AsyncSessionLocal() as db:
+            return (await local_user(db)).preferences
+
+    background = [asyncio.create_task(watch()), asyncio.create_task(backup.run_daily(current_preferences))]
     yield
+    for task in background:
+        task.cancel()
+    await local_runner.shutdown()
+    (settings.data_dir / "connection.json").unlink(missing_ok=True)
     await engine.dispose()
 
 
 app = FastAPI(
     title="Gravel API",
-    version="0.1.0",
+    version="0.2.0",
     docs_url="/docs" if settings.SHOW_DOCS else None,
     redoc_url="/redoc" if settings.SHOW_DOCS else None,
     lifespan=lifespan,
 )
 
 # ── CORS ──────────────────────────────────────────────────────────────────────
-# Added before CORS so CORS wraps it: the 202 a long request gets carries the CORS headers too
-app.add_middleware(AsyncOperationsMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins_list,
@@ -120,7 +167,6 @@ async def health():
 
 # ── Routers ───────────────────────────────────────────────────────────────────
 API = "/api"
-app.include_router(auth.router,      prefix=API)
 app.include_router(users.router,     prefix=API)
 app.include_router(projects.router,  prefix=API)
 app.include_router(tasks.router,     prefix=API)
@@ -133,19 +179,23 @@ app.include_router(task_runs.router,   prefix=API)
 app.include_router(board.router,       prefix=API)
 app.include_router(artifacts.router,   prefix=API)
 app.include_router(workflows.router,   prefix=API)
-app.include_router(organizations.router, prefix=API)
 app.include_router(tags.router,        prefix=API)
 app.include_router(prds.router,        prefix=API)
 app.include_router(sdlc.router,        prefix=API)
 app.include_router(code_graph.router,  prefix=API)
-app.include_router(api_tokens.router,  prefix=API)
 app.include_router(runners.router,     prefix=API)
-app.include_router(operations.router,  prefix=API)
 app.include_router(harnesses.router,   prefix=API)
 app.include_router(knowledge_map.router, prefix=API)
 app.include_router(links.router,       prefix=API)
+app.include_router(backups.router,     prefix=API)
 app.include_router(ws.router)  # /ws/{project_id} — no /api prefix
 
 # Uploaded files are not served statically — evidence downloads go through the
 # authenticated GET /api/artifacts/{id}/download.
 os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+
+# The web UI, when its static export is present (always in the desktop app). Last, so it
+# only answers what no API route did.
+import web_static  # noqa: E402
+
+web_static.mount(app)

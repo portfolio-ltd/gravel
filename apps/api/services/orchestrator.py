@@ -3,8 +3,7 @@ Task-run orchestrator: the shared engine behind engineer runtimes and the
 in-process agent loop.
 
 Default lifecycle of a task (project without a custom workflow):
-    grooming ──gate──▶ build ──gate──▶ testing ──gate──▶ deployment ──▶ done
-                                          └───────(no deploy target)──▶ done
+    grooming ──gate──▶ build ──gate──▶ testing ──gate──▶ done
 
 Projects with a custom workflow (project.workflow_id set) instead move tasks
 through a graph of user-defined stages; a run is a stage run iff
@@ -21,15 +20,15 @@ dependents.
 
 Every phase/stage executes as a TaskRun. Completion outcomes park the run
 behind a human approval gate (approval_required=True) where configured;
-approving advances. Pending runs are claimed either by a Docker engineer
-runtime (via /api/agent/poll-next-task) or by the in-process executor in
-services/agent.py when no runtime is active.
+approving advances. Pending runs are claimed either by the runner (via
+/api/agent/poll-next-task) or by the in-process executor in services/agent.py
+when no runner is online and the engine is an API key.
 """
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -53,13 +52,12 @@ from services.tasks import recalculate_progress
 
 logger = logging.getLogger(__name__)
 
-PHASE_ORDER = [TaskRunPhase.grooming, TaskRunPhase.build, TaskRunPhase.testing, TaskRunPhase.deployment]
+PHASE_ORDER = [TaskRunPhase.grooming, TaskRunPhase.build, TaskRunPhase.testing]
 
 PHASE_COMPLETE = {
     TaskRunPhase.grooming: TaskRunOutcome.grooming_complete,
     TaskRunPhase.build: TaskRunOutcome.build_complete,
     TaskRunPhase.testing: TaskRunOutcome.testing_complete,
-    TaskRunPhase.deployment: TaskRunOutcome.deployment_complete,
 }
 
 # Task board status while a phase is being worked on
@@ -67,7 +65,6 @@ PHASE_TASK_STATUS = {
     TaskRunPhase.grooming: TaskStatus.pending,
     TaskRunPhase.build: TaskStatus.in_progress,
     TaskRunPhase.testing: TaskStatus.qa,
-    TaskRunPhase.deployment: TaskStatus.qa,
 }
 
 _PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
@@ -93,7 +90,6 @@ STAGE_COMPLETE_OUTCOMES = {
     TaskRunOutcome.grooming_complete,
     TaskRunOutcome.build_complete,
     TaskRunOutcome.testing_complete,
-    TaskRunOutcome.deployment_complete,
 }
 
 
@@ -348,21 +344,15 @@ async def create_phase_run(db: AsyncSession, task: Task, phase: TaskRunPhase) ->
 
 async def has_active_runtimes(db: AsyncSession, organization_id: str | None,
                               project_owner_id: str | None = None) -> bool:
-    """Is some engineer runtime online that could take this project's runs?
-
-    Local runners count only while heartbeating, and personal ones ("mine")
-    only for projects their owner owns (services/runners.py).
-    """
+    """Is a runner online (active and heartbeating) to take this project's runs?"""
     if not organization_id:
         return False
-    from services.runners import serves_owner
     result = await db.execute(
         select(EngineerRuntime)
         .join(Engineer, Engineer.id == EngineerRuntime.engineer_id)
         .where(Engineer.organization_id == organization_id, EngineerRuntime.is_active.is_(True))
     )
-    return any(rt.online and (project_owner_id is None or serves_owner(rt, project_owner_id))
-               for rt in result.scalars())
+    return any(rt.online for rt in result.scalars())
 
 
 async def claim_next_run(
@@ -395,15 +385,6 @@ async def claim_next_run(
         .order_by(TaskRun.started_at.asc())
         .limit(1)
     )
-    if runtime.kind == "local" and runtime.scope == "mine":
-        q = q.where(Project.owner_id == runtime.owner_user_id)  # a personal runner serves its owner only
-    # A project pinned to an AI account is only taken by runners signed in to it
-    if runtime.kind == "local" and runtime.account_label:
-        q = q.where(or_(Project.runner_account.is_(None), Project.runner_account == runtime.account_label))
-    else:
-        q = q.where(Project.runner_account.is_(None))
-    if db.bind and db.bind.dialect.name == "postgresql":
-        q = q.with_for_update(of=TaskRun, skip_locked=True)
     row = (await db.execute(q)).first()
     if not row:
         return None
@@ -413,7 +394,6 @@ async def claim_next_run(
     run.engineer_id = engineer.id
     run.claimed_at = now
     run.last_heartbeat_at = now
-    run.runner_account = runtime.account_label if runtime.kind == "local" else None
     runtime.current_task_run_id = run.id
     if run.workflow_stage_id:
         stage = await db.get(WorkflowStage, run.workflow_stage_id)
@@ -520,9 +500,6 @@ async def apply_outcome(
         # open-run guard must see this run's outcome as already set.
         await db.flush()
         changelog_msg = await _apply_stage_outcome(db, run, task, outcome, blocking_reason)
-    elif outcome == TaskRunOutcome.deployment_complete:
-        task.status = TaskStatus.done
-        changelog_msg = f"Deployed: {task.title}"
     elif outcome in (
         TaskRunOutcome.grooming_complete,
         TaskRunOutcome.build_complete,
@@ -560,7 +537,7 @@ async def apply_outcome(
         db.add(ChangelogEntry(
             project_id=project.id,
             message=changelog_msg,
-            type=ChangelogType.added if outcome == TaskRunOutcome.deployment_complete else ChangelogType.changed,
+            type=ChangelogType.changed,
         ))
 
     if task.status == TaskStatus.done:
@@ -768,9 +745,6 @@ async def advance_after_approval(db: AsyncSession, run: TaskRun, note: str | Non
     else:
         target_phase = next_phase(run.phase)
 
-    if target_phase == TaskRunPhase.deployment and not await _has_deploy_target(db, project):
-        target_phase = None  # nothing to deploy — task is finished
-
     if target_phase is None:
         await _finish_task(db, task, project)
     else:
@@ -832,18 +806,3 @@ async def _finish_task(db: AsyncSession, task: Task, project: Project) -> None:
         "type": "task.updated", "task": {"id": task.id, "status": task.status.value},
     })
     await ws_manager.broadcast(project.id, {"type": "agent.progress", "progress": progress})
-
-
-async def _has_deploy_target(db: AsyncSession, project: Project) -> bool:
-    """Deployment runs only when the project has a repo and a deploy environment."""
-    if not project.repo_url:
-        return False
-    from models.integration import DeployEnvironment
-    result = await db.execute(
-        select(DeployEnvironment.id).where(
-            DeployEnvironment.organization_id == project.organization_id,
-            DeployEnvironment.is_active.is_(True),
-            (DeployEnvironment.project_id.is_(None)) | (DeployEnvironment.project_id == project.id),
-        ).limit(1)
-    )
-    return result.scalar_one_or_none() is not None

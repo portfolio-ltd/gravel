@@ -1,4 +1,3 @@
-export type UserRole = "admin" | "developer" | "qa" | "product" | "devops"
 export type ProjectStatus = "setup" | "running" | "qa" | "review" | "done" | "deployed"
 export type TaskStatus = "pending" | "in_progress" | "qa" | "done"
 export type TaskPriority = "high" | "medium" | "low"
@@ -9,9 +8,6 @@ export interface User {
   id: string
   name: string
   email: string
-  role: UserRole
-  is_active: boolean
-  email_verified_at: string | null
   preferences?: Record<string, unknown> | null
   created_at: string
 }
@@ -41,8 +37,6 @@ export interface Project {
   workflow_id: string | null
   issues_repo: string | null
   post_issue_comments: boolean
-  /** Only local runners signed in to this AI account take the project's runs; null = any engineer */
-  runner_account: string | null
   created_at: string
   updated_at: string
   design_files: DesignFile[]
@@ -95,12 +89,6 @@ export interface PaginatedChangelog {
   page_size: number
 }
 
-export interface TokenResponse {
-  access_token: string
-  token_type: string
-  refresh_token: string
-}
-
 export class ApiError extends Error {
   constructor(public status: number, public detail: string) {
     super(detail)
@@ -109,8 +97,7 @@ export class ApiError extends Error {
 
 // ── Integrations ──────────────────────────────────────────────────────────────
 
-export type GitProvider = "github" | "gitlab" | "bitbucket" | "gitea"
-export type DeployProvider = "aws" | "gcp" | "azure" | "custom"
+export type GitProvider = "github"
 
 export interface GitIntegration {
   id: string
@@ -133,51 +120,22 @@ export interface GitIntegrationCreate {
   default_branch?: string
 }
 
-export interface DeployEnvironment {
-  id: string
-  owner_id: string
-  project_id: string | null
-  name: string
-  provider: DeployProvider
-  region: string | null
-  is_active: boolean
-  has_config: boolean
-  created_at: string
-  updated_at: string
-}
-
-export interface DeployEnvCreate {
-  name: string
-  provider: DeployProvider
-  region?: string
-  project_id?: string
-  config?: Record<string, string>
-}
-
 // ── Engineers ─────────────────────────────────────────────────────────────────
 
 export type EngineerStatus = "idle" | "running" | "stopped" | "error"
 
 export interface EngineerRuntime {
   id: string
-  container_id: string | null
-  container_name: string | null
   status_message: string | null
   current_task_run_id: string | null
   started_at: string
   stopped_at: string | null
   last_heartbeat_at: string | null
   is_active: boolean
-  /** docker: launched by the API · local: `gravel work` on someone's machine */
-  kind: "docker" | "local"
   host_label: string | null
   executor: string | null
-  /** Local runners: "mine" takes runs from projects its owner owns, "org" from any */
-  scope: "mine" | "org"
-  /** Local runners: active and heartbeating */
+  /** Active and heartbeating */
   online: boolean
-  /** Local runners: the AI account label from `gravel work --account` */
-  account_label: string | null
 }
 
 export interface Engineer {
@@ -193,7 +151,7 @@ export interface Engineer {
   runtimes: EngineerRuntime[]
 }
 
-export interface EngineerCreate {
+export interface EngineerUpdate {
   name: string
   template: string
   skills_markdown?: string
@@ -203,9 +161,9 @@ export interface EngineerCreate {
 
 // ── Task Runs ─────────────────────────────────────────────────────────────────
 
-export type TaskRunPhase = "grooming" | "build" | "testing" | "deployment"
+export type TaskRunPhase = "grooming" | "build" | "testing"
 export type TaskRunOutcome =
-  | "grooming_complete" | "build_complete" | "testing_complete" | "deployment_complete"
+  | "grooming_complete" | "build_complete" | "testing_complete"
   | "needs_human_input" | "blocked" | "failed"
 export type CommentAuthorType = "human" | "ai"
 export type ArtifactType = "screenshot" | "log" | "test_result"
@@ -311,21 +269,6 @@ export interface RunningRun {
   stale: boolean
   /** Median duration of recent finished runs of this stage; null without enough history */
   typical_seconds: number | null
-  /** Account running it, or the account a pinned project is waiting for */
-  runner_account: string | null
-}
-
-/** GET /api/overview/accounts: local runners grouped by person and AI account. */
-export interface AccountUsage {
-  /** null: runners started without --account */
-  account: string | null
-  owner_id: string
-  owner_name: string
-  runners: { host_label: string | null; executor: string | null; online: boolean; scope: "mine" | "org" }[]
-  pinned_projects: string[]
-  runs_week: number
-  agent_seconds_week: number
-  tokens_week: number
 }
 
 export interface WorkspaceMetrics {
@@ -351,42 +294,6 @@ export interface TokenSummary {
   tokens_out: number
   cost_usd: number
   calls: number
-}
-
-// ── Organizations ─────────────────────────────────────────────────────────────
-
-export type OrgRole = "admin" | "member"
-
-export interface Organization {
-  id: string
-  name: string
-  slug: string
-  role: OrgRole
-  member_count: number
-  appearance?: OrgAppearanceSettings | null
-  created_at: string
-}
-
-export interface OrgAppearanceSettings {
-  accent?: string | null
-  brandName?: string | null
-}
-
-export interface OrgMember {
-  user_id: string
-  name: string
-  email: string
-  role: OrgRole
-  joined_at: string
-}
-
-export interface OrganizationDetail {
-  id: string
-  name: string
-  slug: string
-  appearance?: OrgAppearanceSettings | null
-  created_at: string
-  members: OrgMember[]
 }
 
 // ── Tags ──────────────────────────────────────────────────────────────────────
@@ -668,7 +575,7 @@ export interface ExternalLinkItem {
 
 // ── Agent harnesses ──────────────────────────────────────────────────────────
 
-export type HarnessExecutor = "any" | "claude-code" | "opencode" | "llm"
+export type HarnessExecutor = "any" | "claude-code" | "codex" | "llm"
 
 export interface HarnessAgent {
   description: string
@@ -813,25 +720,13 @@ export interface CodeGraph {
   updated_at: string
 }
 
-// ── API tokens and device login (CLI, editor extensions) ────────────────────
+// ── Engine (who does the AI work) ────────────────────────────────────────────
 
-export interface ApiToken {
-  id: string
-  name: string
-  prefix: string
-  last_used_at: string | null
-  expires_at: string | null
-  created_at: string
-}
-
-export interface ApiTokenCreated extends ApiToken {
-  /** The plaintext — shown once, never again */
-  token: string
-}
-
-export interface DeviceLogin {
-  user_code: string
-  client_name: string
-  status: "pending" | "approved" | "denied" | "consumed"
-  expires_at: string
+export interface EngineStatus {
+  /** The saved choice: an AI CLI on this machine, an API key, or (no key yet) simulated output */
+  engine: "claude-code" | "codex" | "key"
+  /** The built-in runner process is up */
+  running: boolean
+  executor: string | null
+  installed: { "claude-code": boolean; codex: boolean }
 }

@@ -1,92 +1,43 @@
 "use client"
 
-import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react"
-import { User, TokenResponse, ApiError } from "@/types"
-import { apiFetch, refreshOnce } from "@/lib/api"
-import { setTokens, clearTokens, hasRefreshToken, getRefreshToken } from "@/lib/auth"
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react"
+import { apiFetch } from "@/lib/api"
+import type { User } from "@/types"
 
 interface AuthContextValue {
+  /** The one person this installation belongs to; null until the local API answers */
   user: User | null
   isLoading: boolean
-  login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>
-  signup: (name: string, email: string, password: string, role: string) => Promise<{ ok: boolean; error?: string }>
-  logout: () => Promise<void>
+  /** Set when the local API can't be reached, so the shell can say so instead of spinning */
+  error: string | null
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
+/** Gravel is a single-person desktop app: there is no sign-in, only the local user. */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
-  // On mount: try to restore session from refresh token
   useEffect(() => {
-    async function restore() {
-      if (!hasRefreshToken()) { setIsLoading(false); return }
+    let cancelled = false
+    async function load(attempt: number) {
       try {
-        if (!(await refreshOnce())) throw new Error("Refresh failed")
-        const me = await apiFetch<User>("/api/auth/me")
-        setUser(me)
-      } catch {
-        clearTokens()
-      } finally {
-        setIsLoading(false)
+        const me = await apiFetch<User>("/api/users/me")
+        if (!cancelled) { setUser(me); setError(null); setIsLoading(false) }
+      } catch (e) {
+        if (cancelled) return
+        // The API may still be starting; keep trying for a while before giving up
+        if (attempt < 20) setTimeout(() => load(attempt + 1), 500)
+        else { setError(e instanceof Error ? e.message : "The Gravel service did not start"); setIsLoading(false) }
       }
     }
-    restore()
+    load(0)
+    return () => { cancelled = true }
   }, [])
 
-  const login = useCallback(async (email: string, password: string) => {
-    try {
-      // No refresh-and-redirect on 401 here — show the server's reason instead
-      const data = await apiFetch<TokenResponse>("/api/auth/login", {
-        method: "POST",
-        body: JSON.stringify({ email, password }),
-      }, false)
-      setTokens(data.access_token, data.refresh_token)
-      const me = await apiFetch<User>("/api/auth/me")
-      setUser(me)
-      return { ok: true }
-    } catch (e) {
-      return { ok: false, error: e instanceof ApiError ? e.detail : "Login failed" }
-    }
-  }, [])
-
-  const signup = useCallback(async (name: string, email: string, password: string, role: string) => {
-    try {
-      // No refresh-and-redirect on 401 here — show the server's reason instead
-      const data = await apiFetch<TokenResponse>("/api/auth/signup", {
-        method: "POST",
-        body: JSON.stringify({ name, email, password, role }),
-      }, false)
-      setTokens(data.access_token, data.refresh_token)
-      const me = await apiFetch<User>("/api/auth/me")
-      setUser(me)
-      return { ok: true }
-    } catch (e) {
-      return { ok: false, error: e instanceof ApiError ? e.detail : "Signup failed" }
-    }
-  }, [])
-
-  const logout = useCallback(async () => {
-    try {
-      const rt = getRefreshToken()
-      if (rt) {
-        await apiFetch("/api/auth/logout", {
-          method: "POST",
-          body: JSON.stringify({ refresh_token: rt }),
-        })
-      }
-    } catch {}
-    clearTokens()
-    setUser(null)
-  }, [])
-
-  return (
-    <AuthContext.Provider value={{ user, isLoading, login, signup, logout }}>
-      {children}
-    </AuthContext.Provider>
-  )
+  return <AuthContext.Provider value={{ user, isLoading, error }}>{children}</AuthContext.Provider>
 }
 
 export function useAuth() {

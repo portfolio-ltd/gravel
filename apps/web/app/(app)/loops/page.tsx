@@ -86,7 +86,7 @@ function LoopRow({ wf, loop, onEdit }: { wf: Workflow; loop: WorkflowLoop; onEdi
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        <Link href={`/workflows/${wf.id}`} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+        <Link href={`/workflows/edit?id=${wf.id}`} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
           <GitBranch className="h-3.5 w-3.5" /> {wf.name}
         </Link>
         <Button size="sm" variant="outline" onClick={onEdit}>Edit</Button>
@@ -114,7 +114,7 @@ export default function LoopsPage() {
     try {
       const wf = await fromTemplate.mutateAsync({ template_key: key })
       toast.success(`Created “${wf.name}”`)
-      router.push(`/workflows/${wf.id}`)
+      router.push(`/workflows/edit?id=${wf.id}`)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to create workflow")
     } finally {

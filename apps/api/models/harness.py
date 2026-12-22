@@ -14,7 +14,7 @@ from db.base import BaseModel
 
 # Which executor the harness is written for. "any" works everywhere: executors
 # that cannot honour a setting ignore it.
-HARNESS_EXECUTORS = ("any", "claude-code", "opencode", "llm")
+HARNESS_EXECUTORS = ("any", "claude-code", "codex", "llm")
 
 
 class AgentHarness(BaseModel):

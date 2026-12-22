@@ -55,7 +55,7 @@ function ProposedCard({ entry, onEdit, projectName }: {
         {projectName && <span className="text-[10px] text-muted-foreground">· {projectName}</span>}
         <span className="text-[10px] text-muted-foreground">· proposed {formatRelativeTime(entry.created_at)}</span>
       </div>
-      <p className="mt-2 text-sm font-semibold"><Link href={`/knowledge/${entry.id}`} className="hover:underline">{entry.title}</Link></p>
+      <p className="mt-2 text-sm font-semibold"><Link href={`/knowledge/entry?id=${entry.id}`} className="hover:underline">{entry.title}</Link></p>
       <div className={cn("relative mt-1.5", !open && "max-h-24 overflow-hidden")}>
         <Markdown className="text-xs text-muted-foreground">{entry.body_markdown}</Markdown>
         {!open && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-card to-transparent" />}
@@ -122,7 +122,7 @@ function EntryRow({ entry, onEdit, projectName, depth = 0 }: {
             </div>
           </div>
         </button>
-        <Link href={`/knowledge/${entry.id}`} aria-label={`Open ${entry.title}`}
+        <Link href={`/knowledge/entry?id=${entry.id}`} aria-label={`Open ${entry.title}`}
           className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground">
           <ExternalLink className="h-4 w-4" />
         </Link>
@@ -134,7 +134,7 @@ function EntryRow({ entry, onEdit, projectName, depth = 0 }: {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onClick={onEdit}><Pencil className="h-4 w-4" /> Edit</DropdownMenuItem>
-            <DropdownMenuItem asChild><Link href={`/knowledge/${entry.id}`}><ExternalLink className="h-4 w-4" /> Open page</Link></DropdownMenuItem>
+            <DropdownMenuItem asChild><Link href={`/knowledge/entry?id=${entry.id}`}><ExternalLink className="h-4 w-4" /> Open page</Link></DropdownMenuItem>
             {entry.status === "accepted"
               ? <DropdownMenuItem onClick={() => setStatus("deprecated")}><Archive className="h-4 w-4" /> Deprecate</DropdownMenuItem>
               : <DropdownMenuItem onClick={() => setStatus("accepted")}><RotateCcw className="h-4 w-4" /> Reactivate</DropdownMenuItem>}

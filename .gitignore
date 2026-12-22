@@ -1,49 +1,38 @@
-# Logs
-logs
-*.log
-npm-debug.log*
-yarn-debug.log*
-pnpm-debug.log*
-
-# Dependencies & build output
+# Dependencies
 node_modules
-dist
-dist-ssr
+.venv
+
+# Build output
 .next
 tsconfig.tsbuildinfo
+apps/web/out/
+apps/desktop/build/
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
 
 # Python
-.venv
 __pycache__/
 *.pyc
 .pytest_cache
+.ruff_cache
 *.egg-info
 
 # Local data
 *.db
+*.log
+.gravel-dev/
 apps/api/uploads/
-apps/api/gravel.db
 
-# Environment — never commit secrets
+# Secrets and private notes: never commit
 .env
 .env.local
 *.local
-apps/web/.env.local
+CLAUDE.local.md
+.claude/settings.local.json
 
-# Editor directories and files
+# Editors and OS
 .vscode/*
 !.vscode/extensions.json
 .idea
 .DS_Store
-.claude/settings.local.json
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
 *.sw?
-
-# Third-party proprietary material — never commit
-ai-sdlc/
-
-# Vite cache
-.vite

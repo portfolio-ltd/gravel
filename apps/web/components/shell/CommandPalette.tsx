@@ -4,9 +4,8 @@ import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Command } from "cmdk"
 import {
-  FolderKanban, Laptop, LogOut, Monitor, Moon, PanelLeft, PanelTop, Palette, Plus, Search, Sun,
+  FolderKanban, Laptop, Monitor, Moon, PanelLeft, PanelTop, Palette, Plus, Search, Sun,
 } from "lucide-react"
-import { useAuth } from "@/contexts/AuthContext"
 import { usePreferences } from "@/contexts/PreferencesContext"
 import { useProjects } from "@/hooks/useProjects"
 import { ACCENT_PRESETS } from "@/lib/theme"
@@ -15,7 +14,6 @@ import { NAV } from "@/lib/nav"
 /** Global ⌘K / Ctrl+K palette: jump anywhere, switch theme and layout. */
 export default function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const router = useRouter()
-  const { user, logout } = useAuth()
   const { prefs, update } = usePreferences()
   const { data: projects } = useProjects()
   const [search, setSearch] = useState("")
@@ -68,9 +66,7 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
         <Command.Empty className="py-10 text-center text-sm text-muted-foreground">No results.</Command.Empty>
 
         <Command.Group heading="Go to" className={group}>
-          {NAV.flatMap((g) => g.items)
-            .filter((n) => !n.adminOnly || user?.role === "admin")
-            .map((n) => (
+          {NAV.flatMap((g) => g.items).map((n) => (
               <Command.Item key={n.href} value={`${n.label} ${n.keywords ?? ""}`} onSelect={() => run(() => router.push(n.href))} className={item}>
                 <n.icon className="h-4 w-4 shrink-0 text-muted-foreground" />
                 <span className="shrink-0">{n.label}</span>
@@ -128,11 +124,6 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
           </Command.Item>
         </Command.Group>
 
-        <Command.Group heading="Account" className={group}>
-          <Command.Item value="sign out log out" onSelect={() => run(async () => { await logout(); router.push("/") })} className={item}>
-            <LogOut className="h-4 w-4 text-muted-foreground" /> Sign out
-          </Command.Item>
-        </Command.Group>
       </Command.List>
     </Command.Dialog>
   )

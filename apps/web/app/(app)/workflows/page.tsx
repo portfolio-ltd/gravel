@@ -26,7 +26,7 @@ export default function WorkflowsPage() {
     try {
       const wf = await fromTemplate.mutateAsync({ template_key: key })
       toast.success(`Created “${wf.name}”`)
-      router.push(`/workflows/${wf.id}`)
+      router.push(`/workflows/edit?id=${wf.id}`)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to create workflow")
     } finally {
@@ -87,7 +87,7 @@ export default function WorkflowsPage() {
               <div key={wf.id} className="surface group flex items-start gap-4 p-4 transition-shadow hover:shadow-sm">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Link href={`/workflows/${wf.id}`} className="text-sm font-semibold hover:underline">{wf.name}</Link>
+                    <Link href={`/workflows/edit?id=${wf.id}`} className="text-sm font-semibold hover:underline">{wf.name}</Link>
                     {wf.template_key && (
                       <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">from template</span>
                     )}
@@ -100,7 +100,7 @@ export default function WorkflowsPage() {
                 <div className="flex shrink-0 gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
                   <Tooltip content="Open on the canvas">
                     <button
-                      onClick={() => router.push(`/workflows/${wf.id}`)}
+                      onClick={() => router.push(`/workflows/edit?id=${wf.id}`)}
                       className="rounded-lg p-1.5 hover:bg-muted"
                       aria-label={`Edit ${wf.name}`}
                     >
@@ -124,7 +124,7 @@ export default function WorkflowsPage() {
           <EmptyState
             icon={<GitBranch className="h-5 w-5" />}
             title="No workflows yet"
-            description="Pick a template above, or design your own pipeline. Projects without a workflow use the default groom → build → test → deploy flow."
+            description="Pick a template above, or design your own pipeline. Projects without a workflow use the default groom → build → test flow."
           />
         )}
       </section>

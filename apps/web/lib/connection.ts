@@ -1,0 +1,27 @@
+/**
+ * Where the app's local API listens and the token that opens it.
+ *
+ * In the desktop app the shell injects the token as `window.gravel` before the page
+ * loads (apps/desktop/src-tauri/src/lib.rs), and the UI is served by the API itself.
+ * `next dev` during development uses NEXT_PUBLIC_API_URL and an API started without a token.
+ */
+declare global {
+  interface Window {
+    gravel?: { apiUrl: string; token: string; platform?: string; version?: string }
+  }
+}
+
+/** The desktop app serves this UI from the API itself, so the page's own origin is the API. */
+export function apiBase(): string {
+  if (typeof window === "undefined") return process.env.NEXT_PUBLIC_API_URL ?? ""
+  return window.gravel?.apiUrl || process.env.NEXT_PUBLIC_API_URL || window.location.origin
+}
+
+export function apiToken(): string {
+  return (typeof window !== "undefined" && window.gravel?.token) || ""
+}
+
+export function authHeaders(): Record<string, string> {
+  const token = apiToken()
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}

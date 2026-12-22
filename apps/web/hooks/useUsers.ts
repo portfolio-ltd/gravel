@@ -1,66 +1,32 @@
 "use client"
 
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiFetch } from "@/lib/api"
-import type { User, UserRole, ApiKeysMasked } from "@/types"
+import type { ApiKeysMasked, EngineStatus, User } from "@/types"
 
-export function useUsers() {
-  return useQuery<User[]>({
-    queryKey: ["users"],
-    queryFn: () => apiFetch("/api/users"),
-  })
-}
-
-export function useCurrentUser() {
-  return useQuery<User>({
-    queryKey: ["me"],
-    queryFn: () => apiFetch("/api/auth/me"),
-  })
-}
-
-export function useInviteUser() {
-  const qc = useQueryClient()
+export function useUpdateMe() {
   return useMutation({
-    mutationFn: (data: { name: string; email: string; role: UserRole }) =>
-      apiFetch<User>("/api/users/invite", { method: "POST", body: JSON.stringify(data) }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
+    mutationFn: (data: { name: string }) => apiFetch<User>("/api/users/me", { method: "PATCH", body: JSON.stringify(data) }),
   })
 }
 
-export function useUpdateUser() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, ...data }: { id: string; name?: string; role?: UserRole }) =>
-      apiFetch<User>(`/api/users/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["users"] })
-      qc.invalidateQueries({ queryKey: ["me"] })
-    },
-  })
-}
-
-export function useDeleteUser() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (id: string) => apiFetch(`/api/users/${id}`, { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
-  })
-}
-
-export function useApiKeys(userId: string | undefined) {
-  return useQuery<ApiKeysMasked>({
-    queryKey: ["api-keys", userId],
-    queryFn: () => apiFetch(`/api/users/${userId}/api-keys`),
-    enabled: !!userId,
-  })
+export function useApiKeys() {
+  return useQuery<ApiKeysMasked>({ queryKey: ["api-keys"], queryFn: () => apiFetch("/api/users/me/api-keys") })
 }
 
 export function useSaveApiKeys() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ userId, keys }: { userId: string; keys: ApiKeysMasked }) =>
-      apiFetch(`/api/users/${userId}/api-keys`, { method: "PUT", body: JSON.stringify(keys) }),
-    onSuccess: (_: unknown, { userId }: { userId: string; keys: ApiKeysMasked }) =>
-      qc.invalidateQueries({ queryKey: ["api-keys", userId] }),
+    mutationFn: (keys: ApiKeysMasked) => apiFetch("/api/users/me/api-keys", { method: "PUT", body: JSON.stringify(keys) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["api-keys"] }),
+  })
+}
+
+/** Who does the AI work: the chosen engine, whether the built-in runner is up, which AI CLIs are installed. */
+export function useEngine(poll = false) {
+  return useQuery<EngineStatus>({
+    queryKey: ["engine"],
+    queryFn: () => apiFetch("/api/users/me/engine"),
+    refetchInterval: poll ? 4000 : false,
   })
 }

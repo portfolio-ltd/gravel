@@ -3,6 +3,8 @@ import asyncio
 
 from httpx import AsyncClient
 
+from tests.conftest import start_runner
+
 
 async def _wait_for_gated_run(client: AsyncClient, headers: dict, task_id: str, timeout: float = 10.0):
     for _ in range(int(timeout / 0.25)):
@@ -87,11 +89,8 @@ async def test_status_patch_blocked_on_workflow_projects(client: AsyncClient, au
 
 
 async def _launch_engineer(client: AsyncClient, headers: dict, name: str) -> tuple[str, dict]:
-    resp = await client.post("/api/engineers", json={"name": name, "template": "fullstack"}, headers=headers)
-    engineer = resp.json()
-    resp = await client.post(f"/api/engineers/{engineer['id']}/launch", headers=headers)
-    assert resp.status_code == 201, resp.text
-    return engineer["id"], {"Authorization": f"Bearer {resp.json()['runtime_token']}"}
+    registration, runner_headers = await start_runner(client, headers, name=name)
+    return registration["engineer_id"], runner_headers
 
 
 async def test_rework_loop_and_engineer_targeting(client: AsyncClient, auth_headers: dict):

@@ -16,14 +16,12 @@ class TaskRunPhase(str, enum.Enum):
     grooming = "grooming"
     build = "build"
     testing = "testing"
-    deployment = "deployment"
 
 
 class TaskRunOutcome(str, enum.Enum):
     grooming_complete = "grooming_complete"
     build_complete = "build_complete"
     testing_complete = "testing_complete"
-    deployment_complete = "deployment_complete"
     needs_human_input = "needs_human_input"
     blocked = "blocked"
     failed = "failed"
@@ -77,8 +75,6 @@ class TaskRun(BaseModel):
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    # Snapshot of the claiming runner's account label (runners come and go; this stays)
-    runner_account: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
     task: Mapped["Task"] = relationship("Task", back_populates="runs")
     logs: Mapped[list["TaskRunLog"]] = relationship(

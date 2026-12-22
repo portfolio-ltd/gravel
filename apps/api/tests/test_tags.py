@@ -64,20 +64,3 @@ async def test_tag_delete_cascades(client: AsyncClient, auth_headers: dict, proj
     resp = await client.get(f"/api/projects/{project['id']}/tasks", headers=auth_headers)
     task = next(t for t in resp.json() if t["id"] == task_id)
     assert task["tags"] == []
-
-
-async def test_tag_admin_gating(client: AsyncClient, auth_headers: dict):
-    # A plain member of the org cannot create tags
-    resp = await client.post("/api/auth/signup", json={
-        "name": "Member", "email": "member-tags@test.dev", "password": "secret123",
-    })
-    member = {"Authorization": f"Bearer {resp.json()['access_token']}"}
-    my_org = (await client.get("/api/organizations", headers=auth_headers)).json()[0]
-    await client.post(f"/api/organizations/{my_org['id']}/members",
-                      json={"email": "member-tags@test.dev"}, headers=auth_headers)
-
-    resp = await client.post("/api/tags", json={"name": "Nope"},
-                             headers={**member, "X-Org-Id": my_org["id"]})
-    assert resp.status_code == 403
-    resp = await client.get("/api/tags", headers={**member, "X-Org-Id": my_org["id"]})
-    assert resp.status_code == 200

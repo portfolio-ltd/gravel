@@ -1,17 +1,17 @@
-"""gravel — the command line for a hosted Gravel.
+"""gravel — the command line for the Gravel desktop app.
 
-    gravel login                 sign in through the browser (device login), or --token grv_…
-    gravel whoami | logout
+    gravel whoami
     gravel projects              your projects
     gravel tasks PROJECT_ID      a project's tasks
     gravel gates                 runs waiting for a human
     gravel approve RUN_ID [-m]   approve a gate
     gravel reject RUN_ID -m …    request changes
-    gravel work                  run tasks on this machine with your own Claude Code or Codex login
+    gravel work                  run tasks with your own Claude Code or Codex login
 
-`gravel work` registers this machine as a local runner and then speaks the
-ordinary runtime protocol (main.py). Your AI CLI's login and your git
-credentials stay on this machine; the server only sees results.
+It talks to the app running on this machine: the app writes where it listens
+and its access token to `connection.json` in its data folder, and the CLI reads
+that (or GRAVEL_SERVER / GRAVEL_TOKEN). The app starts `gravel work` itself for
+the engine you pick, so you rarely run it by hand.
 """
 import argparse
 import json
@@ -22,53 +22,47 @@ import signal
 import socket
 import sys
 import threading
-import time
-import webbrowser
 from pathlib import Path
 
 import httpx
 
-DEFAULT_SERVER = "https://api.trygravel.com"
+DEFAULT_SERVER = "http://127.0.0.1:47810"
 EXECUTORS = {"claude-code": ("claude_command", "anthropic", "claude-opus-5-5"),
-             "codex": ("codex_command", "openai", ""),
-             "opencode": ("opencode_command", "anthropic", "claude-opus-5-5")}
+             "codex": ("codex_command", "openai", "")}
 
 logger = logging.getLogger("gravel")
 
-
-def config_dir() -> Path:
-    if os.environ.get("GRAVEL_CONFIG_DIR"):
-        return Path(os.environ["GRAVEL_CONFIG_DIR"])
-    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "gravel"
+# Consecutive failed polls before a runner decides the app has gone away
+MAX_UNREACHABLE_POLLS = 12
 
 
-def load_credentials() -> dict:
-    path = config_dir() / "credentials.json"
+def data_dir() -> Path:
+    """Where the desktop app keeps its database and connection file (same rule as apps/api/config.py)."""
+    if os.environ.get("GRAVEL_DATA_DIR"):
+        return Path(os.environ["GRAVEL_DATA_DIR"])
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "Gravel"
+    if os.name == "nt":
+        return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "Gravel"
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "gravel"
+
+
+def load_connection() -> dict:
+    """{server, token}: from the environment, else the running app's connection file."""
+    if os.environ.get("GRAVEL_SERVER"):
+        return {"server": os.environ["GRAVEL_SERVER"], "token": os.environ.get("GRAVEL_TOKEN", "")}
     try:
-        return json.loads(path.read_text())
+        return json.loads((data_dir() / "connection.json").read_text())
     except (OSError, json.JSONDecodeError):
         return {}
 
 
-def save_credentials(data: dict) -> Path:
-    directory = config_dir()
-    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-    path = directory / "credentials.json"
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)  # never world-readable, even briefly
-    with os.fdopen(fd, "w") as handle:
-        json.dump(data, handle, indent=2)
-    os.chmod(path, 0o600)
-    return path
-
-
 class Api:
-    def __init__(self, server: str, token: str | None = None, org_id: str | None = None,
+    def __init__(self, server: str, token: str | None = None,
                  transport: httpx.BaseTransport | None = None) -> None:
         headers = {"User-Agent": "gravel-cli"}
         if token:
             headers["Authorization"] = f"Bearer {token}"
-        if org_id:
-            headers["X-Org-Id"] = org_id
         self.server = server.rstrip("/")
         self._client = httpx.Client(base_url=self.server, headers=headers, timeout=60, transport=transport)
 
@@ -78,7 +72,7 @@ class Api:
         except httpx.HTTPError as exc:
             raise SystemExit(f"Can't reach {self.server}: {exc}")
         if resp.status_code == 401:
-            raise SystemExit("Not signed in, or the token was revoked — run `gravel login`.")
+            raise SystemExit("The Gravel app refused this connection — restart the app and try again.")
         if resp.status_code >= 400:
             try:
                 detail = resp.json().get("detail")
@@ -89,52 +83,18 @@ class Api:
 
 
 def _api(args, transport=None) -> Api:
-    creds = load_credentials()
-    if not creds.get("token"):
-        raise SystemExit("Not signed in — run `gravel login`.")
-    return Api(creds.get("server") or DEFAULT_SERVER, creds["token"], creds.get("org_id"), transport)
+    conn = load_connection()
+    if not conn.get("server"):
+        raise SystemExit("Gravel isn't running — open the Gravel app first (or set GRAVEL_SERVER).")
+    return Api(conn["server"], conn.get("token") or None, transport)
 
 
 # ── Commands ──────────────────────────────────────────────────────────────────
 
-def cmd_login(args, transport=None) -> int:
-    server = (args.server or load_credentials().get("server") or DEFAULT_SERVER).rstrip("/")
-    token = args.token
-    if not token:
-        api = Api(server, transport=transport)
-        start = api.call("POST", "/api/auth/device/start", {"client_name": f"gravel CLI on {socket.gethostname()}"})
-        print(f"Open {start['verification_uri']} and confirm the code {start['user_code']}", flush=True)
-        if not args.no_browser:
-            webbrowser.open(start["verification_uri_complete"])
-        deadline = time.monotonic() + start["expires_in"]
-        while time.monotonic() < deadline:
-            time.sleep(start["interval"])
-            poll = api.call("POST", "/api/auth/device/token", {"device_code": start["device_code"]})
-            if poll["status"] == "approved":
-                token = poll["access_token"]
-                break
-            if poll["status"] in ("denied", "expired"):
-                raise SystemExit(f"Login {poll['status']}.")
-        else:
-            raise SystemExit("Login timed out — run `gravel login` again.")
-    me = Api(server, token, args.org, transport).call("GET", "/api/auth/me")
-    path = save_credentials({"server": server, "token": token, "org_id": args.org})
-    print(f"Signed in to {server} as {me['name']} <{me['email']}> (token saved in {path})")
-    return 0
-
-
-def cmd_logout(args) -> int:
-    path = config_dir() / "credentials.json"
-    if path.exists():
-        path.unlink()
-    print("Signed out on this machine. Revoke the token under Settings → API tokens if it may have leaked.")
-    return 0
-
-
 def cmd_whoami(args, transport=None) -> int:
     api = _api(args, transport)
-    me = api.call("GET", "/api/auth/me")
-    print(f"{me['name']} <{me['email']}> on {api.server}")
+    me = api.call("GET", "/api/users/me")
+    print(f"{me['name']} on {api.server}")
     return 0
 
 
@@ -175,20 +135,8 @@ def cmd_reject(args, transport=None) -> int:
     return 0
 
 
-# Where each AI CLI keeps its login, so one machine can run a runner per account
-ACCOUNT_DIRS = {"claude-code": "CLAUDE_CONFIG_DIR", "opencode": None, "codex": "CODEX_HOME"}
-
-
-def runner_label(name: str | None, account: str | None, hostname: str) -> str:
-    """The runner's name in Gravel. With --account and no --name it includes the account, so two
-    runners on one machine (one per account) don't retire each other on start."""
-    if name:
-        return name
-    return f"{hostname} ({account.strip()})" if account and account.strip() else hostname
-
-
 def cmd_work(args, transport=None) -> int:
-    from . import jobs, main
+    from . import jobs, runs
     from .client import GravelClient
     from .config import config
 
@@ -198,10 +146,8 @@ def cmd_work(args, transport=None) -> int:
         raise SystemExit(f"'{binary}' isn't on your PATH. Install it and sign in first "
                          f"({'claude' if args.executor == 'claude-code' else args.executor} login).")
     api = _api(args, transport)
-    account = args.account or os.environ.get("GRAVEL_ACCOUNT") or None
     reg = api.call("POST", "/api/runners/register", {
-        "host_label": runner_label(args.name, account, socket.gethostname()), "executor": args.executor,
-        "scope": "org" if args.team else "mine", "account": account,
+        "host_label": args.name or socket.gethostname(), "executor": args.executor,
     })
     config.api_base_url = api.server
     config.runtime_id, config.engineer_id, config.runtime_token = reg["runtime_id"], reg["engineer_id"], reg["runtime_token"]
@@ -213,16 +159,11 @@ def cmd_work(args, transport=None) -> int:
         Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "gravel" / "work")
     config.git_ssh = args.ssh or config.git_ssh
     client = GravelClient()
-    who = "projects you own" if reg["scope"] == "mine" else "your whole organization"
-    print(f"Runner '{reg['engineer_name']}' is online, using {args.executor} ({who}). Ctrl+C to stop.")
-    if reg.get("account"):
-        env = ACCOUNT_DIRS.get(args.executor)
-        where = f" with {env}={os.environ[env]}" if env and os.environ.get(env) else ""
-        print(f"Account '{reg['account']}'{where}: projects pinned to it run only here.")
+    print(f"Runner '{reg['engineer_name']}' is online, using {args.executor}. Ctrl+C to stop.")
 
     stop = threading.Event()
 
-    def answer_jobs() -> None:  # keyless model calls, answered while a long run may be going on
+    def answer_jobs() -> None:  # model calls the app asks for (PRD parsing, chat), answered even mid-run
         while not stop.wait(3):
             try:
                 job = client.poll_next_job()
@@ -241,13 +182,15 @@ def cmd_work(args, transport=None) -> int:
         if sig is not None:
             signal.signal(sig, interrupt)
     done = 0
+    unreachable = 0
     try:
         while not stop.is_set():
             try:
                 client.engineer_heartbeat()
                 payload = client.poll_next_task()
+                unreachable = 0
                 if payload.get("task_run"):
-                    main._execute_run(client, payload)
+                    runs.execute_run(client, payload)
                     done += 1
                     if args.once:
                         break
@@ -255,8 +198,13 @@ def cmd_work(args, transport=None) -> int:
                 if args.once:
                     break
             except Exception as exc:
-                if "-> 401" in str(exc):  # the runner was stopped from Gravel (or its token revoked)
+                if "-> 401" in str(exc):  # the app retired this runner (engine changed, or a newer one took over)
                     print("This runner was stopped from Gravel.")
+                    break
+                # The app is gone (quit or crashed without stopping us): don't poll a dead address forever
+                unreachable += 1
+                if unreachable >= MAX_UNREACHABLE_POLLS:
+                    print("Gravel is not answering any more; stopping the runner.")
                     break
                 logger.warning("poll cycle failed: %s", exc)
             stop.wait(config.poll_interval_seconds)
@@ -276,13 +224,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="gravel", description="Gravel from the command line.")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    login = sub.add_parser("login", help="sign in (opens the browser)")
-    login.add_argument("--server", help=f"API URL (default {DEFAULT_SERVER})")
-    login.add_argument("--token", help="use an API token from Settings → API tokens instead of the browser")
-    login.add_argument("--org", help="organization id to act in (default: your personal one)")
-    login.add_argument("--no-browser", action="store_true", help="only print the link")
-    sub.add_parser("logout", help="forget the saved token")
-    sub.add_parser("whoami", help="show who you're signed in as")
+    sub.add_parser("whoami", help="check the connection to the app")
     sub.add_parser("projects", help="list projects")
     tasks = sub.add_parser("tasks", help="list a project's tasks")
     tasks.add_argument("project")
@@ -298,17 +240,14 @@ def build_parser() -> argparse.ArgumentParser:
     work.add_argument("--executor", choices=sorted(EXECUTORS), default="claude-code",
                       help="the AI CLI you're signed in to (default claude-code)")
     work.add_argument("--model", help="model for the executor (default: Gravel's choice, or Codex's default)")
-    work.add_argument("--name", help="how this machine shows up in Gravel (default: hostname)")
-    work.add_argument("--team", action="store_true", help="take runs from the whole organization, not just your projects")
+    work.add_argument("--name", help="how this runner shows up in Gravel (default: hostname)")
     work.add_argument("--ssh", action="store_true", help="clone GitHub repos over SSH with your own keys")
     work.add_argument("--workdir", help="where task checkouts go (default ~/.cache/gravel/work)")
-    work.add_argument("--account", help="label for the AI account this CLI is signed in to (e.g. work); "
-                      "projects pinned to it run only on runners with this label. Env: GRAVEL_ACCOUNT")
     work.add_argument("--once", action="store_true", help="take at most one run, then exit")
     return parser
 
 
-COMMANDS = {"login": cmd_login, "logout": cmd_logout, "whoami": cmd_whoami, "projects": cmd_projects,
+COMMANDS = {"whoami": cmd_whoami, "projects": cmd_projects,
             "tasks": cmd_tasks, "gates": cmd_gates, "approve": cmd_approve, "reject": cmd_reject, "work": cmd_work}
 
 

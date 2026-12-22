@@ -1,6 +1,8 @@
 """Loop engineering: named, bounded loops between a start stage and a check stage."""
 from httpx import AsyncClient
 
+from tests.conftest import start_runner
+
 
 async def _workflow(client: AsyncClient, headers: dict, name: str, stages: list[str]) -> dict:
     resp = await client.post("/api/workflows", json={"name": name, "stages": [
@@ -11,10 +13,7 @@ async def _workflow(client: AsyncClient, headers: dict, name: str, stages: list[
 
 
 async def _engineer(client: AsyncClient, headers: dict, name: str) -> dict:
-    resp = await client.post("/api/engineers", json={"name": name, "template": "fullstack"}, headers=headers)
-    resp = await client.post(f"/api/engineers/{resp.json()['id']}/launch", headers=headers)
-    assert resp.status_code == 201, resp.text
-    return {"Authorization": f"Bearer {resp.json()['runtime_token']}"}
+    return (await start_runner(client, headers, name=name))[1]
 
 
 async def _project(client: AsyncClient, headers: dict, workflow_id: str) -> tuple[str, str]:

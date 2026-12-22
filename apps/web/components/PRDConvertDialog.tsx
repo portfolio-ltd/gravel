@@ -86,7 +86,7 @@ export default function PRDConvertDialog({ prd, onClose }: { prd: PRD; onClose: 
                 </button>
               ))}
               {(projects ?? []).length === 0 && (
-                <p className="text-xs text-muted-foreground">No projects in this organization yet.</p>
+                <p className="text-xs text-muted-foreground">No projects yet.</p>
               )}
             </div>
           </div>

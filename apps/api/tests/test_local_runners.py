@@ -1,4 +1,4 @@
-"""API tokens, device login, local runners and keyless model calls through a runner."""
+"""Runners, and model calls answered through a runner when there is no API key."""
 import asyncio
 from datetime import datetime, timedelta, timezone
 
@@ -7,15 +7,13 @@ from httpx import AsyncClient
 from config import settings
 from db.session import AsyncSessionLocal
 from models.engineer import EngineerRuntime
-from models.project import Project
 from services import runners
 from services.llm import call_llm, pick_provider
 
 
 async def _token(client: AsyncClient, headers: dict, name: str = "laptop") -> dict:
-    resp = await client.post("/api/users/me/tokens", json={"name": name}, headers=headers)
-    assert resp.status_code == 201, resp.text
-    return resp.json()
+    """Runners register as the local user, with the desktop app's own token."""
+    return {"token": headers["Authorization"].removeprefix("Bearer ")}
 
 
 async def _register(client: AsyncClient, token: str, **body) -> dict:
@@ -25,86 +23,36 @@ async def _register(client: AsyncClient, token: str, **body) -> dict:
     return resp.json()
 
 
-# ── API tokens and device login ───────────────────────────────────────────────
+# ── Runners ───────────────────────────────────────────────────────────────────
 
-async def test_api_token_authenticates_until_revoked(client: AsyncClient, auth_headers: dict):
-    created = await _token(client, auth_headers)
-    assert created["token"].startswith("grv_") and created["prefix"] == created["token"][:12]
-    bearer = {"Authorization": f"Bearer {created['token']}"}
-    assert (await client.get("/api/auth/me", headers=bearer)).json()["email"] == "admin@test.dev"
-
-    listed = (await client.get("/api/users/me/tokens", headers=auth_headers)).json()
-    assert [t["name"] for t in listed] == ["laptop"] and "token" not in listed[0]
-
-    assert (await client.delete(f"/api/users/me/tokens/{created['id']}", headers=auth_headers)).status_code == 204
-    assert (await client.get("/api/auth/me", headers=bearer)).status_code == 401
-    assert (await client.get("/api/auth/me", headers={"Authorization": "Bearer grv_nope"})).status_code == 401
-
-
-async def test_device_login_flow(client: AsyncClient, auth_headers: dict):
-    start = (await client.post("/api/auth/device/start", json={"client_name": "gravel CLI"})).json()
-    assert start["verification_uri_complete"].endswith(f"/cli?code={start['user_code']}")
-    poll = {"device_code": start["device_code"]}
-    assert (await client.post("/api/auth/device/token", json=poll)).json() == {"status": "pending"}
-
-    # The signed-in user looks the code up (any spacing/case) and approves it
-    loose = start["user_code"].replace("-", " ").lower()
-    info = (await client.get(f"/api/auth/device/{loose}", headers=auth_headers)).json()
-    assert info["client_name"] == "gravel CLI" and info["status"] == "pending"
-    resp = await client.post("/api/auth/device/decision", json={"user_code": loose, "approve": True}, headers=auth_headers)
-    assert resp.status_code == 200, resp.text
-
-    granted = (await client.post("/api/auth/device/token", json=poll)).json()
-    assert granted["status"] == "approved" and granted["access_token"].startswith("grv_")
-    me = await client.get("/api/auth/me", headers={"Authorization": f"Bearer {granted['access_token']}"})
-    assert me.status_code == 200
-    # The token is handed out once
-    assert (await client.post("/api/auth/device/token", json=poll)).json() == {"status": "expired"}
-
-    # A denied login never yields a token
-    other = (await client.post("/api/auth/device/start", json={})).json()
-    await client.post("/api/auth/device/decision", json={"user_code": other["user_code"], "approve": False},
-                      headers=auth_headers)
-    assert (await client.post("/api/auth/device/token", json={"device_code": other["device_code"]})).json() == {"status": "denied"}
-    assert (await client.get(f"/api/auth/device/{start['user_code']}", headers=auth_headers)).status_code == 404
-
-
-# ── Local runners ─────────────────────────────────────────────────────────────
-
-async def test_personal_runner_only_takes_its_owners_runs(client: AsyncClient, auth_headers: dict):
+async def test_runner_takes_runs_and_shows_as_an_engineer(client: AsyncClient, auth_headers: dict):
     token = (await _token(client, auth_headers))["token"]
-    mine = (await client.post("/api/projects", json={"name": "Mine"}, headers=auth_headers)).json()
-    theirs = (await client.post("/api/projects", json={"name": "Teammate's"}, headers=auth_headers)).json()
-    for p in (mine, theirs):
-        await client.post(f"/api/projects/{p['id']}/tasks", json={"title": f"Task in {p['name']}"}, headers=auth_headers)
-    async with AsyncSessionLocal() as db:  # hand one project to someone else in the org
-        project = await db.get(Project, theirs["id"])
-        project.owner_id = "someone-else"
-        await db.commit()
+    first = (await client.post("/api/projects", json={"name": "First"}, headers=auth_headers)).json()
+    await client.post(f"/api/projects/{first['id']}/tasks", json={"title": "A task"}, headers=auth_headers)
 
     runner = await _register(client, token, executor="codex")
-    assert runner["scope"] == "mine" and runner["engineer_name"] == "Test's mbp"
+    assert runner["engineer_name"] == "mbp"
     rt = {"Authorization": f"Bearer {runner['runtime_token']}"}
-    for p in (mine, theirs):
-        assert (await client.post(f"/api/agent/run/{p['id']}", headers=auth_headers)).status_code == 202
+    assert (await client.post(f"/api/agent/run/{first['id']}", headers=auth_headers)).status_code == 202
 
     payload = (await client.post("/api/agent/poll-next-task", headers=rt)).json()
-    assert payload["project"]["id"] == mine["id"]
+    assert payload["project"]["id"] == first["id"]
     await client.post(f"/api/agent/task-runs/{payload['task_run']['id']}/outcome",
                       json={"outcome": "grooming_complete", "summary": "ok"}, headers=rt)
     assert (await client.post("/api/agent/poll-next-task", headers=rt)).json()["task_run"] is None
 
-    # The engineers list shows it as an online local runner; stopping takes it offline
+    # The engineers list shows it online; stopping takes it offline
     engineers = (await client.get("/api/engineers", headers=auth_headers)).json()
-    local = next(r for e in engineers for r in e["runtimes"] if r["id"] == runner["runtime_id"])
-    assert local["kind"] == "local" and local["online"] and local["executor"] == "codex"
+    listed = next(r for e in engineers for r in e["runtimes"] if r["id"] == runner["runtime_id"])
+    assert listed["online"] and listed["executor"] == "codex" and listed["host_label"] == "mbp"
     assert (await client.post("/api/agent/runner/stop", headers=rt)).status_code == 204
     assert (await client.post("/api/agent/poll-next-task", headers=rt)).status_code == 401
+    assert (await client.post("/api/runners/register", json={"executor": "opencode"}, headers=auth_headers)).status_code == 400
 
 
 async def test_stale_runner_is_offline(client: AsyncClient, auth_headers: dict):
     token = (await _token(client, auth_headers))["token"]
-    runner = await _register(client, token, scope="org")
+    runner = await _register(client, token)
     async with AsyncSessionLocal() as db:
         rt = await db.get(EngineerRuntime, runner["runtime_id"])
         assert rt.online
@@ -113,7 +61,7 @@ async def test_stale_runner_is_offline(client: AsyncClient, auth_headers: dict):
         rt = await db.get(EngineerRuntime, runner["runtime_id"])
         assert not rt.online
         user_id = rt.owner_user_id
-        assert await runners.online_local_runner(db, user_id) is None
+        assert await runners.online_runner(db, user_id) is None
         assert "runner" not in await runners.llm_keys(db, await db.get(runners.User, user_id))
 
 
@@ -180,7 +128,7 @@ async def test_restarting_on_the_same_machine_retires_the_old_runner(client: Asy
 
 
 async def test_run_on_my_machine_waits_even_without_a_runner_yet(client: AsyncClient, auth_headers: dict):
-    """Home's first-run choice: the task is queued for a runner that doesn't exist yet, not simulated."""
+    """An AI CLI as the engine: the task is queued for a runner that isn't up yet, never run in the app."""
     await client.put("/api/users/me/preferences", json={"preferences": {"runOn": "machine"}}, headers=auth_headers)
     project = (await client.post("/api/projects", json={"name": "First"}, headers=auth_headers)).json()
     task = (await client.post(f"/api/projects/{project['id']}/tasks", json={"title": "Hello"}, headers=auth_headers)).json()
@@ -195,3 +143,23 @@ async def test_run_on_my_machine_waits_even_without_a_runner_yet(client: AsyncCl
     payload = (await client.post("/api/agent/poll-next-task",
                                  headers={"Authorization": f"Bearer {runner['runtime_token']}"})).json()
     assert payload["task"]["id"] == task["id"]
+
+
+async def test_switching_the_engine_off_lets_the_runner_sign_off(client: AsyncClient, auth_headers: dict, monkeypatch):
+    """Saving the engine choice stops the runner, and the stopping runner reports back
+    over HTTP while that save is still in flight: the save must not hold the database."""
+    from services import local_runner
+    from tests.conftest import start_runner
+
+    _, runner_headers = await start_runner(client, auth_headers)
+    seen: dict = {}
+
+    async def sync(preferences):
+        seen["stop"] = (await client.post("/api/agent/runner/stop", headers=runner_headers)).status_code
+        return local_runner.status()
+
+    monkeypatch.setattr(local_runner, "sync", sync)
+    resp = await client.put("/api/users/me/preferences", json={"preferences": {"runOn": None}}, headers=auth_headers)
+    assert resp.status_code == 200, resp.text
+    assert seen["stop"] < 300
+    assert (await client.get("/api/users/me/preferences", headers=auth_headers)).json()["preferences"] == {"runOn": None}

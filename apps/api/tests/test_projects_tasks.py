@@ -17,19 +17,6 @@ async def test_project_crud_with_repo(client: AsyncClient, auth_headers: dict):
     assert resp.json()["default_branch"] == "main"
 
 
-async def test_projects_scoped_to_owner(client: AsyncClient, auth_headers: dict, project: dict):
-    resp = await client.post("/api/auth/signup", json={
-        "name": "Other", "email": "other@test.dev", "password": "secret123",
-    })
-    other_headers = {"Authorization": f"Bearer {resp.json()['access_token']}"}
-
-    resp = await client.get("/api/projects", headers=other_headers)
-    assert resp.status_code == 200
-    assert resp.json() == []
-
-    resp = await client.get("/api/projects", headers=auth_headers)
-    assert len(resp.json()) == 1
-
 
 async def test_task_crud_and_progress(client: AsyncClient, auth_headers: dict, project: dict):
     pid = project["id"]
@@ -61,3 +48,29 @@ async def test_board_and_metrics(client: AsyncClient, auth_headers: dict, projec
     assert resp.status_code == 200
     m = resp.json()
     assert m["total_projects"] == 1 and m["total_tasks"] == 1
+
+
+async def test_calls_need_the_local_token(client: AsyncClient, auth_headers: dict):
+    """The API is for the desktop app's own window and runner: no token, no access."""
+    assert (await client.get("/api/projects")).status_code == 401
+    assert (await client.get("/api/projects", headers={"Authorization": "Bearer guess"})).status_code == 401
+    me = await client.get("/api/users/me", headers=auth_headers)
+    assert me.status_code == 200 and me.json()["email"] == "you@gravel.local"
+    # The same person every time: one local user, one workspace
+    assert (await client.get("/api/users/me", headers=auth_headers)).json()["id"] == me.json()["id"]
+
+
+def test_ui_files_resolve_inside_the_web_folder_only(tmp_path):
+    import web_static
+    root = tmp_path / "out"
+    (root / "workflows").mkdir(parents=True)
+    (root / "index.html").write_text("root")
+    (root / "home.html").write_text("home")
+    (root / "workflows" / "edit.html").write_text("edit")
+    (tmp_path / "secret.key").write_text("k")
+    assert web_static.resolve(root, "").name == "index.html"
+    assert web_static.resolve(root, "home").name == "home.html"
+    assert web_static.resolve(root, "/workflows/edit").name == "edit.html"
+    assert web_static.resolve(root, "nope") is None
+    assert web_static.resolve(root, "../secret.key") is None
+    assert web_static.resolve(root, "workflows/../../secret.key") is None

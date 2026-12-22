@@ -36,7 +36,7 @@ figure comes from recorded runs; nothing is estimated from outside data.
   outcome, claimed or queued. Each row shows the engineer, *Step n of m* in the
   project's pipeline, and a live elapsed timer. The bar fills against
   **Usually ~X**, the median duration of the last 20 successful runs of the same
-  stage (or phase) in the organization, shown only once there are at least 3.
+  stage (or phase), shown only once there are at least 3.
   A claimed run without a heartbeat for 3 minutes shows **No heartbeat for X**.
 
 - **Ask your engineers** (next to the greeting): type or dictate a request
@@ -46,7 +46,7 @@ figure comes from recorded runs; nothing is estimated from outside data.
   one task on its first stage
   (`POST /api/projects/{id}/tasks/{task_id}/start`). Unlike the project's Run
   button, it leaves other pending tasks alone. It is refused (409) while the
-  task's dependencies are unfinished. With no engineer runtime online, the
+  task's dependencies are unfinished. With no runner online, the
   in-process executor runs it. ⌘↵ adds, ⇧⌘↵ adds and starts.
 
 The sidebar's **Recent** list shows the projects you opened last in this
@@ -70,12 +70,6 @@ listed in `apps/web/lib/dictation.ts` once someone has tested it, and the
 preference falls back to `en-US` for anything else. Adding a language is a
 small, well-scoped contribution — see the open "Voice input: more languages"
 issue.
-
-## Organization branding
-
-Org admins can set a default accent color and brand name
-(`PATCH /api/organizations/{id}` with `appearance: {accent, brandName}`). A
-member's own accent choice overrides the org default.
 
 ## Workflows
 
@@ -103,7 +97,7 @@ Templates and role instructions live in `apps/api/services/sdlc.py`
   assigned engineer (if any) and then the project. The precedence lives in one
   place, `resolve_model` in `apps/api/services/llm.py`.
 - `DEFAULT_MODEL` (env) sets the model used when nothing above chooses one.
-- An engineer runtime only holds the API key for its own provider. A stage
+- A runner only has access to its own provider. A stage
   model from another provider falls back to the engineer's model, with a
   warning in the run log.
 - The model menu shown in the UI is `apps/api/services/model_catalog.py`
@@ -112,11 +106,11 @@ Templates and role instructions live in `apps/api/services/sdlc.py`
 - Cost estimates come from the prefix-matched price map in
   `apps/api/services/token_usage.py` (USD per million tokens). Every call is
   recorded with the model it actually used, so per-stage models are priced
-  individually and still roll up into the task, project and org totals.
+  individually and still roll up into the task, project and overall totals.
 
 ## Knowledge base
 
 Seed the Knowledge page with your decision records, patterns, glossary and
-conventions; scope each entry to the org or a single project. Export accepted
+conventions; scope each entry to every project or a single one. Export accepted
 knowledge as one markdown file with `GET /api/knowledge/export` — handy to
 commit as `docs/KNOWLEDGE.md` in your repository.

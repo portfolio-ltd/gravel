@@ -7,7 +7,6 @@ export const OUTCOME_META: Record<TaskRunOutcome, { label: string; tone: string 
   grooming_complete: { label: "Groomed", tone: "bg-info/10 text-info" },
   build_complete: { label: "Completed", tone: "bg-success/10 text-success" },
   testing_complete: { label: "Tested", tone: "bg-success/10 text-success" },
-  deployment_complete: { label: "Deployed", tone: "bg-success/10 text-success" },
   needs_human_input: { label: "Needs input", tone: "bg-warning/15 text-warning" },
   blocked: { label: "Blocked", tone: "bg-destructive/10 text-destructive" },
   failed: { label: "Failed", tone: "bg-destructive/10 text-destructive" },

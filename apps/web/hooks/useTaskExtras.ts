@@ -2,11 +2,9 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiFetch } from "@/lib/api"
-import { getAccessToken } from "@/lib/auth"
-import { getActiveOrgId } from "@/lib/orgStore"
+import { apiBase, authHeaders } from "@/lib/connection"
 import { ApiError, type TaskRun } from "@/types"
 
-const BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
 
 function useInvalidateGates() {
   const qc = useQueryClient()
@@ -61,15 +59,8 @@ export function errorDetail(err: unknown, fallback = "Something went wrong"): st
 export async function openArtifact(artifactId: string): Promise<void> {
   // Open the tab synchronously so popup blockers allow it, then fill it in
   const win = window.open("", "_blank")
-  const token = getAccessToken()
-  const orgId = getActiveOrgId()
   try {
-    const res = await fetch(`${BASE}/api/artifacts/${artifactId}/download`, {
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(orgId ? { "X-Org-Id": orgId } : {}),
-      },
-    })
+    const res = await fetch(`${apiBase()}/api/artifacts/${artifactId}/download`, { headers: authHeaders() })
     if (!res.ok) throw new ApiError(res.status, res.status === 404 ? "File not found" : res.statusText)
     const url = URL.createObjectURL(await res.blob())
     if (win) win.location.href = url

@@ -1,40 +1,36 @@
-# Engineer runtime protocol
+# Runner protocol
 
-An engineer runtime is a worker that claims task runs from the API, does the
-work in a git workspace, and reports a structured result. The reference
-implementation lives in `apps/runtime`; any program that speaks this protocol
-can be an engineer.
+A runner is a worker that claims task runs from the local service, does the
+work in a git checkout, and reports a structured result. The built-in runner is
+`gravel work` (`apps/runtime`), which the app starts for the AI CLI you choose;
+any program that speaks this protocol can be a runner.
 
 ## Authentication
 
-Launching an engineer (`POST /api/engineers/{id}/launch`) returns a one-time
-**runtime token**. The container receives it as `GRAVEL_RUNTIME_TOKEN` and
-sends it as `Authorization: Bearer <token>` on every call. Stopping the
-engineer revokes the token and re-queues any claimed run.
+A runner registers with `POST /api/runners/register`, authenticated with the
+app's launch token (`GRAVEL_TOKEN`, or `connection.json` in the data folder),
+and receives a one-time **runtime token** it sends as
+`Authorization: Bearer <token>` on every call below. The request is
+`{"host_label": "This computer", "executor": "claude-code" | "codex"}`; the
+runner shows up under Engineers with that name, and registering the same name
+again retires the earlier registration.
 
-Environment injected at launch: `GRAVEL_API_BASE_URL`, `GRAVEL_ENGINEER_ID`,
-`GRAVEL_RUNTIME_ID`, `GRAVEL_RUNTIME_TOKEN`, `GRAVEL_MODEL_PROVIDER`,
-`GRAVEL_MODEL_NAME`, `GRAVEL_EXECUTOR`, `GRAVEL_POLL_INTERVAL_SECONDS`,
-`GRAVEL_HEARTBEAT_INTERVAL_SECONDS`, optional `GRAVEL_GITHUB_TOKEN`, and the
-owner's provider key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GROQ_API_KEY`).
-
-A **local runner** (`gravel work` on someone's machine) gets its runtime token
-from `POST /api/runners/register` instead, authenticated with the person's API
-token, and uses the same endpoints below. Personal runners only claim runs from
-projects their owner owns. See [local-runners.md](local-runners.md).
+Stopping the runner revokes the token and puts its unfinished run back in the
+queue. The app does the same for a runner that stops sending heartbeats, and
+for every runner left over from a previous launch.
 
 ## Endpoints
 
 | Method & path | Purpose |
 |---|---|
 | `POST /api/engineers/runtimes/{runtime_id}/heartbeat` | Runtime liveness |
-| `POST /api/agent/poll-next-task` | Claim the oldest pending run in the engineer's org (one at a time) |
+| `POST /api/agent/poll-next-task` | Claim the oldest pending run (one at a time) |
 | `POST /api/agent/task-runs/{run_id}/heartbeat` | Run liveness while working |
 | `POST /api/agent/task-runs/{run_id}/logs` | `{message, level}` — appears in the run timeline |
 | `POST /api/agent/task-runs/{run_id}/outcome` | Report the result (once per run) |
-| `POST /api/agent/poll-next-job` | Local runners: claim a keyless model call for their owner |
-| `POST /api/agent/jobs/{job_id}/result` | Local runners: `{text, error, tokens_in, tokens_out}` |
-| `POST /api/agent/runner/stop` | Local runners: go offline |
+| `POST /api/agent/poll-next-job` | Claim a model call the app wants answered by the AI CLI |
+| `POST /api/agent/jobs/{job_id}/result` | `{text, error, tokens_in, tokens_out}` |
+| `POST /api/agent/runner/stop` | Go offline (the claimed run is re-queued) |
 
 ### Poll response
 
@@ -55,11 +51,12 @@ An empty poll returns `{"task_run": null, …}`.
 
 `model` is the model resolved for this run — the stage's model, else the
 engineer's, else the project's default, else `DEFAULT_MODEL` — and
-`model_provider` is the provider that serves it. Runtimes should run the task
-on that model and report it in the outcome's `model` field so usage is priced
-correctly. A runtime without a key for `model_provider` falls back to its
-launch model (`GRAVEL_MODEL_NAME`) and says so in the run log; runtimes that
-ignore these fields keep using their launch model.
+`model_provider` is the provider that serves it. Runners should run the task
+on that model and report it in the outcome's `model` field. A runner whose AI
+CLI cannot serve `model_provider` (Claude Code asked for an OpenAI model, for
+example) uses its own model and says so in the run log. Usage reported by a
+runner is recorded as `runner/<model>` at no cost, because the AI CLI's own
+sign-in pays for it.
 
 ### Outcome payload
 
@@ -81,9 +78,10 @@ ignore these fields keep using their launch model.
 }
 ```
 
-Workflow stage runs report `build_complete` for any successful stage; legacy
-phase runs report the phase's own `*_complete` outcome. Every structured field
-is optional — older runtimes that send only `outcome` and `summary` keep working.
+Workflow stage runs report `build_complete` for any successful stage; runs of
+the built-in pipeline report the phase's own `*_complete` outcome. Every
+structured field is optional: a runner that sends only `outcome` and `summary`
+works.
 
 ## The `.gravel/` bundle
 
@@ -148,7 +146,7 @@ documents of the same kind.
 - Every workflow stage works on the task branch (`gravel/task-<id8>` unless the
   task already has one). If the branch exists on `origin`, the runtime
   continues from it, so review and verify see what build pushed.
-- Only **code-writing roles** (`build`, `custom`, and the legacy build/testing
-  phases) commit and push. Analyze, refine, plan, review, verify and deploy
+- Only **code-writing roles** (`build`, `custom`, and the built-in pipeline's
+  build and testing phases) commit and push. Analyze, refine, plan, review, verify and deploy
   only read the repository and send documents back to Gravel.
 - A pull request is opened (or reused) after a successful build that pushed.

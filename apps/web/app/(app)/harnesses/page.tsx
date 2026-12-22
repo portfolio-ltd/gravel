@@ -46,7 +46,7 @@ function HarnessCard({ harness }: { harness: AgentHarness }) {
       <div className="flex items-start gap-2">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Wrench className="h-4 w-4" /></span>
         <div className="min-w-0 flex-1">
-          <Link href={`/harnesses/${harness.id}`} className="text-sm font-semibold hover:underline">{harness.name}</Link>
+          <Link href={`/harnesses/edit?id=${harness.id}`} className="text-sm font-semibold hover:underline">{harness.name}</Link>
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
             {harness.is_default && <span className="inline-flex items-center gap-0.5 rounded-full bg-primary/10 px-1.5 py-0.5 font-semibold text-primary"><Star className="h-2.5 w-2.5" /> Default</span>}
             <span className="rounded-full bg-muted px-1.5 py-0.5">{EXECUTOR_LABEL[harness.executor] ?? harness.executor}</span>
@@ -58,7 +58,7 @@ function HarnessCard({ harness }: { harness: AgentHarness }) {
             <button className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted" aria-label={`Actions for ${harness.name}`}><MoreHorizontal className="h-4 w-4" /></button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem asChild><Link href={`/harnesses/${harness.id}`}>Edit</Link></DropdownMenuItem>
+            <DropdownMenuItem asChild><Link href={`/harnesses/edit?id=${harness.id}`}>Edit</Link></DropdownMenuItem>
             {!harness.is_default && <DropdownMenuItem onClick={makeDefault}><Star className="h-4 w-4" /> Make default</DropdownMenuItem>}
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={handleDelete} className="text-destructive focus:text-destructive"><Trash2 className="h-4 w-4" /> Delete</DropdownMenuItem>
@@ -97,7 +97,7 @@ export default function HarnessesPage() {
         : await createBlank.mutateAsync({ name: "New harness", agents: {}, routing: {}, roles: [], executor: "any",
                                           test_gate: true, max_review_rounds: 2, max_turns: 0, is_default: (harnesses ?? []).length === 0,
                                           description: null, instructions_markdown: null, allowed_tools: null, disallowed_tools: null })
-      router.push(`/harnesses/${created.id}`)
+      router.push(`/harnesses/edit?id=${created.id}`)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not create the harness")
     } finally {
@@ -150,7 +150,7 @@ export default function HarnessesPage() {
             <p className="font-medium text-foreground">How a run picks its harness</p>
             <ol className="mt-1.5 list-decimal space-y-0.5 pl-5">
               <li>The harness pinned to the workflow stage, if any (Workflows → stage → Harness).</li>
-              <li>Otherwise the organization's <b>default</b> harness.</li>
+              <li>Otherwise your <b>default</b> harness.</li>
               <li>Otherwise Gravel's built-in harness for the stage's role.</li>
             </ol>
             <p className="mt-2 inline-flex items-center gap-1"><Check className="h-3 w-3" /> Subagents and the Stop-hook test gate apply to the Claude Code executor; turn and tool limits too. Every executor gets the routing and instructions as plain markdown.</p>

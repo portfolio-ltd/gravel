@@ -4,10 +4,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from config import settings
 
-_connect_args: dict = {}
-if settings.is_sqlite:
-    # aiosqlite doesn't need check_same_thread, but WAL mode helps concurrency
-    _connect_args = {}
+# One writer at a time: a request that finds the database busy waits for it
+# (seconds) instead of failing with "database is locked"
+_connect_args: dict = {"timeout": 30} if settings.is_sqlite else {}
 
 engine = create_async_engine(
     settings.DATABASE_URL,

@@ -22,14 +22,12 @@ import { Pipeline, stagesFromWorkflow } from "@/components/workflow/Pipeline"
 import CodeGraphPanel from "@/components/graph/CodeGraphPanel"
 import TaskGraph from "@/components/graph/TaskGraph"
 import LinksPanel from "@/components/LinksPanel"
-import RunnerAccountSettings from "@/components/RunnerAccountSettings"
 import { useProjects, useProject, useDeleteProject, useAdvanceProject, useUpdateProject } from "@/hooks/useProjects"
 import { useWorkflows } from "@/hooks/useWorkflows"
 import { useTasks, useUpdateTask, useDeleteTask, useCreateTask } from "@/hooks/useTasks"
 import { useProjectSocket } from "@/hooks/useProjectSocket"
 import { useRunAgent, useUploadFile, useParseAgent } from "@/hooks/useAgent"
 import { useImportIssues, useMeta } from "@/hooks/useSdlc"
-import { useAuth } from "@/contexts/AuthContext"
 import { rememberProject } from "@/lib/recentProjects"
 import { cn, formatRelativeTime } from "@/lib/utils"
 import type { Project, ProjectDetail as ProjectDetailData, TaskStatus } from "@/types"
@@ -78,7 +76,7 @@ function WorkflowSettings({ project }: { project: Project }) {
       actions={<Link href="/workflows" className="text-xs font-medium text-primary hover:underline">Manage</Link>}
     >
       <Select value={project.workflow_id ?? ""} onChange={(e) => handleChange(e.target.value)} disabled={updateProject.isPending} aria-label="Workflow">
-        <option value="">Default pipeline (groom → build → test → deploy)</option>
+        <option value="">Default pipeline (groom → build → test)</option>
         {(workflows ?? []).map((wf) => <option key={wf.id} value={wf.id}>{wf.name}</option>)}
       </Select>
       {attached && <Pipeline stages={stagesFromWorkflow(attached.stages)} size="sm" className="mt-3" />}
@@ -140,7 +138,7 @@ function ModelSettings({ project }: { project: Project }) {
   return (
     <SectionCard
       title={<span className="inline-flex items-center gap-2"><Cpu className="h-4 w-4 text-muted-foreground" /> Model</span>}
-      description="Used by the in-process engineer and the PRD parser. Keys come from each user's Settings."
+      description="Used when Gravel runs stages with your API key, and by the PRD parser."
     >
       <Select value={project.default_model} onChange={(e) => handleChange(e.target.value)} disabled={updateProject.isPending} aria-label="Default model">
         {!known && <option value={project.default_model}>{project.default_model}</option>}
@@ -317,7 +315,6 @@ function AddTaskForm({ projectId }: { projectId: string }) {
 
 function ProjectRow({ project, selected, onSelect }: { project: Project; selected: boolean; onSelect: () => void }) {
   const deleteProject = useDeleteProject()
-  const { user } = useAuth()
 
   async function handleDelete() {
     if (!confirm(`Delete "${project.name}"? This cannot be undone.`)) return
@@ -347,25 +344,23 @@ function ProjectRow({ project, selected, onSelect }: { project: Project; selecte
           {project.issues_repo && <> · <Github className="inline h-2.5 w-2.5" /> {project.issues_repo}</>}
         </p>
       </button>
-      {(user?.role === "admin" || user?.role === "product") && (
-        <div className="absolute right-2 top-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                className="rounded p-1 text-muted-foreground opacity-100 transition-all hover:bg-muted sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100"
-                aria-label={`Actions for ${project.name}`}
-              >
-                <MoreHorizontal className="h-3.5 w-3.5" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-36">
-              <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={handleDelete}>
-                <Trash2 className="h-3.5 w-3.5" /> Delete
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      )}
+      <div className="absolute right-2 top-2">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              className="rounded p-1 text-muted-foreground opacity-100 transition-all hover:bg-muted sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100"
+              aria-label={`Actions for ${project.name}`}
+            >
+              <MoreHorizontal className="h-3.5 w-3.5" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-36">
+            <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={handleDelete}>
+              <Trash2 className="h-3.5 w-3.5" /> Delete
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
     </div>
   )
 }
@@ -378,7 +373,6 @@ function ProjectDetail({ projectId }: { projectId: string }) {
   const advanceProject = useAdvanceProject(projectId)
   const runAgent = useRunAgent()
   const { connected } = useProjectSocket(projectId)
-  const { user } = useAuth()
   const [taskView, setTaskView] = useState<"list" | "graph">("list")
 
   if (isLoading || !project) {
@@ -416,8 +410,8 @@ function ProjectDetail({ projectId }: { projectId: string }) {
     updateTask.mutate({ taskId, status }, { onError: (e) => toast.error(errorMessage(e, "Can't change status")) })
   }
 
-  const canRun = CAN_RUN[project.status] && (user?.role === "admin" || user?.role === "developer" || user?.role === "devops")
-  const canAdvance = CAN_ADVANCE[project.status] && (user?.role === "admin" || user?.role === "developer" || user?.role === "product")
+  const canRun = CAN_RUN[project.status]
+  const canAdvance = CAN_ADVANCE[project.status]
   const statusById = new Map(tasks.map((t) => [t.id, t.status]))
   const sortedTasks = [...tasks].sort((a, b) => a.position - b.position).map((t) => ({
     ...t,
@@ -499,7 +493,7 @@ function ProjectDetail({ projectId }: { projectId: string }) {
                   key={task.id}
                   task={task}
                   onStatusChange={handleStatusChange}
-                  onDelete={user?.role === "admin" || user?.role === "developer" ? (id) => deleteTask.mutate(id) : undefined}
+                  onDelete={(id) => deleteTask.mutate(id)}
                 />
               ))}
             </div>
@@ -520,7 +514,7 @@ function ProjectDetail({ projectId }: { projectId: string }) {
 
         <TabsContent value="changelog">
           {(project.changelog?.length ?? 0) === 0 ? (
-            <EmptyState title="No changelog entries yet" description="Completed stages and deployments are recorded here." />
+            <EmptyState title="No changelog entries yet" description="Completed stages are recorded here." />
           ) : (
             <div className="pl-2">
               {project.changelog.map((entry, i) => (
@@ -533,7 +527,6 @@ function ProjectDetail({ projectId }: { projectId: string }) {
         <TabsContent value="settings" className="space-y-4">
           <WorkflowSettings project={project} />
           <ModelSettings project={project} />
-          <RunnerAccountSettings project={project} />
           <RepoSettings key={`${project.repo_url}-${project.default_branch}`} project={project} />
         </TabsContent>
       </Tabs>

@@ -17,40 +17,29 @@ templates, and UI polish are all welcome.
 
 ## Development setup
 
-Prerequisites: Python 3.12, [uv](https://docs.astral.sh/uv/), Node 22, git,
-and Docker if you want real engineer runtimes.
+Prerequisites: Python 3.12 and [uv](https://docs.astral.sh/uv/), Node 22, Rust
+(`rustup`), and git.
 
 ```bash
-cp .env.example .env
-
-# API
-cd apps/api
-uv venv --python 3.12 .venv
-uv pip install --python .venv/bin/python -r requirements.txt ruff
-.venv/bin/alembic upgrade head && .venv/bin/python seed.py
-.venv/bin/uvicorn main:app --reload --port 8000
-
-# Web
-cd apps/web
-npm ci
-npm run dev
+make setup      # Python environments and Node packages
+make desktop    # build the UI and open the app from source
 ```
 
-Set `RUNTIME_MODE=simulated` to work without Docker; leave provider keys empty
-to use simulated engineer output.
+To work on the API or UI with hot reload, run them on their own:
+
+```bash
+make api        # http://127.0.0.1:47810, no token, data in ./.gravel-dev
+make web        # http://localhost:3000, talking to that API
+```
+
+Leave the engine on "API key" with no key saved to get sample output from
+every stage without calling a model.
 
 ## Checks (run before opening a PR)
 
 ```bash
-# API
-cd apps/api && .venv/bin/ruff check . && .venv/bin/python -m pytest -q
-
-# Runtime
-cd apps/runtime && uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e ".[test]" \
-  && .venv/bin/python -m pytest -q
-
-# Web
-cd apps/web && npx tsc --noEmit && npm run lint && npm test
+make lint
+make test       # API, runner, web and desktop shell
 ```
 
 CI runs the same checks plus a production web build.
@@ -81,16 +70,13 @@ CI runs the same checks plus a production web build.
 ## Releases
 
 Gravel follows [Semantic Versioning](https://semver.org/); before 1.0, minor
-versions may contain breaking changes. To cut a release, a maintainer:
-
-1. moves the `[Unreleased]` entries in [CHANGELOG.md](CHANGELOG.md) under the
-   new version and bumps the version in `apps/web/package.json`,
-   `apps/api/main.py` and `apps/runtime/pyproject.toml`;
-2. merges that change, then tags it: `git tag v0.2.0 && git push origin v0.2.0`.
-
-The tag triggers the release workflow, which publishes multi-arch
-(amd64/arm64) images to `ghcr.io/portfolio-ltd/gravel-{api,web,engineer}` and
-creates a GitHub release with generated notes.
+versions may contain breaking changes. To cut a release, a maintainer moves the
+`[Unreleased]` entries in [CHANGELOG.md](CHANGELOG.md) under the new version,
+bumps the version in `apps/desktop/src-tauri/tauri.conf.json`,
+`apps/desktop/src-tauri/Cargo.toml`, `apps/desktop/package.json`,
+`apps/web/package.json`, `apps/api/main.py` and `apps/runtime/pyproject.toml`,
+merges that change and tags it. Installers are built with `make dist` on each
+platform and attached to the GitHub release.
 
 ## Proposing a stage role or workflow template
 

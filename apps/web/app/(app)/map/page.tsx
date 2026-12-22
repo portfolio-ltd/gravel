@@ -127,7 +127,7 @@ function KnowledgeMapPage() {
         actions={
           <>
             <Select value={projectId} onChange={(e) => { setProjectId(e.target.value); setSelected(null) }} aria-label="Scope to a project" className="h-8 w-48 text-xs">
-              <option value="">Whole organization</option>
+              <option value="">All projects</option>
               {(projects ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Select>
             <Button size="sm" variant="outline" onClick={exportVault} disabled={exporting || !data || data.nodes.length === 0}>

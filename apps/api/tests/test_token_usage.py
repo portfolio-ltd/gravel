@@ -1,12 +1,11 @@
-"""Token ledger: runtime self-reporting, summaries, metrics."""
+"""Token ledger: what runners report, summaries, metrics."""
 from httpx import AsyncClient
+
+from tests.conftest import start_runner
 
 
 async def _launch(client: AsyncClient, headers: dict) -> dict:
-    resp = await client.post("/api/engineers", json={"name": "Token Runner", "template": "fullstack"}, headers=headers)
-    eng = resp.json()
-    resp = await client.post(f"/api/engineers/{eng['id']}/launch", headers=headers)
-    return {"Authorization": f"Bearer {resp.json()['runtime_token']}"}
+    return (await start_runner(client, headers, name="Token Runner"))[1]
 
 
 async def test_runtime_outcome_records_usage(client: AsyncClient, auth_headers: dict, project: dict):
@@ -26,11 +25,11 @@ async def test_runtime_outcome_records_usage(client: AsyncClient, auth_headers: 
     }, headers=rt)
     assert resp.status_code == 200, resp.text
 
-    # Task summary: 10k in / 2k out, cost from the price map (3.00/15.00 per 1M)
+    # Task summary: 10k in / 2k out. The runner works on your AI CLI sign-in, so no cost is charged here
     summary = (await client.get(f"/api/tasks/{task_id}/token-summary", headers=auth_headers)).json()
     assert summary["tokens_in"] == 10_000
     assert summary["tokens_out"] == 2_000
-    assert abs(summary["cost_usd"] - (10_000 * 3.0 + 2_000 * 15.0) / 1_000_000) < 1e-6
+    assert summary["cost_usd"] == 0
     assert summary["calls"] == 1
 
     # Project + metrics roll it up
@@ -38,11 +37,11 @@ async def test_runtime_outcome_records_usage(client: AsyncClient, auth_headers: 
     assert proj["tokens_in"] == 10_000
     metrics = (await client.get("/api/overview/metrics", headers=auth_headers)).json()
     assert metrics["total_tokens"] == 12_000
-    assert metrics["total_cost_usd"] > 0
+    assert metrics["total_cost_usd"] == 0
 
 
 async def test_outcome_without_usage_still_works(client: AsyncClient, auth_headers: dict, project: dict):
-    """Old runtimes that omit the usage fields keep working."""
+    """A runner that reports no usage is fine."""
     pid = project["id"]
     resp = await client.post(f"/api/projects/{pid}/tasks", json={"title": "Free", "position": 0}, headers=auth_headers)
     task_id = resp.json()["id"]

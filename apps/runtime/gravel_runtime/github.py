@@ -11,8 +11,7 @@ API = "https://api.github.com"
 
 def _repo_slug(repo_url: str) -> str:
     path = repo_url.rstrip("/")
-    if path.endswith(".git"):
-        path = path[:-4]
+    path = path.removesuffix(".git")
     return "/".join(path.split("github.com/")[-1].split("/")[:2])
 
 

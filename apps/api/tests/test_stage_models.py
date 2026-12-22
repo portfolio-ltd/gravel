@@ -11,6 +11,7 @@ from models.token_usage import TokenUsage
 from services import agent as agent_svc
 from services.llm import LLMResult, provider_for_model, resolve_model
 from services.token_usage import estimate_cost
+from tests.conftest import start_runner
 
 
 def test_resolve_model_precedence():
@@ -87,12 +88,10 @@ async def test_runtime_poll_carries_stage_model_and_usage_rolls_up(client: Async
     resp = await client.post(f"/api/projects/{pid}/tasks", json={"title": "Costed", "position": 0}, headers=auth_headers)
     task_id = resp.json()["id"]
 
-    resp = await client.post("/api/engineers", json={
-        "name": "Sonnet Sam", "template": "fullstack",
-        "model_provider": "anthropic", "model_name": "claude-sonnet-4-6",
-    }, headers=auth_headers)
-    resp = await client.post(f"/api/engineers/{resp.json()['id']}/launch", headers=auth_headers)
-    rt = {"Authorization": f"Bearer {resp.json()['runtime_token']}"}
+    registration, rt = await start_runner(client, auth_headers, name="Sonnet Sam")
+    resp = await client.patch(f"/api/engineers/{registration['engineer_id']}",
+                              json={"model_name": "claude-sonnet-4-6"}, headers=auth_headers)
+    assert resp.status_code == 200, resp.text
     await client.post(f"/api/agent/run/{pid}", headers=auth_headers)
 
     # Analyze: the stage's own model wins over the engineer's
@@ -120,16 +119,16 @@ async def test_runtime_poll_carries_stage_model_and_usage_rolls_up(client: Async
     sonnet = estimate_cost("claude-sonnet-4-6", 20_000, 4_000)
     assert haiku != sonnet
     by_model = await _usage_by_model(task_id)
-    assert set(by_model) == {"claude-haiku-5-5", "claude-sonnet-4-6"}
-    assert abs(by_model["claude-haiku-5-5"][2] - haiku) < 1e-9
-    assert abs(by_model["claude-sonnet-4-6"][2] - sonnet) < 1e-9
+    # Recorded per model; a runner's usage is on your AI CLI sign-in, so it carries no cost
+    assert set(by_model) == {"runner/claude-haiku-5-5", "runner/claude-sonnet-4-6"}
+    assert by_model["runner/claude-haiku-5-5"][2] == 0 and by_model["runner/claude-sonnet-4-6"][2] == 0
 
     summary = (await client.get(f"/api/tasks/{task_id}/token-summary", headers=auth_headers)).json()
     assert summary["calls"] == 2
     assert summary["tokens_in"] == 120_000 and summary["tokens_out"] == 14_000
-    assert abs(summary["cost_usd"] - round(haiku + sonnet, 4)) < 1e-6
+    assert summary["cost_usd"] == 0
     proj = (await client.get(f"/api/projects/{pid}/token-summary", headers=auth_headers)).json()
-    assert proj["calls"] == 2 and abs(proj["cost_usd"] - summary["cost_usd"]) < 1e-6
+    assert proj["calls"] == 2 and proj["cost_usd"] == 0
 
 
 async def test_in_process_executor_uses_stage_model(client: AsyncClient, auth_headers: dict, monkeypatch):

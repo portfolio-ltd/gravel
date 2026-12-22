@@ -17,7 +17,7 @@ run is wrapped before an agent executes it.
 A run picks its harness as follows:
 
 1. The harness **pinned to the workflow stage** (Workflows → stage → Harness).
-2. Otherwise the organization's **default** harness (Harnesses → Make default).
+2. Otherwise your **default** harness (Harnesses → Make default).
 3. Otherwise Gravel's **built-in** harness for the stage's role
    (`apps/api/services/subagents.py`): explorer for the thinking stages;
    explorer, parallel implementers, test runner and fresh-context reviewer for
@@ -80,7 +80,7 @@ The runtime applies `harness.json` on top of its own environment:
   lower it.
 - `GRAVEL_CLAUDE_SUBAGENTS=false` / `GRAVEL_CLAUDE_TEST_GATE=false` turn those
   parts off regardless of the harness.
-- The opencode and single-LLM executors read the markdown files only.
+- The Codex executor and API-key runs read the markdown files only.
 
 ## API
 

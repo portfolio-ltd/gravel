@@ -36,7 +36,7 @@ export default function NewWorkflowPage() {
     try {
       const wf = await fromTemplate.mutateAsync({ template_key: key, name: name.trim() || undefined })
       toast.success(`Created “${wf.name}”`)
-      router.push(`/workflows/${wf.id}`)
+      router.push(`/workflows/edit?id=${wf.id}`)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to create workflow")
     } finally {
@@ -52,7 +52,7 @@ export default function NewWorkflowPage() {
         stages: stages.filter((s) => s.name.trim()).map((s) => ({ name: s.name.trim(), role: s.role })),
       })
       toast.success("Workflow created — configure the stages next")
-      router.push(`/workflows/${wf.id}`)
+      router.push(`/workflows/edit?id=${wf.id}`)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to create workflow")
     }

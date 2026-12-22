@@ -1,27 +1,22 @@
 "use client"
 
 import { useState } from "react"
-import { AlertTriangle, ArrowUpRight, Eye, EyeOff, Info, Link2, Loader2, Lock, Plug, Plus, Search, ShieldCheck, Unplug } from "lucide-react"
+import { AlertTriangle, ArrowUpRight, Eye, EyeOff, Info, Link2, Loader2, Lock, Plug, Plus, ShieldCheck, Unplug } from "lucide-react"
 import { toast } from "sonner"
-import {
-  useCreateDeployEnvironment, useCreateGitIntegration, useDeleteDeployEnvironment, useDeleteGitIntegration,
-  useDeployEnvironments, useGitIntegrations, useUpdateDeployEnvironment, useUpdateGitIntegration,
-} from "@/hooks/useIntegrations"
+import { useCreateGitIntegration, useDeleteGitIntegration, useGitIntegrations, useUpdateGitIntegration } from "@/hooks/useIntegrations"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown"
-import { Field, Input, Segmented, Switch } from "@/components/ui/form"
+import { Field, Input, Switch } from "@/components/ui/form"
 import { Page, PageHeader } from "@/components/ui/page"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { HelpHint, Tooltip } from "@/components/ui/tooltip"
 import { apiFetch } from "@/lib/api"
 import {
-  CATEGORIES, PROVIDERS, RISK_LABEL, buildItems, filterItems, healthOf,
-  type Capability, type Health, type IntegrationCategory, type IntegrationItem, type ProviderInfo, type Risk,
+  PROVIDERS, RISK_LABEL, buildItems, healthOf,
+  type Capability, type Health, type IntegrationItem, type ProviderInfo, type Risk,
 } from "@/lib/integrations"
 import { cn, formatRelativeTime } from "@/lib/utils"
-import type { DeployProvider, GitProvider } from "@/types"
 
 type Connected = Exclude<IntegrationItem, { type: "available" }>
 
@@ -40,9 +35,9 @@ function Logo({ provider, size = "md" }: { provider: ProviderInfo; size?: "sm" |
 }
 
 const HEALTH: Record<Health, { label: string; className: string; tip: string }> = {
-  connected: { label: "Connected", className: "border-success/30 bg-success/10 text-success", tip: "Active, with a stored credential." },
-  disabled: { label: "Disabled", className: "border-border bg-muted text-muted-foreground", tip: "Kept, but engineers don't receive it while disabled." },
-  incomplete: { label: "Needs credential", className: "border-warning/40 bg-warning/10 text-warning", tip: "Saved without a token or config — add one in Settings." },
+  connected: { label: "Connected", className: "border-success/30 bg-success/10 text-success", tip: "Active, with a stored token." },
+  disabled: { label: "Disabled", className: "border-border bg-muted text-muted-foreground", tip: "Kept, but Gravel doesn't use it while disabled." },
+  incomplete: { label: "Needs credential", className: "border-warning/40 bg-warning/10 text-warning", tip: "Saved without a token. Add one under Manage → Settings." },
 }
 
 function StatusPill({ health }: { health: Health }) {
@@ -59,15 +54,13 @@ const RISK_CLASS: Record<Risk, string> = {
   medium: "border-warning/30 bg-warning/10 text-warning",
   high: "border-destructive/30 bg-destructive/10 text-destructive",
   never: "border-border bg-muted text-muted-foreground",
-  stored: "border-border bg-muted text-muted-foreground",
 }
 
 const RISK_TIP: Record<Risk, string> = {
   low: "Reads only; nothing changes outside Gravel.",
   medium: "Writes, but to places a person reviews (a branch, a pull request).",
-  high: "Can change live systems. Scope the credential tightly.",
+  high: "Can change live systems. Scope the token tightly.",
   never: "Gravel never does this.",
-  stored: "Kept encrypted for your engineers; Gravel's automation doesn't use it yet.",
 }
 
 function CapabilityList({ capabilities }: { capabilities: Capability[] }) {
@@ -77,7 +70,7 @@ function CapabilityList({ capabilities }: { capabilities: Capability[] }) {
         <li key={c.key} className="flex items-center gap-3 px-3 py-2">
           <div className="min-w-0 flex-1">
             <p className="text-sm">{c.label}</p>
-            {c.key !== "stored" && <p className="font-mono text-[10px] text-muted-foreground">{c.key}</p>}
+            <p className="font-mono text-[10px] text-muted-foreground">{c.key}</p>
           </div>
           {c.note && <span className="hidden text-[11px] text-muted-foreground sm:inline">{c.note}</span>}
           <Tooltip content={RISK_TIP[c.risk]}>
@@ -106,19 +99,15 @@ function SecretInput({ value, onChange, placeholder, label }: { value: string; o
 // ── Connect dialog ───────────────────────────────────────────────────────────
 
 function ConnectDialog({ provider, onClose }: { provider: ProviderInfo | null; onClose: () => void }) {
-  const createGit = useCreateGitIntegration()
-  const createDeploy = useCreateDeployEnvironment()
+  const create = useCreateGitIntegration()
   const [name, setName] = useState("")
   const [token, setToken] = useState("")
-  const [baseUrl, setBaseUrl] = useState("")
   const [branch, setBranch] = useState("main")
-  const [region, setRegion] = useState("")
-  const [fields, setFields] = useState<Record<string, string>>({})
-  const pending = createGit.isPending || createDeploy.isPending
+  const pending = create.isPending
 
   function close() {
     if (pending) return
-    setName(""); setToken(""); setBaseUrl(""); setBranch("main"); setRegion(""); setFields({})
+    setName(""); setToken(""); setBranch("main")
     onClose()
   }
 
@@ -126,18 +115,10 @@ function ConnectDialog({ provider, onClose }: { provider: ProviderInfo | null; o
     e.preventDefault()
     if (!provider) return
     try {
-      if (provider.kind === "git") {
-        await createGit.mutateAsync({
-          provider: provider.id as GitProvider, name: name.trim() || provider.label, access_token: token || undefined,
-          base_url: provider.needsBaseUrl ? baseUrl : undefined, default_branch: branch || "main",
-        })
-      } else {
-        const config = Object.fromEntries(Object.entries(fields).filter(([, v]) => v.trim()))
-        await createDeploy.mutateAsync({
-          provider: provider.id as DeployProvider, name: name.trim() || "production", region: region || undefined,
-          config: Object.keys(config).length ? config : undefined,
-        })
-      }
+      await create.mutateAsync({
+        provider: provider.id, name: name.trim() || provider.label, access_token: token || undefined,
+        default_branch: branch || "main",
+      })
       toast.success(`${provider.label} connected`)
       close()
     } catch (err) {
@@ -153,9 +134,7 @@ function ConnectDialog({ provider, onClose }: { provider: ProviderInfo | null; o
             <DialogHeader>
               <DialogTitle>Connect {provider.label}</DialogTitle>
               <DialogDescription>
-                Gravel keeps the credential encrypted at rest and never shows it again. {provider.active
-                  ? "Only engineers that need it receive it, inside their runtime."
-                  : "Gravel's automation doesn't use it yet; it's kept for your engineers."}
+                Gravel keeps the token encrypted in your data folder and never shows it again.
               </DialogDescription>
             </DialogHeader>
             <div className="flex items-center gap-2" aria-hidden>
@@ -164,41 +143,19 @@ function ConnectDialog({ provider, onClose }: { provider: ProviderInfo | null; o
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary"><ShieldCheck className="h-4 w-4" /></span>
             </div>
             <form onSubmit={submit} className="space-y-3">
-              <Field label={provider.kind === "git" ? "Display name" : "Environment name"}>
-                <Input autoFocus value={name} onChange={(e) => setName(e.target.value)}
-                  placeholder={provider.kind === "git" ? `${provider.label} — my org` : "production"} />
+              <Field label="Display name">
+                <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={`${provider.label} — personal`} />
               </Field>
-              {provider.kind === "git" ? (
-                <>
-                  {provider.needsBaseUrl && (
-                    <Field label="Base URL"><Input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://git.example.com" /></Field>
-                  )}
-                  <Field label="Personal access token" hint="Grant repository read/write and pull requests; nothing more is needed.">
-                    <SecretInput label="Personal access token" value={token} onChange={setToken} placeholder={provider.tokenPlaceholder ?? ""} />
-                  </Field>
-                  <Field label="Default branch"><Input value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="main" /></Field>
-                </>
-              ) : (
-                <>
-                  {provider.id !== "custom" && (
-                    <Field label="Region"><Input value={region} onChange={(e) => setRegion(e.target.value)}
-                      placeholder={provider.id === "aws" ? "us-east-1" : provider.id === "gcp" ? "us-central1" : "eastus"} /></Field>
-                  )}
-                  {provider.fields?.map((f) => (
-                    <Field key={f.key} label={f.label}>
-                      {f.secret
-                        ? <SecretInput label={f.label} value={fields[f.key] ?? ""} onChange={(v) => setFields((x) => ({ ...x, [f.key]: v }))} placeholder={f.placeholder} />
-                        : <Input value={fields[f.key] ?? ""} onChange={(e) => setFields((x) => ({ ...x, [f.key]: e.target.value }))} placeholder={f.placeholder} />}
-                    </Field>
-                  ))}
-                </>
-              )}
+              <Field label="Personal access token" hint="Grant repository read/write and pull requests; nothing more is needed.">
+                <SecretInput label="Personal access token" value={token} onChange={setToken} placeholder={provider.tokenPlaceholder ?? ""} />
+              </Field>
+              <Field label="Default branch"><Input value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="main" /></Field>
               <div>
                 <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">What engineers may do</p>
                 <CapabilityList capabilities={provider.capabilities} />
               </div>
               <p className="flex items-start gap-2 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
-                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Disconnecting later deletes the stored credential at once.
+                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Disconnecting later deletes the stored token at once.
               </p>
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="outline" size="sm" onClick={close}>Cancel</Button>
@@ -216,28 +173,21 @@ function ConnectDialog({ provider, onClose }: { provider: ProviderInfo | null; o
 
 // ── Disconnect dialog ────────────────────────────────────────────────────────
 
+const DISCONNECT_IMPACT = [
+  "Importing GitHub issues and mapping private repositories stop unless another GitHub connection is active.",
+  "The stored token is deleted. Revoke it in GitHub too if it was shared.",
+]
+
 function DisconnectDialog({ item, onClose, onDone }: { item: Connected | null; onClose: () => void; onDone: () => void }) {
-  const delGit = useDeleteGitIntegration()
-  const delDeploy = useDeleteDeployEnvironment()
+  const del = useDeleteGitIntegration()
   const [typed, setTyped] = useState("")
-  const pending = delGit.isPending || delDeploy.isPending
+  const pending = del.isPending
   if (!item) return null
-  const label = item.provider.label
-  const impact = item.type === "git"
-    ? (item.provider.id === "github"
-      ? ["Engineers launched from now on won't get GitHub access (running containers keep it until restarted).",
-        "Importing GitHub issues as tasks stops unless another GitHub connection is active.",
-        "The stored token is deleted. Revoke it in GitHub too if it was shared."]
-      : ["The stored token is deleted."])
-    : (item.provider.id === "aws"
-      ? ["Engineers launched from now on won't get these AWS credentials.", "Deploys through this environment stop.", "The stored credentials are deleted."]
-      : ["The stored credentials are deleted."])
 
   async function confirm() {
     if (!item) return
     try {
-      if (item.type === "git") await delGit.mutateAsync(item.row.id)
-      else await delDeploy.mutateAsync(item.row.id)
+      await del.mutateAsync(item.row.id)
       toast.success(`${item.row.name} disconnected`)
       setTyped("")
       onDone()
@@ -254,12 +204,12 @@ function DisconnectDialog({ item, onClose, onDone }: { item: Connected | null; o
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-destructive/10 text-destructive"><Unplug className="h-4 w-4" /></span>
             Disconnect {item.row.name}?
           </DialogTitle>
-          <DialogDescription>Gravel deletes this {label} connection right away.</DialogDescription>
+          <DialogDescription>Gravel deletes this {item.provider.label} connection right away.</DialogDescription>
         </DialogHeader>
         <div className="rounded-lg border bg-muted/40 p-3">
           <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Impact</p>
           <ul className="space-y-1.5 text-sm">
-            {impact.map((t) => <li key={t} className="flex gap-2"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" /> {t}</li>)}
+            {DISCONNECT_IMPACT.map((t) => <li key={t} className="flex gap-2"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" /> {t}</li>)}
           </ul>
         </div>
         <Field label={`Type ${item.row.name} to confirm`}>
@@ -321,29 +271,24 @@ function TestConnection({ item }: { item: Extract<IntegrationItem, { type: "git"
 }
 
 function DetailSheet({ item, onClose, onDisconnect }: { item: Connected | null; onClose: () => void; onDisconnect: (i: Connected) => void }) {
-  const updateGit = useUpdateGitIntegration()
-  const updateDeploy = useUpdateDeployEnvironment()
+  const update = useUpdateGitIntegration()
   const [name, setName] = useState("")
   const [secret, setSecret] = useState("")
-  const [branchOrRegion, setBranchOrRegion] = useState("")
+  const [branch, setBranch] = useState("")
   const [lastKey, setLastKey] = useState<string | null>(null)
   if (item && item.key !== lastKey) {
     setLastKey(item.key)
     setName(item.row.name)
     setSecret("")
-    setBranchOrRegion(item.type === "git" ? item.row.default_branch : item.row.region ?? "")
+    setBranch(item.row.default_branch)
   }
-  const pending = updateGit.isPending || updateDeploy.isPending
+  const pending = update.isPending
 
   async function save() {
     if (!item) return
     try {
-      if (item.type === "git") {
-        await updateGit.mutateAsync({ id: item.row.id, name: name.trim() || item.row.name, ...(secret ? { access_token: secret } : {}),
-          ...(branchOrRegion.trim() && branchOrRegion !== item.row.default_branch ? { default_branch: branchOrRegion.trim() } : {}) })
-      } else {
-        await updateDeploy.mutateAsync({ id: item.row.id, name: name.trim() || item.row.name, region: branchOrRegion.trim() || undefined })
-      }
+      await update.mutateAsync({ id: item.row.id, name: name.trim() || item.row.name, ...(secret ? { access_token: secret } : {}),
+        ...(branch.trim() && branch !== item.row.default_branch ? { default_branch: branch.trim() } : {}) })
       setSecret("")
       toast.success("Changes saved")
     } catch (e) {
@@ -354,8 +299,7 @@ function DetailSheet({ item, onClose, onDisconnect }: { item: Connected | null; 
   async function toggle(active: boolean) {
     if (!item) return
     try {
-      if (item.type === "git") await updateGit.mutateAsync({ id: item.row.id, is_active: active })
-      else await updateDeploy.mutateAsync({ id: item.row.id, is_active: active })
+      await update.mutateAsync({ id: item.row.id, is_active: active })
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to update")
     }
@@ -389,17 +333,15 @@ function DetailSheet({ item, onClose, onDisconnect }: { item: Connected | null; 
                 <TabsContent value="overview" className="mt-4 space-y-4">
                   <div className="grid grid-cols-3 gap-2">
                     <Stat label="Status" value={HEALTH[healthOf(item)!].label} />
-                    {item.type === "git"
-                      ? <Stat label="Default branch" value={item.row.default_branch} hint="Engineers branch from and open pull requests against this branch." />
-                      : <Stat label="Region" value={item.row.region ?? "—"} />}
-                    <Stat label="Credential" value={(item.type === "git" ? item.row.has_token : item.row.has_config) ? "Stored" : "Missing"}
-                      hint="Encrypted at rest. The UI never shows it again; replace it in Settings." />
+                    <Stat label="Default branch" value={item.row.default_branch} hint="Engineers branch from and open pull requests against this branch." />
+                    <Stat label="Token" value={item.row.has_token ? "Stored" : "Missing"}
+                      hint="Encrypted in your data folder. The app never shows it again; replace it in Settings." />
                   </div>
                   <div>
                     <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">What Gravel does with it</p>
                     <p className="text-sm text-muted-foreground">{item.provider.usage}</p>
                   </div>
-                  {item.type === "git" && item.provider.id === "github" && <TestConnection item={item} />}
+                  <TestConnection item={item} />
                 </TabsContent>
 
                 <TabsContent value="access" className="mt-4 space-y-3">
@@ -407,7 +349,7 @@ function DetailSheet({ item, onClose, onDisconnect }: { item: Connected | null; 
                   <CapabilityList capabilities={item.provider.capabilities} />
                   <p className="flex items-start gap-2 text-xs text-muted-foreground">
                     <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    Gravel uses the credential only for the actions above. What the provider itself allows depends on the token’s
+                    Gravel uses the token only for the actions above. What GitHub itself allows depends on the token’s
                     own scopes — grant the least it needs.
                   </p>
                 </TabsContent>
@@ -416,19 +358,15 @@ function DetailSheet({ item, onClose, onDisconnect }: { item: Connected | null; 
                   <div className="flex items-start justify-between gap-3 rounded-lg border bg-muted/20 px-3 py-2.5">
                     <div>
                       <p className="text-sm font-medium">Active</p>
-                      <p className="text-[11px] text-muted-foreground">Off keeps it stored, but engineers launched while it’s off don’t receive it.</p>
+                      <p className="text-[11px] text-muted-foreground">Off keeps the token stored, but Gravel doesn’t use it.</p>
                     </div>
                     <Switch checked={item.row.is_active} onChange={toggle} label="Active" className="mt-0.5" />
                   </div>
                   <Field label="Display name"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
-                  <Field label={item.type === "git" ? "Default branch" : "Region"}>
-                    <Input value={branchOrRegion} onChange={(e) => setBranchOrRegion(e.target.value)} />
+                  <Field label="Default branch"><Input value={branch} onChange={(e) => setBranch(e.target.value)} /></Field>
+                  <Field label="Replace token" hint="Leave empty to keep the current one.">
+                    <SecretInput label="New token" value={secret} onChange={setSecret} placeholder={item.provider.tokenPlaceholder ?? "New token"} />
                   </Field>
-                  {item.type === "git" && (
-                    <Field label="Replace token" hint="Leave empty to keep the current one.">
-                      <SecretInput label="New token" value={secret} onChange={setSecret} placeholder={item.provider.tokenPlaceholder ?? "New token"} />
-                    </Field>
-                  )}
                 </TabsContent>
               </div>
             </Tabs>
@@ -460,29 +398,20 @@ function IntegrationCard({ item, onManage, onConnect }: { item: IntegrationItem;
         <Logo provider={p} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{item.type === "available" ? p.label : item.row.name}</p>
-          <p className="text-xs text-muted-foreground">{item.type === "available" ? p.category : `${p.label} · ${p.category}`}</p>
+          <p className="text-xs text-muted-foreground">{item.type === "available" ? "Not connected" : p.label}</p>
         </div>
-        {health ? <StatusPill health={health} /> : (
-          !p.active && (
-            <Tooltip content={RISK_TIP.stored}>
-              <span tabIndex={0} className="shrink-0 rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground">Storage only</span>
-            </Tooltip>
-          )
-        )}
+        {health && <StatusPill health={health} />}
       </div>
       <p className="mt-3 line-clamp-2 flex-1 text-xs text-muted-foreground">{p.blurb}</p>
       <div className="mt-3 flex items-center justify-between border-t pt-2.5 text-xs">
         {item.type === "available" ? (
           <>
-            <span className="text-muted-foreground">{p.active ? "Used by Gravel’s engineers" : "Kept for your engineers"}</span>
+            <span className="text-muted-foreground">Optional</span>
             <Button size="sm" variant="outline" className="h-7" onClick={() => onConnect(p)}><Link2 className="h-3 w-3" /> Connect</Button>
           </>
         ) : (
           <>
-            <span className="truncate text-muted-foreground">
-              {item.type === "git" ? `branch ${item.row.default_branch}` : item.row.region ? `region ${item.row.region}` : "no region"}
-              {" · "}added {formatRelativeTime(item.row.created_at)}
-            </span>
+            <span className="truncate text-muted-foreground">branch {item.row.default_branch} · added {formatRelativeTime(item.row.created_at)}</span>
             <button onClick={() => onManage(item)} className="inline-flex shrink-0 items-center gap-0.5 font-medium hover:text-primary">
               Manage <ArrowUpRight className="h-3 w-3" />
             </button>
@@ -496,20 +425,13 @@ function IntegrationCard({ item, onManage, onConnect }: { item: IntegrationItem;
 // ── Page ─────────────────────────────────────────────────────────────────────
 
 export default function IntegrationsPage() {
-  const { data: git, isLoading: gitLoading } = useGitIntegrations()
-  const { data: deploy, isLoading: deployLoading } = useDeployEnvironments()
-  const [status, setStatus] = useState<"all" | "connected" | "available">("all")
-  const [category, setCategory] = useState<IntegrationCategory | "all">("all")
-  const [query, setQuery] = useState("")
+  const { data: git, isLoading } = useGitIntegrations()
   const [connecting, setConnecting] = useState<ProviderInfo | null>(null)
   const [managing, setManaging] = useState<string | null>(null)
   const [disconnecting, setDisconnecting] = useState<Connected | null>(null)
 
-  const items = buildItems(git ?? [], deploy ?? [])
-  const connectedCount = items.filter((i) => i.type !== "available").length
-  const shown = filterItems(items, { status, category, query })
+  const items = buildItems(git ?? [])
   const managed = items.find((i) => i.key === managing) as Connected | undefined
-  const loading = gitLoading || deployLoading
 
   return (
     <Page>
@@ -517,69 +439,20 @@ export default function IntegrationsPage() {
         icon={<Plug className="h-4 w-4" />}
         title="Integrations"
         help="integration"
-        description="Connect the services your engineers work with, and see exactly what they may do with each."
-        actions={
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="sm"><Plus className="h-3.5 w-3.5" /> Connect</Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              {CATEGORIES.map((c, i) => (
-                <div key={c}>
-                  {i > 0 && <DropdownMenuSeparator />}
-                  <DropdownMenuLabel>{c}</DropdownMenuLabel>
-                  {PROVIDERS.filter((p) => p.category === c).map((p) => (
-                    <DropdownMenuItem key={p.id} onClick={() => setConnecting(p)}>
-                      <Logo provider={p} size="sm" /> {p.label}
-                    </DropdownMenuItem>
-                  ))}
-                </div>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        }
+        description="Connect GitHub to import issues and work on private repositories, and see exactly what engineers may do with it."
+        actions={<Button size="sm" onClick={() => setConnecting(PROVIDERS[0])}><Plus className="h-3.5 w-3.5" /> Connect GitHub</Button>}
       />
 
-      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
-          {(["all", ...CATEGORIES] as const).map((c) => (
-            <button key={c} onClick={() => setCategory(c)}
-              className={cn("shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-                category === c ? "border-foreground bg-foreground text-background" : "bg-background text-muted-foreground hover:text-foreground")}>
-              {c === "all" ? "All categories" : c}
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <Segmented
-            size="sm"
-            value={status}
-            onChange={setStatus}
-            options={[
-              { value: "all", label: <>All <span className="text-muted-foreground">{items.length}</span></> },
-              { value: "connected", label: <>Connected <span className="text-muted-foreground">{connectedCount}</span></> },
-              { value: "available", label: <>Available <span className="text-muted-foreground">{items.length - connectedCount}</span></> },
-            ]}
-          />
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search integrations" aria-label="Search integrations" className="h-8 pl-8 text-xs sm:w-52" />
-          </div>
-        </div>
-      </div>
-
-      {loading ? (
+      {isLoading ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => <div key={i} className="surface h-40 animate-pulse bg-muted/40" />)}
+          {[0, 1].map((i) => <div key={i} className="surface h-40 animate-pulse bg-muted/40" />)}
         </div>
-      ) : shown.length ? (
+      ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {shown.map((item) => (
+          {items.map((item) => (
             <IntegrationCard key={item.key} item={item} onManage={(i) => setManaging(i.key)} onConnect={setConnecting} />
           ))}
         </div>
-      ) : (
-        <p className="rounded-xl border border-dashed py-12 text-center text-sm text-muted-foreground">Nothing matches — clear the search or pick another filter.</p>
       )}
 
       <div className="surface mt-6 flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
@@ -587,13 +460,13 @@ export default function IntegrationsPage() {
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold">How credentials are handled</p>
           <p className="text-xs text-muted-foreground">
-            Encrypted at rest and never shown again. Docker engineers receive an active GitHub token and AWS keys as environment
-            variables when they launch; local runners use your own machine’s credentials instead.
+            Stored encrypted in your data folder and never shown again. The runner clones, pushes and opens pull requests
+            with the git and gh sign-in already on this computer.
           </p>
         </div>
-        <a href="https://github.com/portfolio-ltd/gravel/blob/main/docs/self-hosting.md" target="_blank" rel="noreferrer"
+        <a href="https://github.com/portfolio-ltd/gravel/blob/main/SECURITY.md" target="_blank" rel="noreferrer"
           className="inline-flex shrink-0 items-center gap-1 text-xs font-medium hover:text-primary">
-          Read the docs <ArrowUpRight className="h-3 w-3" />
+          Read more <ArrowUpRight className="h-3 w-3" />
         </a>
       </div>
 

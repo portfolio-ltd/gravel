@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 
 from db.base import new_uuid
-from dependencies import DB, AdminOrg, CurrentOrg, CurrentUser
+from dependencies import DB, CurrentOrg, CurrentUser
 from models.organization import Organization
 from models.tag import Tag
 from models.task import Task
@@ -28,7 +28,7 @@ async def list_tags(current_user: CurrentUser, org: CurrentOrg, db: DB):
 
 
 @router.post("/tags", response_model=TagOut, status_code=201)
-async def create_tag(body: TagCreate, current_user: CurrentUser, org: AdminOrg, db: DB):
+async def create_tag(body: TagCreate, current_user: CurrentUser, org: CurrentOrg, db: DB):
     dup = (await db.execute(
         select(Tag.id).where(Tag.organization_id == org.id, Tag.name == body.name)
     )).scalar_one_or_none()
@@ -41,7 +41,7 @@ async def create_tag(body: TagCreate, current_user: CurrentUser, org: AdminOrg, 
 
 
 @router.patch("/tags/{tag_id}", response_model=TagOut)
-async def update_tag(tag_id: str, body: TagUpdate, current_user: CurrentUser, org: AdminOrg, db: DB):
+async def update_tag(tag_id: str, body: TagUpdate, current_user: CurrentUser, org: CurrentOrg, db: DB):
     tag = await _org_tag_or_404(db, tag_id, org)
     if body.name is not None and body.name != tag.name:
         dup = (await db.execute(
@@ -57,7 +57,7 @@ async def update_tag(tag_id: str, body: TagUpdate, current_user: CurrentUser, or
 
 
 @router.delete("/tags/{tag_id}", status_code=204)
-async def delete_tag(tag_id: str, current_user: CurrentUser, org: AdminOrg, db: DB):
+async def delete_tag(tag_id: str, current_user: CurrentUser, org: CurrentOrg, db: DB):
     tag = await _org_tag_or_404(db, tag_id, org)
     await db.delete(tag)  # join rows cascade at the DB level
     await db.flush()

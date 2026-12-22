@@ -117,7 +117,7 @@ export default function EntryEditor({ state, onClose, onSaved }: {
             </Field>
             <Field label="Applies to">
               <Select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-                <option value="">Every project in this organization</option>
+                <option value="">Every project</option>
                 {(projects ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </Select>
             </Field>

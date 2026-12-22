@@ -1,6 +1,8 @@
 """POST /projects/{id}/tasks/{task_id}/start queues one task, not the whole project."""
 from httpx import AsyncClient
 
+from tests.conftest import start_runner
+
 
 async def _task(client: AsyncClient, headers: dict, pid: str, title: str, **extra) -> dict:
     resp = await client.post(f"/api/projects/{pid}/tasks", json={"title": title, "position": 0, **extra}, headers=headers)
@@ -9,8 +11,7 @@ async def _task(client: AsyncClient, headers: dict, pid: str, title: str, **extr
 
 
 async def _launch(client: AsyncClient, headers: dict) -> None:
-    eng = (await client.post("/api/engineers", json={"name": "Runner", "template": "fullstack"}, headers=headers)).json()
-    await client.post(f"/api/engineers/{eng['id']}/launch", headers=headers)
+    await start_runner(client, headers)
 
 
 async def test_start_queues_only_that_task(client: AsyncClient, auth_headers: dict, project: dict):
@@ -49,13 +50,3 @@ async def test_start_without_runtime_uses_in_process_executor(client: AsyncClien
     resp = await client.post(f"/api/projects/{pid}/tasks/{task['id']}/start", headers=auth_headers)
     assert resp.status_code == 202
     assert resp.json()["executor"] == "in_process"
-
-
-async def test_start_is_org_scoped(client: AsyncClient, auth_headers: dict, project: dict):
-    task = await _task(client, auth_headers, project["id"], "Private")
-    resp = await client.post("/api/auth/signup", json={
-        "name": "Outsider", "email": "outsider@test.dev", "password": "testpass123",
-    })
-    other = {"Authorization": f"Bearer {resp.json()['access_token']}"}
-    resp = await client.post(f"/api/projects/{project['id']}/tasks/{task['id']}/start", headers=other)
-    assert resp.status_code == 404

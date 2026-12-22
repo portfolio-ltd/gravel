@@ -1,19 +1,19 @@
 "use client"
 
 import { useState } from "react"
-import { Bot, Plus, X } from "lucide-react"
-import { useEngineers, useCreateEngineer, useUpdateEngineer } from "@/hooks/useEngineers"
+import { useRouter } from "next/navigation"
+import { Bot, X } from "lucide-react"
+import { useEngineers, useUpdateEngineer } from "@/hooks/useEngineers"
 import { useMeta } from "@/hooks/useSdlc"
 import EngineerCard from "@/components/EngineerCard"
-import RunnerAccounts from "@/components/RunnerAccounts"
 import { Button } from "@/components/ui/button"
-import type { Engineer, EngineerCreate } from "@/types"
+import type { Engineer, EngineerUpdate } from "@/types"
 import { HelpHint } from "@/components/ui/tooltip"
 
 const TEMPLATES = [
-  { value: "frontend", label: "Frontend Engineer", skills: "React, TypeScript, Tailwind CSS, Next.js, testing with Vitest" },
-  { value: "backend",  label: "Backend Engineer",  skills: "Python, FastAPI, SQLAlchemy, PostgreSQL, REST API design" },
-  { value: "fullstack",label: "Full-stack Engineer",skills: "React + Next.js frontend, Python + FastAPI backend, Postgres, Docker" },
+  { value: "frontend", label: "Frontend" },
+  { value: "backend", label: "Backend" },
+  { value: "fullstack", label: "Full-stack" },
 ]
 
 function EngineerDialog({
@@ -21,20 +21,18 @@ function EngineerDialog({
   onClose,
   onSave,
 }: {
-  initial?: Engineer | null
+  initial: Engineer
   onClose: () => void
-  onSave: (data: EngineerCreate) => void
+  onSave: (data: EngineerUpdate) => void
 }) {
-  const [name, setName] = useState(initial?.name ?? "")
-  const [template, setTemplate] = useState(initial?.template ?? "fullstack")
-  const [skills, setSkills] = useState(initial?.skills_markdown ?? TEMPLATES[2].skills)
+  const [name, setName] = useState(initial.name)
+  const [template, setTemplate] = useState(initial.template)
+  const [skills, setSkills] = useState(initial.skills_markdown ?? "")
   const { data: meta } = useMeta()
-  const [provider, setProvider] = useState(initial?.model_provider ?? "anthropic")
-  const [modelName, setModelName] = useState(initial?.model_name ?? "")
+  const [provider, setProvider] = useState(initial.model_provider)
+  const [modelName, setModelName] = useState(initial.model_name)
   const providerModels = (meta?.models ?? []).filter((m) => m.provider === provider)
-  // New engineers start on the server default (or the provider's first catalog model)
-  const effectiveModel = modelName || (provider === "anthropic" && meta?.default_model?.startsWith("claude")
-    ? meta.default_model : providerModels[0]?.id ?? "")
+  const effectiveModel = modelName || providerModels[0]?.id || ""
 
   function defaultModelFor(p: string): string {
     const models = (meta?.models ?? []).filter((m) => m.provider === p)
@@ -42,19 +40,12 @@ function EngineerDialog({
     return models[0]?.id ?? ""
   }
 
-  function handleTemplateChange(t: string) {
-    setTemplate(t)
-    if (!initial) {
-      const tpl = TEMPLATES.find((x) => x.value === t)
-      if (tpl) setSkills(tpl.skills)
-    }
-  }
 
   return (
     <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
       <div className="bg-background rounded-2xl shadow-xl w-full max-w-md">
         <div className="flex items-center justify-between px-5 pt-5 pb-4 border-b">
-          <h2 className="font-bold text-base">{initial ? "Edit engineer" : "Create engineer"}</h2>
+          <h2 className="font-bold text-base">Edit engineer</h2>
           <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-muted transition-colors">
             <X className="w-4 h-4" />
           </button>
@@ -65,7 +56,7 @@ function EngineerDialog({
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Frontend Pete"
+              placeholder="This computer"
               className="w-full text-sm px-3 py-2 rounded-lg border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
             />
           </div>
@@ -75,12 +66,12 @@ function EngineerDialog({
               {TEMPLATES.map((t) => (
                 <button
                   key={t.value}
-                  onClick={() => handleTemplateChange(t.value)}
+                  onClick={() => setTemplate(t.value)}
                   className={`text-xs rounded-lg border px-3 py-2 font-medium transition-colors ${
                     template === t.value ? "bg-primary text-primary-foreground border-primary" : "hover:bg-muted"
                   }`}
                 >
-                  {t.label.split(" ")[0]}
+                  {t.label}
                 </button>
               ))}
             </div>
@@ -133,7 +124,7 @@ function EngineerDialog({
             onClick={() => onSave({ name, template, skills_markdown: skills, model_provider: provider, model_name: effectiveModel })}
             disabled={!name.trim() || !effectiveModel.trim()}
           >
-            {initial ? "Save changes" : "Create"}
+            Save changes
           </Button>
         </div>
       </div>
@@ -143,16 +134,11 @@ function EngineerDialog({
 
 export default function EngineersPage() {
   const { data: engineers, isLoading } = useEngineers()
-  const createEngineer = useCreateEngineer()
   const updateEngineer = useUpdateEngineer()
-  const [showCreate, setShowCreate] = useState(false)
+  const router = useRouter()
   const [editTarget, setEditTarget] = useState<Engineer | null>(null)
 
-  function handleCreate(data: EngineerCreate) {
-    createEngineer.mutate(data, { onSuccess: () => setShowCreate(false) })
-  }
-
-  function handleEdit(data: EngineerCreate) {
+  function handleEdit(data: EngineerUpdate) {
     if (!editTarget) return
     updateEngineer.mutate({ id: editTarget.id, ...data }, { onSuccess: () => setEditTarget(null) })
   }
@@ -170,12 +156,8 @@ export default function EngineersPage() {
               </span>
             )}
           </div>
-          <Button size="sm" onClick={() => setShowCreate(true)}>
-            <Plus className="w-3.5 h-3.5" /> New engineer
-          </Button>
+          <Button size="sm" variant="outline" onClick={() => router.push("/settings?tab=engine")}>AI engine settings</Button>
         </div>
-
-        <RunnerAccounts />
 
         {isLoading ? (
           <div className="text-sm text-muted-foreground">Loading engineers…</div>
@@ -191,15 +173,14 @@ export default function EngineersPage() {
               <Bot className="w-8 h-8 text-muted-foreground" />
             </div>
             <h2 className="font-semibold mb-1">No engineers yet</h2>
-            <p className="text-sm text-muted-foreground mb-4">Create your first AI engineer to start automating tasks.</p>
-            <Button size="sm" onClick={() => setShowCreate(true)}>
-              <Plus className="w-3.5 h-3.5" /> Create engineer
-            </Button>
+            <p className="max-w-sm text-sm text-muted-foreground mb-4">
+              An engineer appears here when you choose Claude Code or Codex as your AI engine. With an API key, Gravel runs stages itself.
+            </p>
+            <Button size="sm" onClick={() => router.push("/settings?tab=engine")}>Choose an AI engine</Button>
           </div>
         )}
       </div>
 
-      {showCreate && <EngineerDialog onClose={() => setShowCreate(false)} onSave={handleCreate} />}
       {editTarget && <EngineerDialog initial={editTarget} onClose={() => setEditTarget(null)} onSave={handleEdit} />}
     </div>
   )

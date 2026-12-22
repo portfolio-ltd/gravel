@@ -93,7 +93,7 @@ async def reject(run_id: str, body: ApproveReject, db: AsyncSession = Depends(ge
     return result
 
 
-# Runtime-facing endpoints — authenticated by the runtime's launch token
+# Runner-facing endpoints — authenticated by the token the runner got when it registered
 @router.post("/agent/task-runs/{run_id}/heartbeat")
 async def agent_heartbeat(
     run_id: str,
@@ -142,9 +142,7 @@ async def agent_outcome(
     if body.tokens_in or body.tokens_out:
         from services.token_usage import record_usage
         task, project = await _project_for_run(db, run)
-        model = body.model or "unknown"
-        if runtime.kind == "local":  # the runner's own subscription pays: shown, priced at 0
-            model = f"runner/{model}"
+        model = f"runner/{body.model or 'unknown'}"  # your AI CLI sign-in pays: shown, priced at 0
         await record_usage(
             db, model=model,
             tokens_in=body.tokens_in, tokens_out=body.tokens_out,

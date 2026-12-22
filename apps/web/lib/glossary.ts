@@ -29,7 +29,7 @@ export const GLOSSARY = {
   },
   engineer: {
     term: "Engineer",
-    body: "An AI worker that picks up stage runs: in a Docker container, on your own machine through the gravel CLI, or inside the server.",
+    body: "An AI worker that picks up stage runs on this computer: Claude Code or Codex through the built-in runner, or a model called with your API key.",
   },
   model: {
     term: "Model",
@@ -101,7 +101,7 @@ export const GLOSSARY = {
   },
   project: {
     term: "Project",
-    body: "A repository plus its tasks. A project can follow a workflow; without one it uses groom → build → test → deploy.",
+    body: "A repository plus its tasks. A project can follow a workflow; without one it uses groom → build → test.",
   },
   board: {
     term: "Board",

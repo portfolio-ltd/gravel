@@ -1,9 +1,6 @@
 "use client"
 
-import { getAccessToken } from "./auth"
-
-const WS_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000")
-  .replace(/^http/, "ws")
+import { apiBase, apiToken } from "./connection"
 
 export type WsMessage = {
   type: string
@@ -23,10 +20,8 @@ export class ProjectSocket {
 
   connect() {
     if (this.stopped) return
-    const token = getAccessToken()
-    if (!token) return
-
-    this.ws = new WebSocket(`${WS_BASE}/ws/${this.projectId}?token=${token}`)
+    const base = apiBase().replace(/^http/, "ws")
+    this.ws = new WebSocket(`${base}/ws/${this.projectId}?token=${encodeURIComponent(apiToken())}`)
 
     this.ws.onmessage = (e) => {
       try {

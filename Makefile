@@ -1,65 +1,50 @@
-.PHONY: dev api web migrate migrate-create seed test-api test-runtime test-web test lint-api lint-web lint install setup env-setup
-
-ROOT_DIR := $(shell pwd)
+.PHONY: setup dev api web desktop dist test test-api test-runtime test-web test-desktop lint
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
-# Run this once after cloning: creates .env, symlinks, installs all deps.
-setup: env-setup install
-
-env-setup:
-	@# Copy .env.example → .env if it doesn't exist yet
-	@[ -f .env ] || (cp .env.example .env && echo "Created .env from .env.example — please update the values.")
-	@# Symlink apps/web/.env.local → root .env so Next.js picks up all vars
-	@ln -sf $(ROOT_DIR)/.env apps/web/.env.local
-	@echo "✓  apps/web/.env.local → $(ROOT_DIR)/.env"
-
-install:
-	@echo "--- API: Python 3.12 venv (uv) ---"
-	cd apps/api && uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -r requirements.txt ruff
-	@echo "--- Runtime: Python 3.12 venv (uv) ---"
+# Once after cloning. Needs Python 3.12 (via uv), Node 22 and Rust (rustup).
+setup:
+	cd apps/api && uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -r requirements-dev.txt
 	cd apps/runtime && uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e ".[test]"
-	@echo "--- Web: Node deps ---"
 	cd apps/web && npm ci
+	cd apps/desktop && npm ci
 
-# ── Dev servers ───────────────────────────────────────────────────────────────
-# Run each in a separate terminal.
+# ── Run ───────────────────────────────────────────────────────────────────────
+# The desktop app, from source: builds the web UI, then opens the window.
+desktop:
+	cd apps/desktop && npm run dev
+
+# The API and the web UI on their own, for working on either with hot reload.
+# The API runs without a token here, so keep it on localhost.
 api:
-	cd apps/api && .venv/bin/uvicorn main:app --reload --port 8000
+	cd apps/api && DATA_DIR=$(CURDIR)/.gravel-dev .venv/bin/uvicorn main:app --reload --host 127.0.0.1 --port 47810
 
 web:
-	cd apps/web && npm run dev -- --port 3000
+	cd apps/web && NEXT_PUBLIC_API_URL=http://127.0.0.1:47810 npm run dev -- --port 3000
 
 dev:
-	@echo "Start the API:  make api"
-	@echo "Start the web:  make web"
+	@echo "Desktop app:        make desktop"
+	@echo "API with reload:    make api   (then: make web)"
 
-# ── Database ──────────────────────────────────────────────────────────────────
-migrate:
-	cd apps/api && .venv/bin/alembic upgrade head
+# ── Package ───────────────────────────────────────────────────────────────────
+# Installers in apps/desktop/src-tauri/target/release/bundle/
+dist:
+	cd apps/desktop && npm run dist
 
-migrate-create:
-	cd apps/api && .venv/bin/alembic revision --autogenerate -m "$(name)"
-
-seed:
-	cd apps/api && .venv/bin/python seed.py
-
-# ── Tests ─────────────────────────────────────────────────────────────────────
+# ── Checks (what CI runs) ─────────────────────────────────────────────────────
 test-api:
-	cd apps/api && .venv/bin/python -m pytest tests/ -q
+	cd apps/api && .venv/bin/python -m pytest -q
 
 test-runtime:
 	cd apps/runtime && .venv/bin/python -m pytest -q
 
 test-web:
-	cd apps/web && npx tsc --noEmit && npm run test
+	cd apps/web && npx tsc --noEmit && npm test
 
-test: test-api test-runtime test-web
+test-desktop:
+	cd apps/desktop/src-tauri && cargo test --lib
 
-# ── Lint ──────────────────────────────────────────────────────────────────────
-lint-api:
-	cd apps/api && .venv/bin/python -m ruff check .
+test: test-api test-runtime test-web test-desktop
 
-lint-web:
+lint:
+	cd apps/api && .venv/bin/ruff check .
 	cd apps/web && npm run lint
-
-lint: lint-api lint-web

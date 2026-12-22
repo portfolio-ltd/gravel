@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from models.project import Project, ProjectStatus
-from models.user import User, UserRole
+from models.user import User
 from schemas.project import ProjectCreate, ProjectUpdate
 from services.github import normalize_repo
 
@@ -99,9 +99,6 @@ async def update_project(db: AsyncSession, project: Project, data: ProjectUpdate
         project.workflow_id = data.workflow_id
     if "issues_repo" in data.model_fields_set:
         project.issues_repo = normalize_repo(data.issues_repo) if data.issues_repo else None
-    if "runner_account" in data.model_fields_set:
-        from services.runners import normalize_account
-        project.runner_account = normalize_account(data.runner_account)
     if data.post_issue_comments is not None:
         project.post_issue_comments = data.post_issue_comments
     db.add(project)
@@ -145,14 +142,6 @@ async def advance_project(db: AsyncSession, project: Project, current_user: User
         done_tasks = [t for t in project.tasks if t.status.value == "done"]
         if not done_tasks:
             raise HTTPException(status_code=400, detail="Cannot move to QA: at least one task must be done.")
-
-    if project.status == ProjectStatus.review:
-        if current_user.role not in (UserRole.admin, UserRole.developer):
-            raise HTTPException(status_code=403, detail="Only admin or developer can approve review.")
-
-    if project.status == ProjectStatus.done:
-        if current_user.role not in (UserRole.admin, UserRole.devops):
-            raise HTTPException(status_code=403, detail="Only admin or devops can deploy.")
 
     project.status = next_s
     db.add(project)

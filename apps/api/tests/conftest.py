@@ -5,10 +5,10 @@ import tempfile
 # Test environment must be pinned before importing the app/config
 _tmp_db = os.path.join(tempfile.mkdtemp(prefix="gravel-test-"), "test.db")
 os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{_tmp_db}"
-os.environ["REDIS_URL"] = ""
-os.environ["SECRET_KEY"] = "test-secret-key"
+os.environ["LOCAL_TOKEN"] = "test-local-token"
+os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="gravel-test-data-")
+os.environ["BUILTIN_RUNNER"] = "false"
 os.environ["ENCRYPTION_KEY"] = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
-os.environ["RUNTIME_MODE"] = "simulated"
 os.environ["CODE_GRAPH_AUTO_BUILD"] = "false"  # never reach GitHub from tests
 os.environ["UPLOAD_DIR"] = tempfile.mkdtemp(prefix="gravel-test-uploads-")
 
@@ -45,15 +45,8 @@ async def client():
 
 @pytest_asyncio.fixture
 async def auth_headers(client: AsyncClient):
-    resp = await client.post("/api/auth/signup", json={
-        "name": "Test Admin",
-        "email": "admin@test.dev",
-        "password": "testpass123",
-        "role": "admin",
-    })
-    assert resp.status_code in (200, 201), resp.text
-    token = resp.json()["access_token"]
-    return {"Authorization": f"Bearer {token}"}
+    """The desktop app's local token: every call with it acts as the one local user."""
+    return {"Authorization": "Bearer test-local-token"}
 
 
 @pytest_asyncio.fixture
@@ -61,3 +54,12 @@ async def project(client: AsyncClient, auth_headers: dict):
     resp = await client.post("/api/projects", json={"name": "Test Project"}, headers=auth_headers)
     assert resp.status_code == 201, resp.text
     return resp.json()
+
+
+async def start_runner(client: AsyncClient, headers: dict, name: str = "This computer",
+                       executor: str = "claude-code") -> tuple[dict, dict]:
+    """Register a runner the way `gravel work` does. Returns (registration, the runner's auth headers)."""
+    resp = await client.post("/api/runners/register", json={"host_label": name, "executor": executor}, headers=headers)
+    assert resp.status_code == 201, resp.text
+    registration = resp.json()
+    return registration, {"Authorization": f"Bearer {registration['runtime_token']}"}

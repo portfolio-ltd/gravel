@@ -172,7 +172,7 @@ export default function CreateProjectDialog({ open, onOpenChange, onCreated }: C
               label="Workflow"
               hint={workflowChoice.startsWith("tpl:")
                 ? meta?.workflow_templates.find((t) => `tpl:${t.key}` === workflowChoice)?.description
-                : workflowChoice === "default" ? "Groom → build → test → deploy, with a gate after each phase." : undefined}
+                : workflowChoice === "default" ? "Groom → build → test, with a gate after each phase." : undefined}
             >
               <Select value={workflowChoice} onChange={(e) => setWorkflowChoice(e.target.value)}>
                 {(meta?.workflow_templates.length ?? 0) > 0 && (
@@ -208,7 +208,7 @@ export default function CreateProjectDialog({ open, onOpenChange, onCreated }: C
                   >
                     <p className="flex items-center gap-1 text-xs font-semibold">
                       {m.label}
-                      {m.id === meta?.default_model && <Sparkles className="h-3 w-3 text-primary" aria-label="server default" />}
+                      {m.id === meta?.default_model && <Sparkles className="h-3 w-3 text-primary" aria-label="default model" />}
                     </p>
                     <p className="text-[10px] text-muted-foreground">{m.note}</p>
                   </button>

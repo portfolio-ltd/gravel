@@ -1,12 +1,11 @@
 "use client"
 
 import { useState } from "react"
-import { Play, Square, ChevronDown, ChevronUp, MoreHorizontal, Edit2, Trash2, Bot, RotateCw } from "lucide-react"
+import { ChevronDown, ChevronUp, MoreHorizontal, Edit2, Trash2, Bot } from "lucide-react"
 import { formatDistanceToNow } from "date-fns"
 import type { Engineer } from "@/types"
-import { useLaunchEngineer, useStopEngineer, useDeleteEngineer, useStopRuntime, useRestartRuntime } from "@/hooks/useEngineers"
+import { useDeleteEngineer } from "@/hooks/useEngineers"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown"
 import { cn } from "@/lib/utils"
 
@@ -30,21 +29,13 @@ interface Props {
 
 export default function EngineerCard({ engineer, onEdit }: Props) {
   const [showRuntimes, setShowRuntimes] = useState(false)
-  const launch = useLaunchEngineer()
-  const stop = useStopEngineer()
   const del = useDeleteEngineer()
-  const stopRuntime = useStopRuntime()
-  const restartRuntime = useRestartRuntime()
   const cfg = STATUS_CONFIG[engineer.status] ?? STATUS_CONFIG.idle
 
+  // The runner the app starts for the chosen AI engine; older rows are its earlier sessions
   const activeRuntime = engineer.runtimes.find((r) => r.is_active)
-  // A local runner (`gravel work`) is started and stopped from its own machine
-  const localRunner = activeRuntime?.kind === "local" ? activeRuntime : engineer.runtimes.find((r) => r.kind === "local")
-  const isStale = activeRuntime?.kind === "local"
-    ? !activeRuntime.online
-    : activeRuntime?.last_heartbeat_at
-      ? Date.now() - new Date(activeRuntime.last_heartbeat_at).getTime() > 90_000
-      : false
+  const runner = activeRuntime ?? engineer.runtimes[0]
+  const isStale = !!activeRuntime && !activeRuntime.online
 
   return (
     <div className="bg-background rounded-xl border shadow-sm hover:shadow-md transition-all overflow-hidden">
@@ -92,43 +83,20 @@ export default function EngineerCard({ engineer, onEdit }: Props) {
           <p className="text-xs text-muted-foreground line-clamp-2 mb-3">{engineer.skills_markdown}</p>
         )}
 
-        {localRunner && (
+        {runner && (
           <p className="mb-3 text-[11px] text-muted-foreground">
-            Runs on <b className="font-medium text-foreground">{localRunner.host_label ?? "a local machine"}</b> with {localRunner.executor ?? "an AI CLI"}
-            {localRunner.account_label && <>{" · account "}<b className="font-mono font-medium text-foreground">{localRunner.account_label}</b></>}
-            {" · "}{localRunner.scope === "mine" ? "its owner's projects" : "the whole organization"}
-            {" · "}<span className={localRunner.online ? "text-success" : ""}>{localRunner.online ? "online" : "offline — start it with gravel work"}</span>
+            Runs on <b className="font-medium text-foreground">{runner.host_label ?? "this computer"}</b> with {runner.executor ?? "an AI CLI"}
+            {" · "}<span className={runner.online ? "text-success" : ""}>{runner.online ? "online" : "offline"}</span>
           </p>
         )}
 
         <div className="flex items-center gap-2">
-          {localRunner ? null : engineer.status !== "running" ? (
-            <Button
-              size="sm"
-              className="h-7 text-xs flex-1"
-              onClick={() => launch.mutate(engineer.id)}
-              disabled={launch.isPending}
-            >
-              <Play className="w-3 h-3" /> Launch
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-7 text-xs flex-1"
-              onClick={() => stop.mutate(engineer.id)}
-              disabled={stop.isPending}
-            >
-              <Square className="w-3 h-3" /> Stop
-            </Button>
-          )}
-
           <button
             onClick={() => setShowRuntimes((v) => !v)}
             className="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground transition-colors px-2 py-1 rounded-lg hover:bg-muted"
           >
             {showRuntimes ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            {engineer.runtimes.length} run{engineer.runtimes.length !== 1 ? "s" : ""}
+            {engineer.runtimes.length} session{engineer.runtimes.length !== 1 ? "s" : ""}
           </button>
         </div>
       </div>
@@ -137,8 +105,8 @@ export default function EngineerCard({ engineer, onEdit }: Props) {
         <div className="border-t bg-muted/30 p-3 space-y-1.5">
           {engineer.runtimes.map((rt) => (
             <div key={rt.id} className="flex items-center gap-2 text-xs">
-              <span className={cn("w-1.5 h-1.5 rounded-full", rt.is_active && (rt.kind !== "local" || rt.online) ? "bg-emerald-500" : "bg-slate-400")} />
-              {rt.kind === "local" && <span className="text-[10px] text-muted-foreground">{rt.host_label}</span>}
+              <span className={cn("w-1.5 h-1.5 rounded-full", rt.is_active && rt.online ? "bg-emerald-500" : "bg-slate-400")} />
+              {rt.host_label && <span className="text-[10px] text-muted-foreground">{rt.host_label}</span>}
               <span className="text-muted-foreground">
                 {formatDistanceToNow(new Date(rt.started_at), { addSuffix: true })}
               </span>
@@ -154,25 +122,6 @@ export default function EngineerCard({ engineer, onEdit }: Props) {
                 <span className="ml-auto text-[10px] text-muted-foreground">
                   Stopped {formatDistanceToNow(new Date(rt.stopped_at), { addSuffix: true })}
                 </span>
-              )}
-              {rt.is_active ? (
-                <button
-                  title="Stop runtime"
-                  className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-destructive transition-colors"
-                  onClick={() => stopRuntime.mutate(rt.id)}
-                  disabled={stopRuntime.isPending}
-                >
-                  <Square className="w-3 h-3" />
-                </button>
-              ) : rt.kind === "local" ? null : (
-                <button
-                  title="Restart runtime"
-                  className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-                  onClick={() => restartRuntime.mutate(rt.id)}
-                  disabled={restartRuntime.isPending}
-                >
-                  <RotateCw className="w-3 h-3" />
-                </button>
               )}
             </div>
           ))}

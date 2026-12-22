@@ -15,13 +15,12 @@ export function projectNameFor(repoInput: string): string {
   return last && !last.includes(".") ? last : last?.replace(/\.[a-z]+$/i, "") || "My first project"
 }
 
-/** The three ways AI work can run, in the order a new user should consider them. */
-export type EngineerChoice = "machine" | "key" | "demo"
-
-export function runnerCommands(apiUrl: string, executor: "claude-code" | "codex" = "claude-code"): string[] {
-  return [
-    'pip install "git+https://github.com/portfolio-ltd/gravel#subdirectory=apps/runtime"',
-    `gravel login --server ${apiUrl}`,
-    `gravel work --executor ${executor}`,
-  ]
+/** 1536 → "1.5 KB". */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  const units = ["KB", "MB", "GB"]
+  let value = bytes / 1024
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++ }
+  return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`
 }

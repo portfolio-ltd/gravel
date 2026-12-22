@@ -79,7 +79,7 @@ ROLE_AGENTS: dict[str, list[str]] = {
     "deploy": [],
     "custom": ["explorer", "test-runner", "reviewer"],
 }
-PHASE_ROLES = {"grooming": "analyze", "build": "build", "testing": "verify", "deployment": "deploy"}
+PHASE_ROLES = {"grooming": "analyze", "build": "build", "testing": "verify"}
 
 # Roles whose runs change code, so they must pass the test gate before finishing
 GATED_ROLES = {"build", "custom"}

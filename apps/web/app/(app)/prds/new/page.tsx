@@ -24,7 +24,7 @@ export default function NewPRDPage() {
         body_markdown: body,
       })
       toast.success("PRD created")
-      router.push(`/prds/${prd.id}`)
+      router.push(`/prds/view?id=${prd.id}`)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to create PRD")
     }

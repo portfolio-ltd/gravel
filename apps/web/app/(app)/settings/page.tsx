@@ -2,14 +2,15 @@
 
 import { Suspense, useEffect, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { CheckCircle2, Cpu, Eye, EyeOff, Loader2, Lock, Mic, Palette, Settings, Terminal, User } from "lucide-react"
+import { CheckCircle2, Cpu, Eye, EyeOff, HardDrive, Loader2, Lock, Mic, Palette, Settings, User } from "lucide-react"
 import { toast } from "sonner"
 import { useAuth } from "@/contexts/AuthContext"
 import { usePreferences } from "@/contexts/PreferencesContext"
-import { useApiKeys, useSaveApiKeys, useUpdateUser } from "@/hooks/useUsers"
+import { useApiKeys, useSaveApiKeys, useUpdateMe } from "@/hooks/useUsers"
 import { useMeta } from "@/hooks/useSdlc"
 import AppearanceSettings from "@/components/settings/AppearanceSettings"
-import ApiTokensSettings from "@/components/settings/ApiTokensSettings"
+import DataSettings from "@/components/settings/DataSettings"
+import EngineSettings from "@/components/settings/EngineSettings"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Field, Input, Select } from "@/components/ui/form"
@@ -19,7 +20,7 @@ import type { ModelOption } from "@/types"
 import { cn, getInitials } from "@/lib/utils"
 import { DICTATION_LANGUAGES, getSpeechRecognition } from "@/lib/dictation"
 
-const TABS = ["appearance", "models", "cli", "profile"] as const
+const TABS = ["engine", "data", "appearance", "profile"] as const
 type Tab = (typeof TABS)[number]
 
 const PROVIDERS: { key: ModelOption["provider"]; label: string; placeholder: string; url: string }[] = [
@@ -67,7 +68,7 @@ function ModelsTab() {
   const { user } = useAuth()
   const { prefs, update } = usePreferences()
   const { data: meta } = useMeta()
-  const { data: masked } = useApiKeys(user?.id)
+  const { data: masked } = useApiKeys()
   const saveKeys = useSaveApiKeys()
   const [keys, setKeys] = useState<Record<string, string>>({ anthropic: "", openai: "", groq: "" })
 
@@ -86,7 +87,7 @@ function ModelsTab() {
     )
     if (!Object.keys(changed).length) { toast.info("No new keys to save"); return }
     try {
-      await saveKeys.mutateAsync({ userId: user.id, keys: changed })
+      await saveKeys.mutateAsync(changed)
       toast.success("API keys saved")
     } catch {
       toast.error("Failed to save API keys")
@@ -97,13 +98,13 @@ function ModelsTab() {
     <div className="space-y-5">
       <SectionCard
         title="API keys"
-        description="Bring your own keys. Engineers and AI features run on them; without any key Gravel runs in simulated mode."
+        description="Used when your AI engine is an API key, and for PRD parsing and chat. Without a key or an AI CLI, Gravel only produces placeholder output."
       >
         <div className="mb-4 flex items-start gap-3 rounded-lg border bg-muted/40 px-3.5 py-3">
           <Lock className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
           <p className="text-xs text-muted-foreground">
-            Keys are encrypted at rest (Fernet) and only ever shown masked. They&apos;re used for your projects&apos; in-process
-            runs and passed to engineer runtimes you launch.
+            Keys are stored encrypted in your data folder and only ever shown masked. They are used when your engine is
+            set to API key.
           </p>
         </div>
         <form onSubmit={handleSaveKeys} className="space-y-4">
@@ -151,7 +152,7 @@ function ModelsTab() {
                   <span className="flex flex-wrap items-center gap-1.5">
                     <span className="text-sm font-semibold">{m.label}</span>
                     {m.id === meta?.default_model && (
-                      <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">Server default</span>
+                      <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">Default</span>
                     )}
                   </span>
                   <span className="mt-0.5 block text-xs text-muted-foreground">{m.note}</span>
@@ -200,7 +201,7 @@ function VoiceInputSettings() {
 
 function ProfileTab() {
   const { user } = useAuth()
-  const updateUser = useUpdateUser()
+  const updateUser = useUpdateMe()
   const [name, setName] = useState(user?.name ?? "")
   useEffect(() => { setName(user?.name ?? "") }, [user])
 
@@ -208,7 +209,7 @@ function ProfileTab() {
     e.preventDefault()
     if (!user) return
     try {
-      await updateUser.mutateAsync({ id: user.id, name: name.trim() })
+      await updateUser.mutateAsync({ name: name.trim() })
       toast.success("Profile updated")
     } catch {
       toast.error("Failed to update profile")
@@ -224,18 +225,11 @@ function ProfileTab() {
         </Avatar>
         <div>
           <p className="font-semibold">{user?.name}</p>
-          <p className="text-sm text-muted-foreground">{user?.email}</p>
-          <span className="mt-1 inline-block rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold capitalize text-primary">
-            {user?.role}
-          </span>
         </div>
       </div>
       <form onSubmit={save} className="max-w-md space-y-4">
-        <Field label="Full name">
+        <Field label="Your name">
           <Input required value={name} onChange={(e) => setName(e.target.value)} />
-        </Field>
-        <Field label="Email" hint="Email can't be changed.">
-          <Input disabled value={user?.email ?? ""} />
         </Field>
         <Button type="submit" disabled={updateUser.isPending || !name.trim()}>
           {updateUser.isPending && <Loader2 className="h-4 w-4 animate-spin" />} Save profile
@@ -252,21 +246,21 @@ function SettingsContent() {
   const router = useRouter()
   const pathname = usePathname()
   const requested = params.get("tab") as Tab | null
-  const tab: Tab = requested && TABS.includes(requested) ? requested : "appearance"
+  const tab: Tab = requested && TABS.includes(requested) ? requested : "engine"
 
   return (
     <Page>
-      <PageHeader icon={<Settings className="h-4 w-4" />} title="Settings" description="Make Gravel yours — appearance, models and your profile." />
+      <PageHeader icon={<Settings className="h-4 w-4" />} title="Settings" description="Your AI engine, your data and backups, and how Gravel looks." />
       <Tabs value={tab} onValueChange={(v) => router.replace(`${pathname}?tab=${v}`, { scroll: false })}>
         <TabsList className="mb-5">
+          <TabsTrigger value="engine" className="gap-1.5"><Cpu className="h-3.5 w-3.5" /> AI engine</TabsTrigger>
+          <TabsTrigger value="data" className="gap-1.5"><HardDrive className="h-3.5 w-3.5" /> Your data</TabsTrigger>
           <TabsTrigger value="appearance" className="gap-1.5"><Palette className="h-3.5 w-3.5" /> Appearance</TabsTrigger>
-          <TabsTrigger value="models" className="gap-1.5"><Cpu className="h-3.5 w-3.5" /> Models & keys</TabsTrigger>
-          <TabsTrigger value="cli" className="gap-1.5"><Terminal className="h-3.5 w-3.5" /> CLI &amp; tokens</TabsTrigger>
           <TabsTrigger value="profile" className="gap-1.5"><User className="h-3.5 w-3.5" /> Profile</TabsTrigger>
         </TabsList>
+        <TabsContent value="data"><DataSettings /></TabsContent>
         <TabsContent value="appearance"><AppearanceSettings /></TabsContent>
-        <TabsContent value="models"><ModelsTab /></TabsContent>
-        <TabsContent value="cli"><ApiTokensSettings /></TabsContent>
+        <TabsContent value="engine" className="space-y-5"><EngineSettings /><ModelsTab /></TabsContent>
         <TabsContent value="profile"><ProfileTab /></TabsContent>
       </Tabs>
     </Page>

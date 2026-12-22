@@ -76,7 +76,7 @@ async def add_stage(workflow_id: str, body: WorkflowStageCreate, current_user: C
 
 # NOTE: the literal 'reorder' route must precede '/{stage_id}' — FastAPI matches
 # in declaration order, otherwise "reorder" is parsed as a stage_id and 422s
-# (this exact bug shipped in DevBoss).
+# (a real bug once: the editor's reorder call failed with a 422).
 @router.patch("/{workflow_id}/stages/reorder", response_model=WorkflowOut)
 async def reorder_stages(workflow_id: str, body: StageReorderRequest, current_user: CurrentUser, org: CurrentOrg, db: DB):
     wf = await wf_service.get_workflow(db, workflow_id, org.id)

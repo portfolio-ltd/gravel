@@ -1,0 +1,17 @@
+{
+  "name": "gravel-desktop",
+  "private": true,
+  "version": "0.2.0",
+  "description": "Gravel desktop app (Tauri 2 shell around the local API and web UI)",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build:web": "node scripts/build-web.mjs",
+    "dev": "npm run build:web && tauri dev",
+    "stage": "node scripts/stage.mjs",
+    "dist": "npm run build:web && npm run stage && tauri build --config src-tauri/tauri.bundle.conf.json",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

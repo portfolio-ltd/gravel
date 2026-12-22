@@ -56,7 +56,7 @@ async def test_stage_crud_and_validation(client: AsyncClient, auth_headers: dict
 
 
 async def test_reorder_route_not_shadowed(client: AsyncClient, auth_headers: dict):
-    """Regression for the DevBoss bug: 'reorder' parsed as a stage_id → 422."""
+    """Regression: 'reorder' must not be parsed as a stage_id (→ 422)."""
     wf = await _create_workflow(client, auth_headers)
     wf_id = wf["id"]
     ids = [s["id"] for s in wf["stages"]]
@@ -101,12 +101,3 @@ async def test_delete_workflow_in_use_409(client: AsyncClient, auth_headers: dic
     assert resp.status_code == 200
     resp = await client.delete(f"/api/workflows/{wf['id']}", headers=auth_headers)
     assert resp.status_code == 204
-
-
-async def test_workflows_scoped_to_owner(client: AsyncClient, auth_headers: dict):
-    await _create_workflow(client, auth_headers)
-    resp = await client.post("/api/auth/signup", json={
-        "name": "Other", "email": "other-wf@test.dev", "password": "secret123",
-    })
-    other = {"Authorization": f"Bearer {resp.json()['access_token']}"}
-    assert (await client.get("/api/workflows", headers=other)).json() == []

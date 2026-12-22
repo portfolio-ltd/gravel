@@ -259,12 +259,6 @@ async def test_knowledge_base(client: AsyncClient, auth_headers: dict, project: 
     export = (await client.get(f"/api/knowledge/export?project_id={project['id']}", headers=auth_headers)).text
     assert "## Decision records" in export and "### Invoice" in export
 
-    # Another user's org can't see or edit it
-    resp = await client.post("/api/auth/signup", json={"name": "Eve", "email": "eve@test.dev", "password": "testpass123"})
-    eve = {"Authorization": f"Bearer {resp.json()['access_token']}"}
-    assert (await client.get("/api/knowledge", headers=eve)).json() == []
-    assert (await client.patch(f"/api/knowledge/{entry['id']}", json={"title": "x"}, headers=eve)).status_code == 404
-
 
 async def test_github_issue_import(client: AsyncClient, auth_headers: dict, project: dict, monkeypatch):
     from services import github as github_svc
@@ -328,10 +322,8 @@ async def test_evidence_files_are_private_and_sanitized(client: AsyncClient, aut
     assert (await client.get(f"/api/artifacts/{art['id']}/download")).status_code == 401
     assert (await client.get(f"/uploads/{art['file_path']}")).status_code == 404
 
-    resp = await client.post("/api/auth/signup", json={"name": "Mal", "email": "mal@test.dev", "password": "testpass123"})
-    mal = {"Authorization": f"Bearer {resp.json()['access_token']}"}
-    assert (await client.get(f"/api/artifacts/{art['id']}/download", headers=mal)).status_code == 404
-    assert (await client.delete(f"/api/artifacts/{art['id']}", headers=mal)).status_code == 404
+    wrong = {"Authorization": "Bearer not-the-local-token"}
+    assert (await client.get(f"/api/artifacts/{art['id']}/download", headers=wrong)).status_code == 401
     assert task_id
 
 
@@ -340,7 +332,7 @@ async def test_preferences_and_changelog(client: AsyncClient, auth_headers: dict
     resp = await client.put("/api/users/me/preferences", json={"preferences": prefs}, headers=auth_headers)
     assert resp.status_code == 200
     assert (await client.get("/api/users/me/preferences", headers=auth_headers)).json()["preferences"] == prefs
-    assert (await client.get("/api/auth/me", headers=auth_headers)).json()["preferences"] == prefs
+    assert (await client.get("/api/users/me", headers=auth_headers)).json()["preferences"] == prefs
 
     # Regression: the changelog list endpoint referenced an undefined org
     resp = await client.get(f"/api/projects/{project['id']}/changelog", headers=auth_headers)
