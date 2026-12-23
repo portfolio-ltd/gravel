@@ -8,7 +8,8 @@ from services.model_catalog import MODEL_CATALOG
 
 logger = logging.getLogger(__name__)
 
-GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+# xAI serves Grok through an OpenAI-compatible API (key in XAI_API_KEY style, made at console.x.ai)
+GROK_BASE_URL = "https://api.grok.com/v1"
 
 # Current-generation Claude models: accept output_config (effort + JSON schema).
 _CURRENT_CLAUDE = (
@@ -55,7 +56,7 @@ def provider_for_model(model: str) -> str | None:
     entry = next((m for m in MODEL_CATALOG if m["id"] == model), None)
     if entry:
         return entry["provider"]
-    for prefix, provider in (("claude", "anthropic"), ("gpt", "openai"), ("llama", "groq")):
+    for prefix, provider in (("claude", "anthropic"), ("gpt", "openai"), ("grok", "grok")):
         if model.startswith(prefix):
             return provider
     return None
@@ -67,13 +68,13 @@ def pick_provider(keys: dict, model: str) -> str | None:
         return "anthropic"
     if model.startswith("gpt") and keys.get("openai"):
         return "openai"
-    if model.startswith("llama") and keys.get("groq"):
-        return "groq"
+    if model.startswith("grok") and keys.get("grok"):
+        return "grok"
     # No key for this model's provider, but the user's own runner is online
     # (services/runners.py llm_keys): it answers with the AI CLI it's signed in to
     if keys.get("runner"):
         return "runner"
-    for provider in ("anthropic", "openai", "groq"):
+    for provider in ("anthropic", "openai", "grok"):
         if keys.get(provider):
             return provider
     return None
@@ -106,13 +107,20 @@ async def call_llm(
         return await _call_runner(model, keys, prompt, max_tokens, json_schema, system)
 
     from openai import AsyncOpenAI
-    base_url = GROQ_BASE_URL if provider == "groq" else None
-    client = AsyncOpenAI(api_key=keys[provider], base_url=base_url)
+    grok = provider == "grok"
+    client = AsyncOpenAI(api_key=keys[provider], base_url=GROK_BASE_URL if grok else None)
     messages = [{"role": "system", "content": system}] if system else []
     messages.append({"role": "user", "content": prompt})
-    kwargs: dict = {"model": model, "messages": messages, "max_tokens": max_tokens}
-    if json_mode or json_schema:
-        kwargs["response_format"] = {"type": "json_object"}
+    kwargs: dict = {"model": model, "messages": messages}
+    if grok:
+        # xAI deprecated max_tokens in favour of max_completion_tokens, and its
+        # reference does not list the json_object reply format: the prompt asks
+        # for JSON and callers parse defensively, as for any older model.
+        kwargs["max_completion_tokens"] = max_tokens
+    else:
+        kwargs["max_tokens"] = max_tokens
+        if json_mode or json_schema:
+            kwargs["response_format"] = {"type": "json_object"}
     resp = await client.chat.completions.create(**kwargs)
     usage = getattr(resp, "usage", None)
     return LLMResult(

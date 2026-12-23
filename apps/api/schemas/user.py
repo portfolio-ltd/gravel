@@ -24,10 +24,10 @@ class PreferencesIn(BaseModel):
 class ApiKeysIn(BaseModel):
     openai: str | None = None
     anthropic: str | None = None
-    groq: str | None = None
+    grok: str | None = None
 
 
 class ApiKeysMasked(BaseModel):
     openai: str | None = None
     anthropic: str | None = None
-    groq: str | None = None
+    grok: str | None = None

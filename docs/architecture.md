@@ -67,7 +67,7 @@ apps/api/
     local_runner.py  keeps `gravel work` alive for the chosen AI CLI
     runners.py       runner registration, liveness, and model calls answered by a runner
     backup.py        daily database backups
-    llm.py           provider-neutral LLM calls (Anthropic / OpenAI / Groq / runner)
+    llm.py           provider-neutral LLM calls (Anthropic / OpenAI / Grok / runner)
     issues.py        GitHub Issues import and comment-back
     harness.py       agent harnesses: templates and resolution
     subagents.py     the built-in harness and the .gravel/ files that render any harness

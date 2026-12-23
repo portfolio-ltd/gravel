@@ -6,6 +6,22 @@ All notable changes to Gravel are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The third API-key provider is **Grok** (xAI), not Groq. Settings → AI engine
+  takes an xAI key (made at console.x.ai), and the model lists offer Grok 4.7
+  and Grok 4.3 in place of Llama 3.3 on Groq. Costs use xAI's list prices. A
+  Groq key saved earlier is no longer used and is dropped the next time keys
+  are saved; a stage, engineer or project still set to a Llama model needs
+  another model picked. A runner reads an xAI key from `XAI_API_KEY`.
+
+### Fixed
+
+- Saving an API key failed with "Failed to save API keys" in every version
+  since 0.2.0 (the save request answered with a server error), so the API-key
+  engine could not be set up from the app. Keys save again, and saving one key
+  keeps the others that are already stored.
+
 ## [0.3.1]
 
 ### Fixed

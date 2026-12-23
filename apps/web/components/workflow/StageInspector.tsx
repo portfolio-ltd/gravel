@@ -16,7 +16,7 @@ import { loopsOfStage, orderedStages } from "@/lib/workflowCanvas"
 import { cn, formatRelativeTime } from "@/lib/utils"
 import type { ModelOption, StageRole, StageRoleKey, WorkflowLoop, WorkflowStage, WorkflowStageCreate } from "@/types"
 
-const PROVIDER_LABELS: Record<ModelOption["provider"], string> = { anthropic: "Anthropic", openai: "OpenAI", groq: "Groq" }
+const PROVIDER_LABELS: Record<ModelOption["provider"], string> = { anthropic: "Anthropic", openai: "OpenAI", grok: "Grok" }
 
 const PART_LABEL = {
   start: "Starts here",

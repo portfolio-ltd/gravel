@@ -29,12 +29,12 @@ export default function QuickStart({ onStarted }: { onStarted: (projectId: strin
   const { data: meta } = useMeta()
   const { data: keys } = useApiKeys()
   const { data: status } = useEngine()
-  const savedKey = !!(keys && (keys.anthropic || keys.openai || keys.groq))
+  const savedKey = !!(keys && (keys.anthropic || keys.openai || keys.grok))
   const [repo, setRepo] = useState("")
   const folder = useFolderCheck(repo)
   const [request, setRequest] = useState("")
   const [picked, setPicked] = useState<EngineId | null>(null)
-  const [provider, setProvider] = useState<"anthropic" | "openai" | "groq">("anthropic")
+  const [provider, setProvider] = useState<"anthropic" | "openai" | "grok">("anthropic")
   const [apiKey, setApiKey] = useState("")
   const [busy, setBusy] = useState(false)
   // Default to an AI CLI that is installed here; otherwise an API key
@@ -117,7 +117,7 @@ export default function QuickStart({ onStarted }: { onStarted: (projectId: strin
               <Select value={provider} onChange={(e) => setProvider(e.target.value as typeof provider)} aria-label="Provider">
                 <option value="anthropic">Anthropic</option>
                 <option value="openai">OpenAI</option>
-                <option value="groq">Groq</option>
+                <option value="grok">Grok (xAI)</option>
               </Select>
               <Input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="API key (optional: without one you see sample output)"
                 aria-label="API key" autoComplete="off" spellCheck={false} className="font-mono text-xs" />
