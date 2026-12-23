@@ -10,6 +10,7 @@ import { useApiKeys, useSaveApiKeys, useUpdateMe } from "@/hooks/useUsers"
 import { useMeta } from "@/hooks/useSdlc"
 import AppearanceSettings from "@/components/settings/AppearanceSettings"
 import DataSettings from "@/components/settings/DataSettings"
+import UpdateSettings from "@/components/settings/UpdateSettings"
 import EngineSettings from "@/components/settings/EngineSettings"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -258,7 +259,7 @@ function SettingsContent() {
           <TabsTrigger value="appearance" className="gap-1.5"><Palette className="h-3.5 w-3.5" /> Appearance</TabsTrigger>
           <TabsTrigger value="profile" className="gap-1.5"><User className="h-3.5 w-3.5" /> Profile</TabsTrigger>
         </TabsList>
-        <TabsContent value="data"><DataSettings /></TabsContent>
+        <TabsContent value="data" className="space-y-5"><DataSettings /><UpdateSettings /></TabsContent>
         <TabsContent value="appearance"><AppearanceSettings /></TabsContent>
         <TabsContent value="engine" className="space-y-5"><EngineSettings /><ModelsTab /></TabsContent>
         <TabsContent value="profile"><ProfileTab /></TabsContent>

@@ -139,13 +139,14 @@ async def agent_outcome(
         deploy_url=body.deploy_url,
         artifacts=sdlc.StageArtifacts.from_payload(body.model_dump()),
     )
-    if body.tokens_in or body.tokens_out:
+    if body.tokens_in or body.tokens_out or body.cost_usd:
         from services.token_usage import record_usage
         task, project = await _project_for_run(db, run)
-        model = f"runner/{body.model or 'unknown'}"  # your AI CLI sign-in pays: shown, priced at 0
+        # Shown at API prices: the CLI's own figure when it gives one, else an estimate from the tokens
+        model = f"runner/{body.model or 'unknown'}"
         await record_usage(
             db, model=model,
-            tokens_in=body.tokens_in, tokens_out=body.tokens_out,
+            tokens_in=body.tokens_in, tokens_out=body.tokens_out, cost_usd=body.cost_usd,
             user_id=project.owner_id, organization_id=project.organization_id,
             task_id=run.task_id, task_run_id=run.id,
         )

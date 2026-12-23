@@ -24,12 +24,14 @@ async def build_code_graph(project_id: str, background_tasks: BackgroundTasks,
     if not p:
         raise HTTPException(404, "Project not found")
     if not p.repo_url:
-        raise HTTPException(400, "Set the project's repository URL first")
-    try:
-        from services.github import normalize_repo
-        normalize_repo(p.repo_url)
-    except ValueError:
-        raise HTTPException(400, "Code graphs need a GitHub repository URL")
+        raise HTTPException(400, "Set the project's repository or folder first")
+    from services import local_repo
+    if not local_repo.is_local(p.repo_url):
+        try:
+            from services.github import normalize_repo
+            normalize_repo(p.repo_url)
+        except ValueError:
+            raise HTTPException(400, "The code map needs a GitHub repository or a folder on this computer")
     row = await code_graph.mark_pending(db, p)
     await db.commit()
     background_tasks.add_task(code_graph.build, project_id, current_user.id)

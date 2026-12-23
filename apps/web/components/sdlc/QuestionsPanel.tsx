@@ -1,15 +1,18 @@
 "use client"
 
 import { useState } from "react"
-import { CircleHelp, Lock, LockOpen, Plus, RotateCcw, Sparkles, Trash2, UserRound } from "lucide-react"
+import { Check, CircleHelp, Loader2, Lock, LockOpen, Plus, RotateCcw, Sparkles, Trash2, UserRound } from "lucide-react"
 import { formatDistanceToNow } from "date-fns"
 import { toast } from "sonner"
 import type { OpenQuestion, QuestionStatus } from "@/types"
-import { useAddQuestion, useDeleteQuestion, useTaskQuestions, useUpdateQuestion } from "@/hooks/useSdlc"
+import {
+  useAddQuestion, useDeleteQuestion, useSuggestQuestionOptions, useTaskQuestions, useUpdateQuestion,
+} from "@/hooks/useSdlc"
 import { errorDetail } from "@/hooks/useTaskExtras"
 import { Input, Textarea } from "@/components/ui/form"
 import DictationButton from "@/components/ui/dictation-button"
 import { appendTranscript } from "@/lib/dictation"
+import { pickedOption } from "@/lib/questionOptions"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -20,13 +23,53 @@ const STATUS_TONE: Record<QuestionStatus, string> = {
   dismissed: "bg-slate-100 text-slate-500",
 }
 
+/** The answers a question offers, as a pick-one list. Picking fills the answer; it is saved with "Save answer". */
+function OptionList({ options, picked, onPick }: { options: string[]; picked: string | null; onPick: (option: string) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Answer options" className="flex flex-wrap gap-1.5">
+      {options.map((option) => {
+        const on = option === picked
+        return (
+          <button key={option} type="button" role="radio" aria-checked={on} onClick={() => onPick(option)}
+            className={cn(
+              "inline-flex max-w-full items-center gap-1 rounded-md border px-2 py-1 text-left text-xs transition-colors",
+              on ? "border-primary bg-primary/10 font-medium text-foreground" : "bg-background hover:border-primary/50 hover:bg-accent",
+            )}>
+            {on && <Check className="h-3 w-3 shrink-0 text-primary" />}
+            <span className="min-w-0 break-words">{option}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 function QuestionItem({ q, taskId }: { q: OpenQuestion; taskId: string }) {
   const update = useUpdateQuestion(taskId)
   const del = useDeleteQuestion(taskId)
+  const suggest = useSuggestQuestionOptions(taskId)
+  const options = q.options ?? []
   const [answering, setAnswering] = useState(false)
   const [answer, setAnswer] = useState(q.answer ?? "")
   const [owner, setOwner] = useState(q.owner ?? "")
   const [editingOwner, setEditingOwner] = useState(false)
+
+  function suggestOptions() {
+    suggest.mutate(q.id, {
+      onSuccess: (updated) => {
+        if (!(updated.options ?? []).length) toast.message("No clear alternatives for this one. Write the answer instead.")
+      },
+      onError: (e) => toast.error(errorDetail(e, "Could not suggest options")),
+    })
+  }
+
+  const suggestButton = options.length === 0 && q.status === "open" && (
+    <Button type="button" size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={suggestOptions}
+      disabled={suggest.isPending} title="Ask the AI engine for a few answers to choose between">
+      {suggest.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
+      {suggest.isPending ? "Finding options…" : "Suggest options"}
+    </Button>
+  )
 
   function patch(p: Parameters<typeof update.mutate>[0], success?: string) {
     update.mutate(p, {
@@ -77,6 +120,13 @@ function QuestionItem({ q, taskId }: { q: OpenQuestion; taskId: string }) {
             </div>
           )}
 
+          {q.status === "open" && !answering && options.length > 0 && (
+            <div className="mt-2">
+              <p className="mb-1 text-[11px] font-medium text-muted-foreground">Choose an answer</p>
+              <OptionList options={options} picked={null} onPick={(option) => { setAnswer(option); setAnswering(true) }} />
+            </div>
+          )}
+
           {answering && (
             <form className="mt-2 space-y-2" onSubmit={(e) => {
               e.preventDefault()
@@ -84,11 +134,16 @@ function QuestionItem({ q, taskId }: { q: OpenQuestion; taskId: string }) {
               patch({ id: q.id, answer: answer.trim(), status: "answered" }, "Answer recorded")
               setAnswering(false)
             }}>
+              {options.length > 0 && (
+                <OptionList options={options} picked={pickedOption(answer, options)} onPick={setAnswer} />
+              )}
               <Textarea autoFocus value={answer} onChange={(e) => setAnswer(e.target.value)} className="min-h-[60px] text-xs"
-                placeholder="The decision, and who made it" aria-label="Answer" />
-              <div className="flex gap-2">
+                placeholder={options.length > 0 ? "Pick one above or write your own, and who decided" : "The decision, and who made it"}
+                aria-label="Answer" />
+              <div className="flex flex-wrap items-center gap-2">
                 <Button type="submit" size="sm" className="h-7 text-xs" disabled={!answer.trim() || update.isPending}>Save answer</Button>
                 <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setAnswering(false)}>Cancel</Button>
+                {suggestButton}
                 <DictationButton size="sm" className="ml-auto" onText={(t) => setAnswer((v) => appendTranscript(v, t))} />
               </div>
             </form>
@@ -98,7 +153,10 @@ function QuestionItem({ q, taskId }: { q: OpenQuestion; taskId: string }) {
             <div className="mt-2 flex flex-wrap gap-1">
               {q.status === "open" ? (
                 <>
-                  <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => setAnswering(true)}>Answer</Button>
+                  <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => setAnswering(true)}>
+                    {options.length > 0 ? "Write an answer" : "Answer"}
+                  </Button>
+                  {suggestButton}
                   <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => patch({ id: q.id, status: "deferred" }, "Deferred — it no longer blocks")}>
                     Defer
                   </Button>

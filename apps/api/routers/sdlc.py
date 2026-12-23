@@ -136,7 +136,8 @@ async def list_questions(task_id: str, current_user: CurrentUser, org: CurrentOr
 async def add_question(task_id: str, body: QuestionIn, current_user: CurrentUser, org: CurrentOrg, db: DB):
     task = await _task_or_404(db, task_id, org)
     q = OpenQuestion(id=new_uuid(), task_id=task.id, question=body.question.strip(), owner=body.owner,
-                     blocking=body.blocking, author_type=CommentAuthorType.human)
+                     blocking=body.blocking, options=sdlc.clean_options(body.options),
+                     author_type=CommentAuthorType.human)
     db.add(q)
     await db.flush()
     await _notify(task)
@@ -154,6 +155,8 @@ async def _question_or_404(db, question_id: str, org) -> tuple[OpenQuestion, Tas
 async def update_question(question_id: str, body: QuestionUpdate, current_user: CurrentUser, org: CurrentOrg, db: DB):
     q, task = await _question_or_404(db, question_id, org)
     fields = body.model_dump(exclude_unset=True)
+    if "options" in fields:
+        fields["options"] = sdlc.clean_options(fields["options"])
     if "answer" in fields and fields["answer"] and "status" not in fields:
         fields["status"] = QuestionStatus.answered
     if fields.get("status") == QuestionStatus.answered and not (fields.get("answer") or q.answer):
@@ -165,6 +168,17 @@ async def update_question(question_id: str, body: QuestionUpdate, current_user: 
     elif fields.get("status") == QuestionStatus.open:
         q.answered_by_id = q.answered_at = None
     await db.flush()
+    await _notify(task)
+    return q
+
+
+@router.post("/questions/{question_id}/options", response_model=QuestionOut)
+async def suggest_question_options(question_id: str, current_user: CurrentUser, org: CurrentOrg, db: DB):
+    """Ask the AI engine for a few answers to choose between (for a question that has none)."""
+    q, task = await _question_or_404(db, question_id, org)
+    if q.status != QuestionStatus.open:
+        raise HTTPException(400, "Only an open question can get options")
+    await sdlc.suggest_options(db, q, task, task.project, current_user)
     await _notify(task)
     return q
 

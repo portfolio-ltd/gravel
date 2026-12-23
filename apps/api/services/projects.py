@@ -1,3 +1,5 @@
+import asyncio
+
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -77,7 +79,27 @@ def _issues_repo(value: str | None) -> str | None:
         )
 
 
+async def _local_folder(value: str | None) -> dict | None:
+    """The checked folder when the project's code is on this computer; None for a GitHub address.
+
+    A 400 with the reason when the folder cannot be used (services/local_repo.py).
+    """
+    from services import local_repo
+    if not local_repo.is_local(value):
+        return None
+    try:
+        return await asyncio.to_thread(lambda: local_repo.inspect(local_repo.resolve_folder(value or "")))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
 async def create_project(db: AsyncSession, data: ProjectCreate, owner: User, organization_id: str | None = None) -> Project:
+    folder = await _local_folder(data.repo_url)
+    repo_url, default_branch = data.repo_url, data.default_branch
+    if folder:
+        repo_url = folder["path"]
+        if "default_branch" not in data.model_fields_set:
+            default_branch = folder["branch"]  # the branch the folder is on, unless one was asked for
     workflow_id = data.workflow_id
     await _check_workflow(db, workflow_id, organization_id)
     if not workflow_id and data.workflow_template:
@@ -86,7 +108,7 @@ async def create_project(db: AsyncSession, data: ProjectCreate, owner: User, org
     p = Project(
         name=data.name, default_model=data.default_model, owner_id=owner.id,
         organization_id=organization_id,
-        repo_url=data.repo_url, default_branch=data.default_branch,
+        repo_url=repo_url, default_branch=default_branch,
         workflow_id=workflow_id,
         issues_repo=_issues_repo(data.issues_repo),
         post_issue_comments=data.post_issue_comments,
@@ -98,12 +120,18 @@ async def create_project(db: AsyncSession, data: ProjectCreate, owner: User, org
 
 
 async def update_project(db: AsyncSession, project: Project, data: ProjectUpdate) -> Project:
-    if data.repo_url is not None:
-        project.repo_url = data.repo_url
+    if data.repo_url is not None and data.repo_url != project.repo_url:
+        folder = await _local_folder(data.repo_url)
+        project.repo_url = folder["path"] if folder else data.repo_url
     if data.default_branch is not None:
         project.default_branch = data.default_branch
     if data.name is not None:
-        project.name = data.name
+        name = " ".join(data.name.split())
+        if not name:
+            raise HTTPException(status_code=400, detail="A project needs a name")
+        if len(name) > 200:
+            raise HTTPException(status_code=400, detail="That name is too long (200 characters at most)")
+        project.name = name
     if data.default_model is not None:
         project.default_model = data.default_model
     if "workflow_id" in data.model_fields_set and data.workflow_id != project.workflow_id:

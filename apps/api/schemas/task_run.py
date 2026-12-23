@@ -84,6 +84,8 @@ class OutcomeReport(BaseModel):
     tokens_in: int | None = None
     tokens_out: int | None = None
     model: str | None = None
+    # What the AI CLI says the run cost at API prices; estimated from the tokens when absent
+    cost_usd: float | None = None
     # Optional structured stage results (services/sdlc.py STAGE_RESULT_SCHEMA)
     verdict: str | None = None
     documents: list[dict] = []

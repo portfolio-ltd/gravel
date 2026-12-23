@@ -1,4 +1,5 @@
 """Git workspace preparation for a task run."""
+import re
 import shutil
 import subprocess
 import time
@@ -13,6 +14,16 @@ def _run_git(args: list[str], cwd: str | None = None) -> subprocess.CompletedPro
     return subprocess.run(
         ["git", *args], cwd=cwd, capture_output=True, text=True, timeout=600,
     )
+
+
+def is_local(repo_url: str | None) -> bool:
+    """The project's code is a folder on this computer, not a GitHub address.
+
+    The run still works in its own clone: the task branch is pushed back into
+    that folder and no pull request is opened.
+    """
+    value = (repo_url or "").strip()
+    return value.startswith(("/", "~")) or bool(re.match(r"^[A-Za-z]:[\\/]", value))
 
 
 def _authed_url(repo_url: str) -> str:

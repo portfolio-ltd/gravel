@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { formatBytes, projectNameFor, repoUrlOf } from "./quickStart"
+import { formatBytes, isFolderPath, projectNameFor, repoUrlOf } from "./quickStart"
 
 describe("quickStart helpers", () => {
   it("normalizes repository input", () => {
@@ -13,6 +13,20 @@ describe("quickStart helpers", () => {
     expect(projectNameFor("acme/web-app")).toBe("web-app")
     expect(projectNameFor("https://github.com/acme/site.io")).toBe("site")
     expect(projectNameFor("")).toBe("My first project")
+  })
+
+  it("takes a folder on this computer as it is typed", () => {
+    expect(isFolderPath("/Users/me/code/web-app")).toBe(true)
+    expect(isFolderPath("~/code/web-app")).toBe(true)
+    expect(isFolderPath("C:\\code\\web-app")).toBe(true)
+    expect(isFolderPath("acme/web-app")).toBe(false)
+    expect(isFolderPath("https://github.com/acme/web-app")).toBe(false)
+    expect(repoUrlOf(" /Users/me/code/web-app/ ")).toBe("/Users/me/code/web-app")
+    expect(repoUrlOf("~/code/site.io")).toBe("~/code/site.io")
+    expect(repoUrlOf("/")).toBe("/")
+    expect(projectNameFor("/Users/me/code/web-app/")).toBe("web-app")
+    expect(projectNameFor("~/code/site.io")).toBe("site.io")
+    expect(projectNameFor("C:\\code\\web-app")).toBe("web-app")
   })
 
   it("formats file sizes", () => {

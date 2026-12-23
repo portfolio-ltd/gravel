@@ -471,6 +471,8 @@ export interface OpenQuestion {
   owner: string | null
   status: QuestionStatus
   blocking: boolean
+  /** Short answers to choose from; empty when the question has no clear alternatives */
+  options: string[]
   answer: string | null
   answered_by_id: string | null
   answered_at: string | null

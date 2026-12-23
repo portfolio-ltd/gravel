@@ -25,7 +25,8 @@ Read .gravel/TASK.md, .gravel/STAGE_INSTRUCTIONS.md, .gravel/COMMENTS.md, .grave
 .gravel/LINKS.md (designs, tickets and external specs), .gravel/SUBAGENTS.md (subagents you can delegate to)
 and .gravel/HARNESS.md (the limits this run works under) when present, and any earlier stage documents
 under .gravel/docs/. Then do the work STAGE_INSTRUCTIONS.md describes. Never invent requirements: anything you cannot
-decide from this material is an open question with an owner.
+decide from this material is an open question with an owner. When it is a choice between alternatives,
+give the question two to four short answer options (see OUTPUT_CONTRACT.md).
 
 Report your result exactly as .gravel/OUTPUT_CONTRACT.md describes: write .gravel/output/result.json
 and end your final message with the same JSON object. Never commit files under .gravel/.
@@ -187,6 +188,10 @@ def run_claude_code(workspace: Path, provider: str, model: str) -> dict:
                     ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
     outcome.setdefault("tokens_in", tokens_in)
     outcome.setdefault("tokens_out", usage.get("output_tokens") or 0)
+    # Claude Code prices the run itself, cached tokens included; Gravel shows that figure
+    cost = envelope.get("total_cost_usd", envelope.get("cost_usd"))
+    if isinstance(cost, (int, float)) and not isinstance(cost, bool) and cost >= 0:
+        outcome.setdefault("cost_usd", float(cost))
     return outcome
 
 

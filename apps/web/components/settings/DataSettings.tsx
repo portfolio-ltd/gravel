@@ -45,10 +45,10 @@ export default function DataSettings() {
   const saveFolder = useMutation({
     mutationFn: async (path: string) => {
       const checked = await apiFetch<{ path: string }>("/api/backups/check", { method: "POST", body: JSON.stringify({ path }) })
-      const next = { ...prefs, backupDir: path.trim() ? checked.path : null }
+      const next = { ...prefs, backupDir: path.trim() ? checked.path : null, backupAsked: true }
       // Saved straight away (update() alone is debounced) so "Back up now" uses the new folder
       await apiFetch("/api/users/me/preferences", { method: "PUT", body: JSON.stringify({ preferences: next }) })
-      update({ backupDir: next.backupDir })
+      update({ backupDir: next.backupDir, backupAsked: true })
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["backups"] }); toast.success("Backup folder saved") },
     onError: (e) => toast.error(message(e, "Could not use that folder")),

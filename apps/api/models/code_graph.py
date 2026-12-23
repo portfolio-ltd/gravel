@@ -1,11 +1,11 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String, Text
+from sqlalchemy import JSON, ForeignKey, String, Text
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.orm import Mapped, mapped_column
 
-from db.base import BaseModel
+from db.base import BaseModel, UtcDateTime
 
 
 class CodeGraphStatus(str, enum.Enum):
@@ -36,4 +36,4 @@ class CodeGraph(BaseModel):
     graph: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     summary_markdown: Mapped[str | None] = mapped_column(Text, nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
-    built_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    built_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)

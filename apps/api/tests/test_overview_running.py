@@ -50,9 +50,9 @@ async def test_running_lists_queued_then_claimed_runs(client: AsyncClient, auth_
     metrics = (await client.get("/api/overview/metrics", headers=auth_headers)).json()
     assert metrics["stages_completed_week"] == 1
     assert metrics["stages_completed_prev_week"] == 0
-    # The runner works on your AI CLI sign-in: tokens are counted, nothing is billed through Gravel
+    # The runner works on your AI CLI sign-in: tokens are counted and shown at API prices
     assert metrics["total_tokens"] == 12_000
-    assert metrics["cost_usd_week"] == 0 and metrics["cost_usd_prev_week"] == 0
+    assert abs(metrics["cost_usd_week"] - 0.06) < 1e-3 and metrics["cost_usd_prev_week"] == 0
     assert metrics["agent_seconds_week"] >= 0
 
 

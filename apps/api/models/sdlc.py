@@ -2,8 +2,9 @@
 
 - TaskDocument   — versioned markdown produced by a stage (analysis, spec,
                    plan, BDD scenarios, review, verification) or edited by a human.
-- OpenQuestion   — an unresolved decision with a named owner. Blocking
-                   questions hold back stages configured to wait for answers.
+- OpenQuestion   — an unresolved decision with a named owner and, when the
+                   choice is between known alternatives, a few answer options.
+                   Blocking questions hold back stages configured to wait for answers.
 - KnowledgeEntry — project/org memory every engineer run is grounded in:
                    decision records, patterns, glossary terms, runbooks,
                    conventions and wiki pages. AI runs may only *propose*
@@ -14,11 +15,11 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, ForeignKey, Integer, String, Text
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.orm import Mapped, mapped_column
 
-from db.base import BaseModel
+from db.base import BaseModel, UtcDateTime
 from models.task_run import CommentAuthorType
 
 
@@ -91,11 +92,13 @@ class OpenQuestion(BaseModel):
         SAEnum(QuestionStatus, native_enum=False, length=20), nullable=False, default=QuestionStatus.open
     )
     blocking: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # Short answers to choose from (list of strings). The answer itself stays free text
+    options: Mapped[list | None] = mapped_column(JSON, nullable=True)
     answer: Mapped[str | None] = mapped_column(Text, nullable=True)
     answered_by_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
-    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    answered_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     author_type: Mapped[CommentAuthorType] = mapped_column(
         SAEnum(CommentAuthorType, native_enum=False, length=50), nullable=False, default=CommentAuthorType.ai
     )

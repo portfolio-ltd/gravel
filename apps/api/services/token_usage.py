@@ -11,6 +11,12 @@ from models.token_usage import TokenUsage
 # USD per 1M tokens: model → (input, output). Prefix-matched in order, so
 # list specific ids before their family prefix; unknown models cost 0.
 # Edit freely — this is the single pricing edit point.
+#
+# Work done by an AI CLI on this computer is recorded as "runner/<model>" and
+# priced the same way: what it would cost at API prices. A subscription
+# sign-in is not billed per token, so for it the figure is a measure of usage,
+# not a charge. When the CLI reports its own cost, that figure is used instead
+# (it knows about cached tokens, which this table does not).
 MODEL_PRICES: dict[str, tuple[float, float]] = {
     "claude-fable-5": (10.00, 50.00),
     "claude-opus-5-5": (4.00, 20.00),
@@ -33,7 +39,11 @@ MODEL_PRICES: dict[str, tuple[float, float]] = {
 }
 
 
+RUNNER_PREFIX = "runner/"
+
+
 def estimate_cost(model: str, tokens_in: int, tokens_out: int) -> float:
+    model = model.removeprefix(RUNNER_PREFIX)
     for prefix, (price_in, price_out) in MODEL_PRICES.items():
         if model.startswith(prefix):
             return (tokens_in * price_in + tokens_out * price_out) / 1_000_000
@@ -51,10 +61,13 @@ async def record_usage(
     task_id: str | None = None,
     task_run_id: str | None = None,
     prd_id: str | None = None,
+    cost_usd: float | None = None,
 ) -> TokenUsage | None:
+    """`cost_usd` is the cost the caller already knows (an AI CLI's own figure); without it the cost is estimated."""
     tokens_in = tokens_in or 0
     tokens_out = tokens_out or 0
-    if not tokens_in and not tokens_out:
+    known_cost = cost_usd if cost_usd is not None and cost_usd >= 0 else None
+    if not tokens_in and not tokens_out and not known_cost:
         return None
     row = TokenUsage(
         id=new_uuid(),
@@ -66,7 +79,7 @@ async def record_usage(
         model=model,
         tokens_in=tokens_in,
         tokens_out=tokens_out,
-        cost_usd=estimate_cost(model, tokens_in, tokens_out),
+        cost_usd=known_cost if known_cost is not None else estimate_cost(model, tokens_in, tokens_out),
     )
     db.add(row)
     await db.flush()

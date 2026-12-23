@@ -16,6 +16,8 @@ task back for rework). The principles every role follows:
 Stages report results through one contract (STAGE_RESULT_SCHEMA), whether they
 run in the app with an API key (services/agent.py) or through the runner's AI CLI.
 """
+import json
+import logging
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -36,6 +38,8 @@ from models.sdlc import (
 )
 from models.task import Task
 from models.task_run import CommentAuthorType
+
+logger = logging.getLogger(__name__)
 
 # ── Stage roles ───────────────────────────────────────────────────────────────
 
@@ -71,7 +75,8 @@ STAGE_ROLES: dict[str, dict] = {
             "Keep the analysis document short — a reader should finish it in a minute. "
             "Only propose acceptance criteria you can derive from the description, "
             "designs, or project knowledge. Every unknown becomes an open question with "
-            "a suggested owner (a role or a name), never an assumption."
+            "a suggested owner (a role or a name), never an assumption. When a question "
+            "is a choice between alternatives, list them as its options."
         ),
     },
     "refine": {
@@ -121,7 +126,8 @@ STAGE_ROLES: dict[str, dict] = {
             "Also produce a scenarios document: a Gherkin feature with at least one "
             "scenario per acceptance criterion, plus the notable edge cases.\n\n"
             "Anything you cannot decide from the material available is an open question "
-            "with an owner. The plan cannot be approved while blocking questions remain."
+            "with an owner, and with options when it is a choice between alternatives. "
+            "The plan cannot be approved while blocking questions remain."
         ),
     },
     "build": {
@@ -378,8 +384,9 @@ STAGE_RESULT_SCHEMA: dict = {
                            "title": {"type": "string"}, "body": {"type": "string"}}}},
         "acceptance_criteria": {"type": "array", "items": {"type": "string"}},
         "open_questions": {"type": "array", "items": {
-            "type": "object", "additionalProperties": False, "required": ["question", "owner"],
-            "properties": {"question": {"type": "string"}, "owner": {"type": "string"}}}},
+            "type": "object", "additionalProperties": False, "required": ["question", "owner", "options"],
+            "properties": {"question": {"type": "string"}, "owner": {"type": "string"},
+                           "options": {"type": "array", "items": {"type": "string"}}}}},
         "resolved_questions": {"type": "array", "items": {
             "type": "object", "additionalProperties": False, "required": ["id", "answer"],
             "properties": {"id": {"type": "string"}, "answer": {"type": "string"}}}},
@@ -404,7 +411,8 @@ prints a final message, end it with the same JSON object):
   "documents": [{"kind": "analysis|spec|plan|scenarios|review|verification|notes",
                  "title": "...", "body": "markdown"}],
   "acceptance_criteria": ["the complete list, only if you are revising it"],
-  "open_questions": [{"question": "...", "owner": "who should answer"}],
+  "open_questions": [{"question": "...", "owner": "who should answer",
+                      "options": ["a short answer", "another one"]}],
   "resolved_questions": [{"id": "question id from QUESTIONS.md", "answer": "... (source)"}],
   "knowledge": [{"kind": "decision|pattern|glossary|runbook|convention",
                  "title": "...", "body": "markdown"}]
@@ -415,6 +423,12 @@ Long documents may instead be written as files: `.gravel/output/<kind>.md`
 (e.g. `plan.md`, `review.md`) or `.gravel/output/scenarios.feature`. Every
 field except `outcome` and `summary` may be empty. `verdict` matters only for
 review and verify stages. Never commit anything under `.gravel/`.
+
+Give an open question `options` when it is a choice between alternatives: two
+to four short, distinct answers a person can pick with one click, each a
+complete decision ("On-device only", not "Option A"). Put the one you would
+recommend first and say why in the question. Leave `options` empty when the
+answer is a fact only the owner knows (a name, a date, a number).
 """
 
 
@@ -450,6 +464,94 @@ def _norm(text: str) -> str:
     return re.sub(r"\W+", " ", text or "").strip().lower()
 
 
+MAX_QUESTION_OPTIONS = 6
+MAX_OPTION_LENGTH = 200
+
+
+def clean_options(raw) -> list[str] | None:
+    """Answer options as stored: short, distinct strings. Fewer than two is no choice."""
+    if not isinstance(raw, (list, tuple)):
+        return None
+    seen: set[str] = set()
+    options: list[str] = []
+    for item in raw:
+        if not isinstance(item, str):
+            continue
+        text = " ".join(item.split())[:MAX_OPTION_LENGTH].strip()
+        if not text or _norm(text) in seen:
+            continue
+        seen.add(_norm(text))
+        options.append(text)
+    options = options[:MAX_QUESTION_OPTIONS]
+    return options if len(options) >= 2 else None
+
+
+OPTIONS_SCHEMA: dict = {
+    "type": "object", "additionalProperties": False, "required": ["options"],
+    "properties": {"options": {"type": "array", "items": {"type": "string"}}},
+}
+
+
+def parse_options(text: str) -> list[str] | None:
+    """Options out of a model reply: {"options": [...]}, tolerating prose or a code fence around it."""
+    match = re.search(r"\{.*\}", text or "", re.DOTALL)
+    if not match:
+        return None
+    try:
+        data = json.loads(match.group(0))
+    except (json.JSONDecodeError, ValueError):
+        return None
+    return clean_options(data.get("options")) if isinstance(data, dict) else None
+
+
+async def suggest_options(db: AsyncSession, question: OpenQuestion, task: Task, project: Project, user) -> list[str]:
+    """Ask the AI engine for answer options to a question that has none. Saves and returns
+    them; an empty list means the question has no alternatives to pick from."""
+    from fastapi import HTTPException
+
+    from services import runners
+    from services.llm import call_llm, pick_provider, resolve_model
+    from services.token_usage import record_usage
+
+    keys = await runners.llm_keys(db, user)
+    model = resolve_model(project=project)
+    provider = pick_provider(keys, model)
+    if provider is None:
+        raise HTTPException(400, "Choose an AI engine in Settings to get suggested options")
+
+    others = list((await db.execute(
+        select(OpenQuestion).where(OpenQuestion.task_id == task.id, OpenQuestion.id != question.id,
+                                   OpenQuestion.status == QuestionStatus.answered)
+        .order_by(OpenQuestion.created_at)
+    )).scalars())
+    decided = "\n".join(f"- {q.question}\n  Answer: {q.answer}" for q in others[-10:]) or "- Nothing yet."
+    prompt = (
+        f"A delivery task in the project '{project.name}' is waiting on a decision from a person.\n\n"
+        f"# Task: {task.title}\n\n{(task.description or 'No description provided.')[:6000]}\n\n"
+        f"## Already decided\n{decided}\n\n"
+        f"## The open question\n{question.question}\n\n"
+        "Propose two to four short answers the person can choose between. Each is a complete, "
+        "distinct decision in a few words (\"On-device only\", not \"Option A\"), consistent with what "
+        "is already decided. Use the alternatives the question itself names when it names them. Put the "
+        "one you would recommend first. If the answer is a fact only the person knows (a name, a date, "
+        "a number), return an empty list.\n\n"
+        'Reply with a single JSON object: {"options": ["...", "..."]}'
+    )
+    try:
+        result = await call_llm(provider, model, keys, prompt, max_tokens=600,
+                                json_schema=OPTIONS_SCHEMA, effort="low")
+    except Exception as exc:
+        logger.warning("Could not get options for question %s: %s", question.id, exc)
+        raise HTTPException(502, f"The AI engine could not suggest options: {exc}")
+    await record_usage(db, model=result.model, tokens_in=result.tokens_in, tokens_out=result.tokens_out,
+                       user_id=getattr(user, "id", None), organization_id=project.organization_id, task_id=task.id)
+    options = parse_options(result.text) or []
+    if options:
+        question.options = options
+        await db.flush()
+    return options
+
+
 async def next_document_version(db: AsyncSession, task_id: str, kind: DocumentKind) -> int:
     current = (await db.execute(
         select(func.max(TaskDocument.version)).where(TaskDocument.task_id == task_id, TaskDocument.kind == kind)
@@ -480,17 +582,25 @@ async def apply_artifacts(db: AsyncSession, task: Task, project: Project, artifa
         task.acceptance_criteria = merge_ai_criteria(task.acceptance_criteria, artifacts.acceptance_criteria)
 
     questions = list((await db.execute(select(OpenQuestion).where(OpenQuestion.task_id == task.id))).scalars())
-    known = {_norm(q.question) for q in questions}
+    known = {_norm(q.question): q for q in questions}
     for q in artifacts.open_questions:
         text = str(q.get("question") or "").strip()
-        if not text or _norm(text) in known:
+        if not text:
             continue
-        known.add(_norm(text))
-        db.add(OpenQuestion(
+        options = clean_options(q.get("options"))
+        existing = known.get(_norm(text))
+        if existing is not None:
+            # Asked again: nothing new, except options for a question that had none
+            if options and not existing.options and existing.status == QuestionStatus.open:
+                existing.options = options
+            continue
+        question = OpenQuestion(
             id=new_uuid(), task_id=task.id, question=text[:4000],
-            owner=(str(q.get("owner") or "").strip() or None), author_type=CommentAuthorType.ai,
-            source_run_id=run_id,
-        ))
+            owner=(str(q.get("owner") or "").strip() or None), options=options,
+            author_type=CommentAuthorType.ai, source_run_id=run_id,
+        )
+        known[_norm(text)] = question
+        db.add(question)
 
     by_id = {q.id: q for q in questions}
     now = datetime.now(timezone.utc)
@@ -663,6 +773,8 @@ def render_questions(questions: list[OpenQuestion]) -> str:
             line = f"- [{q.id}] {q.question}"
             if q.owner:
                 line += f" — owner: {q.owner}"
+            if q.options and status == QuestionStatus.open:
+                line += "\n  - Options: " + " | ".join(q.options)
             if q.answer:
                 line += f"\n  - Answer: {q.answer}"
             out.append(line)
@@ -719,7 +831,8 @@ def simulated_result(role: str, task: Task, open_questions: list[OpenQuestion]) 
             "**Acceptance criteria** — Needs work: add an error-path criterion.")}]
         result["acceptance_criteria"] = criteria
         result["open_questions"] = [{"question": f"Who is the primary user of '{title}', and what do they do today instead?",
-                                     "owner": "Product owner"}]
+                                     "owner": "Product owner",
+                                     "options": ["Customers", "People inside the company", "Both"]}]
     elif role == "refine":
         result["documents"] = [{"kind": "spec", "title": f"Spec — {title}", "body": note + (
             f"## Narrative\n\n{task.description or title}\n\n## Decisions\n\n- None yet.\n\n"

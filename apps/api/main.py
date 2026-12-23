@@ -32,10 +32,12 @@ from routers import (
     tags,
     task_runs,
     tasks,
+    updates,
     users,
     workflows,
     ws,
 )
+from version import VERSION
 
 logging.basicConfig(
     level=logging.INFO,
@@ -110,7 +112,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Gravel API",
-    version="0.2.0",
+    version=VERSION,
     docs_url="/docs" if settings.SHOW_DOCS else None,
     redoc_url="/redoc" if settings.SHOW_DOCS else None,
     lifespan=lifespan,
@@ -188,6 +190,7 @@ app.include_router(harnesses.router,   prefix=API)
 app.include_router(knowledge_map.router, prefix=API)
 app.include_router(links.router,       prefix=API)
 app.include_router(backups.router,     prefix=API)
+app.include_router(updates.router,     prefix=API)
 app.include_router(ws.router)  # /ws/{project_id} — no /api prefix
 
 # Uploaded files are not served statically — evidence downloads go through the
