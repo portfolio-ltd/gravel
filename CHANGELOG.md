@@ -6,6 +6,8 @@ All notable changes to Gravel are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.3.2]
+
 ### Changed
 
 - The third API-key provider is **Grok** (xAI), not Groq. Settings → AI engine
@@ -19,6 +21,8 @@ All notable changes to Gravel are recorded here. The format follows
   meaning. lucide 1.0 dropped brand marks, so the GitHub and Figma icons are
   now local copies of the outlines the app already showed
   (`apps/web/components/icons/Brand.tsx`).
+- Minor and patch updates of the web UI's packages (Radix, TanStack Query,
+  date-fns, React 19.3, postcss, autoprefixer, vitest).
 
 ### Fixed
 
