@@ -6,6 +6,14 @@ All notable changes to Gravel are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Icons come from lucide-react 1.x (was 0.468). About half of the icons the
+  app uses are drawn a fraction of a pixel differently; none moved or changed
+  meaning. lucide 1.0 dropped brand marks, so the GitHub and Figma icons are
+  now local copies of the outlines the app already showed
+  (`apps/web/components/icons/Brand.tsx`).
+
 ## [0.3.1]
 
 ### Fixed

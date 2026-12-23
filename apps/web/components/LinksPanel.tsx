@@ -2,9 +2,10 @@
 
 import { useState } from "react"
 import {
-  BookOpen, ExternalLink, Figma, Gauge, GitBranch, Link2, Loader2, Plus, ScrollText, Ticket, Trash2, X,
+  BookOpen, ExternalLink, Gauge, GitBranch, Link2, Loader2, Plus, ScrollText, Ticket, Trash2, X,
 } from "lucide-react"
 import { toast } from "sonner"
+import { FigmaIcon } from "@/components/icons/Brand"
 import { Button } from "@/components/ui/button"
 import { Input, Select } from "@/components/ui/form"
 import { useCreateLink, useDeleteLink, useLinks, useUpdateLink } from "@/hooks/useLinks"
@@ -13,7 +14,7 @@ import type { ExternalLinkItem, LinkEntityType, LinkKind } from "@/types"
 
 export const LINK_KINDS: { key: LinkKind; label: string; icon: React.ReactNode }[] = [
   { key: "docs", label: "Docs", icon: <BookOpen className="h-3 w-3" /> },
-  { key: "design", label: "Design", icon: <Figma className="h-3 w-3" /> },
+  { key: "design", label: "Design", icon: <FigmaIcon className="h-3 w-3" /> },
   { key: "ticket", label: "Ticket", icon: <Ticket className="h-3 w-3" /> },
   { key: "dashboard", label: "Dashboard", icon: <Gauge className="h-3 w-3" /> },
   { key: "repo", label: "Repository", icon: <GitBranch className="h-3 w-3" /> },
