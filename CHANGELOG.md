@@ -6,6 +6,14 @@ All notable changes to Gravel are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The macOS build can be signed with a Developer ID and notarized. With
+  `APPLE_SIGNING_IDENTITY` set, the staging step signs the bundled Python's
+  binaries (Tauri signs only the shell), and `npm run verify:mac` in
+  `apps/desktop` reports whether a build would pass Gatekeeper. Builds without
+  a certificate are ad-hoc signed as before. CONTRIBUTING describes the steps.
+
 ## [0.3.2]
 
 ### Changed
