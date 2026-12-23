@@ -232,13 +232,18 @@ export default function Updates({ onBusy }: { onBusy?: (busy: boolean) => void }
                     Skip this version
                   </Button>
                 )}
-                <Button type="button" size="sm" variant="outline" onClick={closeUpdate}>{downloaded ? "Close" : "Later"}</Button>
+                {/* Keyboard focus starts on the button that moves the update forward, never on Skip:
+                    Enter in a window that has just opened must not dismiss the version for good.
+                    The keys make each one a new element, so it takes focus when it appears. */}
+                <Button type="button" size="sm" variant="outline" autoFocus={!downloaded && !latest.installer} onClick={closeUpdate}>
+                  {downloaded ? "Close" : "Later"}
+                </Button>
                 {downloaded ? (
-                  <Button type="button" size="sm" onClick={() => open.mutate()} disabled={open.isPending}>
+                  <Button key="open" type="button" size="sm" autoFocus onClick={() => open.mutate()} disabled={open.isPending}>
                     <FolderOpen className="h-3.5 w-3.5" /> Open installer
                   </Button>
                 ) : latest.installer ? (
-                  <Button type="button" size="sm" onClick={() => download.mutate()} disabled={downloading || download.isPending}>
+                  <Button key="upgrade" type="button" size="sm" autoFocus onClick={() => download.mutate()} disabled={downloading || download.isPending}>
                     {downloading || download.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
                     {failed ? "Try again" : "Upgrade"}
                   </Button>

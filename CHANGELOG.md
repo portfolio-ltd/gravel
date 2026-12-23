@@ -6,6 +6,15 @@ All notable changes to Gravel are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.3.1]
+
+### Fixed
+
+- The window that offers an update opened with keyboard focus on **Skip this
+  version**, so pressing Enter dismissed that version. Focus now starts on
+  **Upgrade**, moves to **Open installer** once the download is ready, and is
+  on **Later** when the release has no installer for your computer.
+
 ## [0.3.0]
 
 ### Added
