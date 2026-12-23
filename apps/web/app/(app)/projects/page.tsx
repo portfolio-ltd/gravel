@@ -4,10 +4,11 @@ import { Suspense, useEffect, useRef, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import {
-  Check, ChevronRight, Cpu, Download, ExternalLink, FileText, FolderOpen, GitBranch, Github, Lightbulb, List, Loader2,
+  Check, ChevronRight, Cpu, Download, ExternalLink, FileText, FolderOpen, GitBranch, Lightbulb, List, Loader2,
   MoreHorizontal, Network, Pencil, Play, Plus, RefreshCw, Trash2, Upload, Wifi, WifiOff, X, Zap,
 } from "lucide-react"
 import { toast } from "sonner"
+import { GithubIcon } from "@/components/icons/Brand"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
@@ -212,7 +213,7 @@ function GithubIssuesCard({ project }: { project: Project }) {
 
   return (
     <SectionCard
-      title={<span className="inline-flex items-center gap-2"><Github className="h-4 w-4 text-muted-foreground" /> GitHub issues</span>}
+      title={<span className="inline-flex items-center gap-2"><GithubIcon className="h-4 w-4 text-muted-foreground" /> GitHub issues</span>}
       description="Import issues as tasks — acceptance criteria under an “Acceptance criteria” heading come along."
     >
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
@@ -365,7 +366,7 @@ function ProjectRow({ project, selected, onSelect, onRename }: {
         <Progress value={project.progress} className="mb-1.5 h-1" />
         <p className="text-[10px] text-muted-foreground">
           {project.progress}% · {formatRelativeTime(project.updated_at)}
-          {project.issues_repo && <> · <Github className="inline h-2.5 w-2.5" /> {project.issues_repo}</>}
+          {project.issues_repo && <> · <GithubIcon className="inline h-2.5 w-2.5" /> {project.issues_repo}</>}
         </p>
       </button>
       <div className="absolute right-2 top-2">
