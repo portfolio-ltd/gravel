@@ -99,7 +99,7 @@ async def drain_project(project_id: str, user_id: str) -> None:
                 # The engine is an AI CLI, or there is no key but a runner has been set up:
                 # the run waits for the runner (it claims it when it comes online).
                 if runners.prefers_runner(user) or (
-                        not any(keys.get(p) for p in ("anthropic", "openai", "groq"))
+                        not any(keys.get(p) for p in ("anthropic", "openai", "grok"))
                         and await runners.has_runner(db, user_id)):
                     break
 

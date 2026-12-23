@@ -15,7 +15,7 @@ export interface User {
 export interface ApiKeysMasked {
   openai?: string | null
   anthropic?: string | null
-  groq?: string | null
+  grok?: string | null
 }
 
 export interface DesignFile {
@@ -631,7 +631,7 @@ export interface HarnessPreview {
 export interface ModelOption {
   id: string
   label: string
-  provider: "anthropic" | "openai" | "groq"
+  provider: "anthropic" | "openai" | "grok"
   note: string
 }
 

@@ -89,7 +89,7 @@ function EngineerDialog({
               >
                 <option value="anthropic">Anthropic</option>
                 <option value="openai">OpenAI</option>
-                <option value="groq">Groq</option>
+                <option value="grok">Grok (xAI)</option>
               </select>
             </div>
             <div>

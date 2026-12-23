@@ -56,14 +56,21 @@ def _mask(key: str | None) -> str | None:
     return key[:7] + "••••" + key[-4:]
 
 
+PROVIDERS = ("anthropic", "openai", "grok")
+
+
 def save_api_keys(user: User, keys: ApiKeysIn) -> None:
-    raw = {}
-    if keys.openai:
-        raw["openai"] = keys.openai
-    if keys.anthropic:
-        raw["anthropic"] = keys.anthropic
-    if keys.groq:
-        raw["groq"] = keys.groq
+    """Store the keys that were sent; a provider that was not sent keeps its saved key.
+
+    The settings screen shows saved keys masked and sends only the ones that
+    were typed in, so a save must not drop the others.
+    """
+    saved = get_plain_keys(user)
+    raw = {p: saved[p] for p in PROVIDERS if saved.get(p)}
+    for provider in PROVIDERS:
+        value = (getattr(keys, provider) or "").strip()
+        if value:
+            raw[provider] = value
     blob = json.dumps(raw).encode()
     user.api_keys_encrypted = settings.fernet.encrypt(blob).decode()
 
@@ -76,7 +83,7 @@ def get_masked_keys(user: User) -> ApiKeysMasked:
         return ApiKeysMasked(
             openai=_mask(raw.get("openai")),
             anthropic=_mask(raw.get("anthropic")),
-            groq=_mask(raw.get("groq")),
+            grok=_mask(raw.get("grok")),
         )
     except Exception:
         return ApiKeysMasked()

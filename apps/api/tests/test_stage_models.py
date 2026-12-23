@@ -32,7 +32,9 @@ def test_resolve_model_precedence():
 def test_provider_for_model():
     assert provider_for_model("claude-haiku-5-5") == "anthropic"
     assert provider_for_model("gpt-4o-mini") == "openai"
-    assert provider_for_model("llama-3.3-70b-versatile") == "groq"
+    assert provider_for_model("grok-4.7") == "grok"
+    assert provider_for_model("grok-some-future-model") == "grok"
+    assert provider_for_model("llama-3.3-70b-versatile") is None  # Groq is no longer a provider
     assert provider_for_model("claude-some-future-model") == "anthropic"
     assert provider_for_model("mystery-model") is None
 

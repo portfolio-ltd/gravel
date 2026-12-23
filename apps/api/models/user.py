@@ -10,7 +10,7 @@ class User(BaseModel):
 
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
-    # Fernet-encrypted JSON blob: {"openai": "sk-...", "anthropic": "sk-ant-...", "groq": "gsk_..."}
+    # Fernet-encrypted JSON blob: {"openai": "sk-...", "anthropic": "sk-ant-...", "grok": "xai-..."}
     api_keys_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Preferences: appearance (opaque to the API), plus the AI engine and backup folder the API reads
     preferences: Mapped[dict | None] = mapped_column(JSON, nullable=True)

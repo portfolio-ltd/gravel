@@ -69,7 +69,7 @@ Pick an engine in the first-run box or under Settings → AI engine:
 |---|---|---|
 | **Claude Code** | The `claude` CLI on your computer, with your own sign-in | Claude Code installed and signed in |
 | **Codex** | The `codex` CLI on your computer, with your own sign-in | Codex CLI installed and signed in |
-| **API key** | Anthropic, OpenAI or Groq, called from the app | A key (stored encrypted in the data folder) |
+| **API key** | Anthropic, OpenAI or Grok (xAI), called from the app | A key (stored encrypted in the data folder) |
 
 With a CLI engine, Gravel keeps a runner going in the background: it checks out
 the repository, runs the agent on one stage at a time with a bundle of the
