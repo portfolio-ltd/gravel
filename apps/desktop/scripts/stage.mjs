@@ -5,6 +5,7 @@ import { createHash } from "node:crypto"
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { signPython, signingIdentity } from "./macos-sign.mjs"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const desktop = join(here, "..")
@@ -103,8 +104,18 @@ dereference(pyDir)
 prune(pyDir, new Set(["__pycache__", "test", "tests", "idlelib", "tkinter", "turtledemo", "ensurepip", "lib2to3", "pip", "setuptools"]))
 slim(pyDir)
 // -B: a check that left compiled files behind would ship them (and they grow the app by half)
-execFileSync(python, ["-B", "-c", "import fastapi, uvicorn, websockets, sqlalchemy, aiosqlite, alembic, cryptography, anthropic, openai, ssl, sqlite3"],
-  { stdio: "inherit" })
+const importCheck = () => execFileSync(python, ["-B", "-c",
+  "import fastapi, uvicorn, websockets, sqlalchemy, aiosqlite, alembic, cryptography, anthropic, openai, ssl, sqlite3"], { stdio: "inherit" })
+importCheck()
+
+// A build signed with a Developer ID (APPLE_SIGNING_IDENTITY) signs Python's binaries too, or Apple
+// refuses to notarize the app. The second check proves the signed interpreter still loads them all.
+const identity = process.platform === "darwin" ? signingIdentity() : null
+if (identity) {
+  console.log(`signing the bundled Python as ${identity}`)
+  console.log(`signed ${signPython(pyDir, identity)} binaries`)
+  importCheck()
+}
 
 const skip = new Set([".venv", "tests", "__pycache__", ".pytest_cache", ".ruff_cache", "uploads"])
 cpSync(join(apps, "api"), join(out, "api"), {

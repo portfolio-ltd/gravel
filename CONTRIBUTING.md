@@ -81,6 +81,37 @@ is what the app shows as release notes when it offers the update, so write it
 for the people who use Gravel, and keep each installer's file name as the build
 names it (the app finds the file for a platform by how its name ends).
 
+### A signed and notarized macOS build
+
+Without a certificate, `make dist` signs the macOS app ad hoc: it runs, but
+macOS stops it at first open on other people's computers. A build that opens
+without that step needs an Apple Developer Program membership and three things
+on the build machine:
+
+1. A **Developer ID Application** certificate in the login keychain (only the
+   account holder can create one). `security find-identity -v -p codesigning`
+   lists it as `Developer ID Application: Name (TEAMID)`.
+2. That name in `APPLE_SIGNING_IDENTITY`. It replaces the ad-hoc `"-"` in
+   `tauri.conf.json` for this build, and it makes the staging step sign the
+   bundled Python's binaries, which Tauri does not sign itself.
+3. Credentials for Apple's notary service: `APPLE_ID`, `APPLE_PASSWORD` (an
+   app-specific password, never the account password) and `APPLE_TEAM_ID`; or
+   an App Store Connect API key in `APPLE_API_KEY`, `APPLE_API_ISSUER` and
+   `APPLE_API_KEY_PATH`. Keep these out of the repository and out of shell
+   history.
+
+```bash
+export APPLE_SIGNING_IDENTITY="Developer ID Application: Name (TEAMID)"
+export APPLE_ID=... APPLE_PASSWORD=... APPLE_TEAM_ID=...
+make dist                                  # signs, sends the app to Apple, staples the ticket
+cd apps/desktop && npm run verify:mac      # says whether the result is ready to publish
+```
+
+`npm run verify:mac` checks every binary in the app for a Developer ID
+signature and timestamp, the hardened runtime on executables, Gatekeeper's
+verdict and the stapled ticket. Run it on any build: it exits with an error for
+an ad-hoc one.
+
 ## Proposing a stage role or workflow template
 
 Roles and templates live in `apps/api/services/sdlc.py`. Open an issue first
