@@ -27,7 +27,7 @@ type Tab = (typeof TABS)[number]
 const PROVIDERS: { key: ModelOption["provider"]; label: string; placeholder: string; url: string }[] = [
   { key: "anthropic", label: "Anthropic", placeholder: "sk-ant-api03-…", url: "https://console.anthropic.com/settings/keys" },
   { key: "openai", label: "OpenAI", placeholder: "sk-proj-…", url: "https://platform.openai.com/api-keys" },
-  { key: "groq", label: "Groq", placeholder: "gsk_…", url: "https://console.groq.com/keys" },
+  { key: "grok", label: "Grok (xAI)", placeholder: "xai-…", url: "https://console.x.ai" },
 ]
 
 function KeyField({ label, value, onChange, placeholder, url }: {
@@ -71,10 +71,10 @@ function ModelsTab() {
   const { data: meta } = useMeta()
   const { data: masked } = useApiKeys()
   const saveKeys = useSaveApiKeys()
-  const [keys, setKeys] = useState<Record<string, string>>({ anthropic: "", openai: "", groq: "" })
+  const [keys, setKeys] = useState<Record<string, string>>({ anthropic: "", openai: "", grok: "" })
 
   useEffect(() => {
-    if (masked) setKeys({ anthropic: masked.anthropic ?? "", openai: masked.openai ?? "", groq: masked.groq ?? "" })
+    if (masked) setKeys({ anthropic: masked.anthropic ?? "", openai: masked.openai ?? "", grok: masked.grok ?? "" })
   }, [masked])
 
   const configured = new Set(PROVIDERS.filter((p) => masked?.[p.key]).map((p) => p.key))

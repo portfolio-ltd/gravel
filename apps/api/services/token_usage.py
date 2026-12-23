@@ -35,7 +35,10 @@ MODEL_PRICES: dict[str, tuple[float, float]] = {
     "gpt-4o-mini": (0.15, 0.60),
     "gpt-4o": (2.50, 10.00),
     "gpt": (2.50, 10.00),
-    "llama": (0.59, 0.79),
+    # xAI list prices for prompts under 200k tokens (longer prompts cost double)
+    "grok-4.3": (1.25, 2.50),
+    "grok-4.20": (1.25, 2.50),
+    "grok": (2.00, 6.00),
 }
 
 

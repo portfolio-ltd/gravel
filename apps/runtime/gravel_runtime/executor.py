@@ -34,7 +34,7 @@ and end your final message with the same JSON object. Never commit files under .
 
 _JSON_RE = re.compile(r"\{.*\}", re.DOTALL)
 
-PROVIDER_KEY_ENV = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "groq": "GROQ_API_KEY"}
+PROVIDER_KEY_ENV = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "grok": "XAI_API_KEY"}
 
 _OWN_PATH = Path(__file__).resolve().parent.parent
 

@@ -15,6 +15,6 @@ MODEL_CATALOG: list[dict] = [
      "note": "Most capable, premium pricing"},
     {"id": "gpt-5", "label": "GPT-5", "provider": "openai", "note": "OpenAI"},
     {"id": "gpt-4o-mini", "label": "GPT-4o mini", "provider": "openai", "note": "OpenAI, fast and cheap"},
-    {"id": "llama-3.3-70b-versatile", "label": "Llama 3.3 70B", "provider": "groq",
-     "note": "Open weights via Groq"},
+    {"id": "grok-4.7", "label": "Grok 4.7", "provider": "grok", "note": "xAI's most capable model"},
+    {"id": "grok-4.3", "label": "Grok 4.3", "provider": "grok", "note": "xAI, lower price"},
 ]

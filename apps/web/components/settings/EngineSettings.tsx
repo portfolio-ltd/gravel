@@ -11,7 +11,7 @@ export type EngineId = "claude-code" | "codex" | "key"
 export const ENGINES: { id: EngineId; icon: typeof Laptop; title: string; hint: string; install?: string }[] = [
   { id: "claude-code", icon: Laptop, title: "Claude Code", hint: "Your Claude sign-in on this computer. No API key.", install: "Install Claude Code and sign in, then reopen Gravel." },
   { id: "codex", icon: Laptop, title: "Codex", hint: "Your ChatGPT sign-in on this computer. No API key.", install: "Install the Codex CLI and sign in, then reopen Gravel." },
-  { id: "key", icon: KeyRound, title: "API key", hint: "Anthropic, OpenAI or Groq. Without a key, stages show sample output." },
+  { id: "key", icon: KeyRound, title: "API key", hint: "Anthropic, OpenAI or Grok. Without a key, stages show sample output." },
 ]
 
 /** The engine choice as radio cards; shared by Settings and Home's first-run box. */
@@ -64,7 +64,7 @@ export default function EngineSettings() {
   const { data: status } = useEngine(true)
   const { data: keys } = useApiKeys()
   const engine = engineFromPrefs(prefs)
-  const hasKey = !!(keys && (keys.anthropic || keys.openai || keys.groq))
+  const hasKey = !!(keys && (keys.anthropic || keys.openai || keys.grok))
 
   return (
     <SectionCard title="AI engine" description="Who does the work when a stage runs. You can switch at any time; work in progress finishes first.">

@@ -56,7 +56,8 @@ async def engine(current_user: CurrentUser):
 
 @router.put("/me/api-keys", status_code=204)
 async def save_keys(body: ApiKeysIn, current_user: CurrentUser, db: DB):
-    await save_api_keys(db, current_user, body)
+    save_api_keys(current_user, body)
+    db.add(current_user)
 
 
 @router.get("/me/api-keys", response_model=ApiKeysMasked)

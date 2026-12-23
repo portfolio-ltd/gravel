@@ -8,11 +8,24 @@ All notable changes to Gravel are recorded here. The format follows
 
 ### Changed
 
+- The third API-key provider is **Grok** (xAI), not Groq. Settings → AI engine
+  takes an xAI key (made at console.x.ai), and the model lists offer Grok 4.7
+  and Grok 4.3 in place of Llama 3.3 on Groq. Costs use xAI's list prices. A
+  Groq key saved earlier is no longer used and is dropped the next time keys
+  are saved; a stage, engineer or project still set to a Llama model needs
+  another model picked. A runner reads an xAI key from `XAI_API_KEY`.
 - Icons come from lucide-react 1.x (was 0.468). About half of the icons the
   app uses are drawn a fraction of a pixel differently; none moved or changed
   meaning. lucide 1.0 dropped brand marks, so the GitHub and Figma icons are
   now local copies of the outlines the app already showed
   (`apps/web/components/icons/Brand.tsx`).
+
+### Fixed
+
+- Saving an API key failed with "Failed to save API keys" in every version
+  since 0.2.0 (the save request answered with a server error), so the API-key
+  engine could not be set up from the app. Keys save again, and saving one key
+  keeps the others that are already stored.
 
 ## [0.3.1]
 

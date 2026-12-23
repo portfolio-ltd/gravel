@@ -36,7 +36,7 @@ export default function ConnectEngineer({ className }: { className?: string }) {
       </section>
     )
   }
-  if (keys.anthropic || keys.openai || keys.groq) return null
+  if (keys.anthropic || keys.openai || keys.grok) return null
   return (
     <section className={cn("surface flex flex-wrap items-center gap-x-3 gap-y-2 p-4 text-sm", className)} aria-label="AI engine">
       <Laptop className="h-4 w-4 text-muted-foreground" />

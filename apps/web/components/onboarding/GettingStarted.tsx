@@ -33,7 +33,7 @@ export default function GettingStarted({ className }: { className?: string }) {
 
   const engine = engineFromPrefs(prefs)
   const steps = gettingStartedSteps({
-    engineReady: engine === "key" ? !!(keys.anthropic || keys.openai || keys.groq) : engineStatus.installed[engine],
+    engineReady: engine === "key" ? !!(keys.anthropic || keys.openai || keys.grok) : engineStatus.installed[engine],
     engineName: engine === "key" ? "an API key" : engine === "codex" ? "Codex" : "Claude Code",
     projects: projects.length,
     projectsWithCode: projects.filter((p) => !!p.repo_url).length,
