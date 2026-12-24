@@ -64,7 +64,7 @@ async def test_prd_chat_without_key_400(client: AsyncClient, auth_headers: dict)
     prd = await _prd(client, auth_headers, title="No-key PRD")
     resp = await client.post(f"/api/prds/{prd['id']}/chat", json={"message": "hi"}, headers=auth_headers)
     assert resp.status_code == 400
-    assert "API key" in resp.json()["detail"]
+    assert "AI engine" in resp.json()["detail"]
 
 
 async def test_prd_chat_malformed_output_falls_back(client: AsyncClient, auth_headers: dict, monkeypatch: pytest.MonkeyPatch):

@@ -35,10 +35,16 @@ def _referencing(parent: Table):
                 yield table, fk.parent, fk.ondelete
 
 
-def apply(connection, parent: Table, ids: list[str], skip: frozenset[str] = frozenset()) -> None:
-    """Apply the schema's ON DELETE actions for `ids` of `parent`, which are about to go."""
+def apply(connection, parent: Table, ids: list[str], skip: frozenset[str] = frozenset(),
+          pending: dict[str, set] | None = None) -> None:
+    """Apply the schema's ON DELETE actions for `ids` of `parent`, which are about to go.
+
+    `pending` holds, per table, the rows this session is deleting itself: those are
+    left to the ORM (deleting them here first would make its own DELETE match nothing).
+    """
     if not ids:
         return
+    pending = pending or {}
     for table, column, action in _referencing(parent):
         if table.name in skip:
             continue
@@ -46,22 +52,31 @@ def apply(connection, parent: Table, ids: list[str], skip: frozenset[str] = froz
             connection.execute(update(table).where(column.in_(ids)).values({column.name: None}))
             continue
         keys = list(table.primary_key.columns)
-        if len(keys) == 1 and table is not parent:
-            child_ids = list(connection.execute(select(keys[0]).where(column.in_(ids))).scalars())
-            apply(connection, table, child_ids)
-        connection.execute(delete(table).where(column.in_(ids)))
+        condition = column.in_(ids)
+        if len(keys) == 1:
+            own = pending.get(table.name)
+            if own:
+                condition = condition & keys[0].not_in(own)
+            if table is not parent:
+                child_ids = list(connection.execute(select(keys[0]).where(condition)).scalars())
+                apply(connection, table, child_ids, pending=pending)
+        connection.execute(delete(table).where(condition))
 
 
 @event.listens_for(Session, "before_flush")
 def _on_flush(session: Session, flush_context, instances) -> None:
-    for obj in list(session.deleted):
+    deleted = []
+    pending: dict[str, set] = {}
+    for obj in session.deleted:
         mapper = object_mapper(obj)
-        keys = list(mapper.local_table.primary_key.columns)
-        if len(keys) != 1:
+        if len(mapper.local_table.primary_key.columns) != 1:
             continue
         ident = mapper.primary_key_from_instance(obj)[0]
         if ident is not None:
-            apply(session.connection(), mapper.local_table, [ident], frozenset(_orm_cascaded(mapper)))
+            deleted.append((mapper, ident))
+            pending.setdefault(mapper.local_table.name, set()).add(ident)
+    for mapper, ident in deleted:
+        apply(session.connection(), mapper.local_table, [ident], frozenset(_orm_cascaded(mapper)), pending)
 
 
 def clear_dangling(connection) -> int:
