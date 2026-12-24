@@ -1,7 +1,7 @@
 """Models offered in the UI pickers. Any model id the provider accepts still
 works when typed in directly — this list is just the curated menu.
 
-Edit freely when self-hosting; served to the web app at GET /api/meta.
+Served to the UI at GET /api/meta.
 """
 
 MODEL_CATALOG: list[dict] = [

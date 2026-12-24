@@ -9,7 +9,7 @@ from db.base import BaseModel, UtcDateTime
 class LlmJob(BaseModel):
     """A server-side model call handed to the user's own local runner (keyless projects).
 
-    services/runner_jobs.py creates it and waits; the runner claims it, runs the
+    services/runners.py run_job creates it and waits; the runner claims it, runs the
     prompt through the AI CLI it is signed in to, and posts the text back.
     """
     __tablename__ = "llm_jobs"

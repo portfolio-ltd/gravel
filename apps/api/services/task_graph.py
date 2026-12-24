@@ -82,10 +82,14 @@ def is_ready(task: Task, tasks: dict[str, Task]) -> bool:
 
 
 async def queue_task(db: AsyncSession, task: Task, project: Project) -> bool:
-    """Put a task on its first stage/phase. False when it already has an open run."""
+    """Put a task on its first stage/phase. False when it already has an open run,
+    or a finished one that waits for the person's approval (starting it again would
+    do the same work twice and leave the old approval behind)."""
     from models.task_run import TaskRunPhase
     from services import orchestrator
 
+    if await orchestrator.gated_run(db, task.id):
+        return False
     stages = await orchestrator.ordered_stages(db, project.workflow_id) if project.workflow_id else []
     if stages:
         return await orchestrator.enter_stage(db, task, stages[0], stages) is not None

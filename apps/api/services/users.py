@@ -44,10 +44,6 @@ def _os_user_name() -> str:
         return "You"
 
 
-async def get_user(db: AsyncSession, user_id: str) -> User | None:
-    return await db.get(User, user_id)
-
-
 def _mask(key: str | None) -> str | None:
     if not key:
         return None
@@ -63,14 +59,19 @@ def save_api_keys(user: User, keys: ApiKeysIn) -> None:
     """Store the keys that were sent; a provider that was not sent keeps its saved key.
 
     The settings screen shows saved keys masked and sends only the ones that
-    were typed in, so a save must not drop the others.
+    were typed in, so a save must not drop the others. An empty string removes
+    that provider's key.
     """
     saved = get_plain_keys(user)
     raw = {p: saved[p] for p in PROVIDERS if saved.get(p)}
     for provider in PROVIDERS:
-        value = (getattr(keys, provider) or "").strip()
-        if value:
-            raw[provider] = value
+        value = getattr(keys, provider)
+        if value is None:
+            continue
+        if value.strip():
+            raw[provider] = value.strip()
+        else:
+            raw.pop(provider, None)
     blob = json.dumps(raw).encode()
     user.api_keys_encrypted = settings.fernet.encrypt(blob).decode()
 

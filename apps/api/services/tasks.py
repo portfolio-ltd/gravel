@@ -1,4 +1,4 @@
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from db.base import new_uuid
@@ -23,6 +23,9 @@ async def get_task(db: AsyncSession, task_id: str, project_id: str) -> Task | No
 
 async def create_task(db: AsyncSession, project_id: str, data: TaskCreate) -> Task:
     fields = data.model_dump(exclude={"acceptance_criteria", "depends_on"})
+    if fields["position"] is None:
+        last = (await db.execute(select(func.max(Task.position)).where(Task.project_id == project_id))).scalar()
+        fields["position"] = 0 if last is None else last + 1
     t = Task(project_id=project_id, **fields)
     if data.acceptance_criteria:
         t.acceptance_criteria = [

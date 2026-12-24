@@ -36,19 +36,6 @@ async def list_runs(db: AsyncSession, task_id: str) -> list[TaskRun]:
     return list(result.scalars().all())
 
 
-async def create_run(db: AsyncSession, task_id: str, phase: TaskRunPhase, engineer_id: str | None = None) -> TaskRun:
-    run = TaskRun(
-        id=new_uuid(),
-        task_id=task_id,
-        engineer_id=engineer_id,
-        phase=phase,
-        started_at=datetime.now(timezone.utc),
-    )
-    db.add(run)
-    await db.flush()
-    return run
-
-
 async def reject_run(db: AsyncSession, run_id: str, note: str | None = None,
                      rework: bool | None = None, author_id: str | None = None) -> TaskRun | None:
     """Reject a gated run.

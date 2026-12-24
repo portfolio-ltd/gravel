@@ -159,13 +159,13 @@ async def build_map(db: AsyncSession, organization_id: str, project_id: str | No
         projects_q = projects_q.where(Project.id == project_id)
     projects = list((await db.execute(projects_q)).scalars())
     for p in projects:
-        nodes[f"project:{p.id}"] = _node(f"project:{p.id}", "project", p.name, href=f"/projects?id={p.id}",
+        nodes[f"project:{p.id}"] = _node(f"project:{p.id}", "project", p.name, href=f"/projects?project={p.id}",
                                          project_id=p.id)
 
     for e in entries:
         nodes[f"knowledge:{e.id}"] = _node(
             f"knowledge:{e.id}", "knowledge", e.title, kind=e.kind.value, status=e.status.value, slug=e.slug,
-            project_id=e.project_id, href=f"/knowledge/{e.id}",
+            project_id=e.project_id, href=f"/knowledge/entry?id={e.id}",
         )
     for e in entries:
         src = f"knowledge:{e.id}"
@@ -216,7 +216,7 @@ async def build_map(db: AsyncSession, organization_id: str, project_id: str | No
         targets = parse_wikilinks(prd.body_markdown)
         hits = [resolver.resolve(t) for t in targets]
         if not project_id or any(h is not None for h in hits):
-            nodes[pid] = _node(pid, "prd", prd.title, status=prd.status.value, href=f"/prds/{prd.id}")
+            nodes[pid] = _node(pid, "prd", prd.title, status=prd.status.value, href=f"/prds/view?id={prd.id}")
             for hit in hits:
                 if hit is not None:
                     add_edge(pid, f"knowledge:{hit.id}", "mentions")
@@ -237,7 +237,7 @@ async def build_map(db: AsyncSession, organization_id: str, project_id: str | No
             for m in graph.graph.get("modules", []):
                 mid = f"module:{project_id}:{m['id']}"
                 nodes[mid] = _node(mid, "module", m.get("label") or m["id"], project_id=project_id,
-                                   purpose=m.get("purpose", ""), href=f"/projects?id={project_id}&tab=code")
+                                   purpose=m.get("purpose", ""), href=f"/projects?project={project_id}&tab=code")
                 add_edge(f"project:{project_id}", mid, "scope")
             for e in graph.graph.get("edges", []):
                 add_edge(f"module:{project_id}:{e['source']}", f"module:{project_id}:{e['target']}", "import")

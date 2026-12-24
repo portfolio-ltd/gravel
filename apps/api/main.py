@@ -19,6 +19,7 @@ from routers import (
     board,
     changelog,
     code_graph,
+    downloads,
     engineers,
     files,
     harnesses,
@@ -80,6 +81,11 @@ async def lifespan(app: FastAPI):
             # window's opening burst of calls never races to create them
             user = await local_user(db)
             await local_org(db)
+            if restarted:
+                from db import cascade
+                cleared = await db.run_sync(lambda session: cascade.clear_dangling(session.connection()))
+                if cleared:
+                    logger.info("cleared %s references to deleted rows", cleared)
             waiting = await runner_svc.recover(db, restarted=restarted)
             await db.commit()
             for project_id in waiting:
@@ -190,6 +196,7 @@ app.include_router(harnesses.router,   prefix=API)
 app.include_router(knowledge_map.router, prefix=API)
 app.include_router(links.router,       prefix=API)
 app.include_router(backups.router,     prefix=API)
+app.include_router(downloads.router,   prefix=API)
 app.include_router(updates.router,     prefix=API)
 app.include_router(ws.router)  # /ws/{project_id} — no /api prefix
 

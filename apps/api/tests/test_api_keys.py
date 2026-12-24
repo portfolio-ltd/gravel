@@ -36,6 +36,13 @@ def test_save_drops_a_key_for_a_provider_that_is_gone():
     assert get_plain_keys(user) == {"anthropic": "sk-ant-old", "grok": GROK_KEY}
 
 
+def test_an_empty_value_removes_that_key_only():
+    user = SimpleNamespace(api_keys_encrypted=None)
+    save_api_keys(user, SimpleNamespace(anthropic="sk-ant-1", openai=OPENAI_KEY, grok=None))
+    save_api_keys(user, SimpleNamespace(anthropic="", openai=None, grok=None))
+    assert get_plain_keys(user) == {"openai": OPENAI_KEY}
+
+
 def test_grok_provider_and_price():
     assert llm.pick_provider({"grok": GROK_KEY}, "grok-4.7") == "grok"
     assert llm.pick_provider({"anthropic": "sk-ant", "grok": GROK_KEY}, "grok-4.3") == "grok"
@@ -76,5 +83,18 @@ async def test_grok_call_goes_to_xai(monkeypatch: pytest.MonkeyPatch):
 
     await llm.call_llm("openai", "gpt-5", {"openai": OPENAI_KEY}, "Say ok", max_tokens=500, json_mode=True)
     plain = _FakeOpenAI.made[-1]
-    assert plain.base_url is None and plain.sent["max_tokens"] == 500
+    assert plain.base_url is None and plain.sent["max_completion_tokens"] == 500
+    assert "max_tokens" not in plain.sent  # GPT-5 refuses it
     assert plain.sent["response_format"] == {"type": "json_object"}
+
+    # The only saved key is OpenAI's but the default model is Claude: the call asks for an OpenAI model
+    result = await llm.call_llm("openai", "claude-sonnet-5-5", {"openai": OPENAI_KEY}, "Say ok")
+    assert _FakeOpenAI.made[-1].sent["model"] == "gpt-5" and result.model == "gpt-5"
+
+
+def test_model_follows_the_provider_that_answers():
+    assert llm.model_for("anthropic", "claude-haiku-5-5") == "claude-haiku-5-5"
+    assert llm.model_for("grok", "claude-opus-5-5") == "grok-4.7"
+    assert llm.model_for("anthropic", "gpt-5") == "claude-opus-5-5"
+    assert llm.model_for("openai", "my-fine-tune") == "my-fine-tune"  # unknown ids go through as typed
+    assert llm.model_for("runner", "gpt-5") == "gpt-5"  # the runner picks for its own CLI

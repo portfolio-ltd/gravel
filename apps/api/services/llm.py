@@ -80,6 +80,20 @@ def pick_provider(keys: dict, model: str) -> str | None:
     return None
 
 
+def model_for(provider: str, model: str) -> str:
+    """The model to ask this provider for.
+
+    pick_provider falls back to whichever key is saved, so the requested model
+    can belong to another provider (a Claude default with only an OpenAI key).
+    That provider's first catalog model is used then; a model id nobody
+    recognises is passed through as typed.
+    """
+    home = provider_for_model(model)
+    if provider == "runner" or home is None or home == provider:
+        return model
+    return next((m["id"] for m in MODEL_CATALOG if m["provider"] == provider), model)
+
+
 def _is_current_claude(model: str) -> bool:
     return model.startswith(_CURRENT_CLAUDE)
 
@@ -101,6 +115,7 @@ async def call_llm(
     Claude models via output_config.format); callers must still parse
     defensively because older models only get the prompt instruction.
     """
+    model = model_for(provider, model)
     if provider == "anthropic":
         return await _call_anthropic(model, keys, prompt, max_tokens, json_schema, effort, system)
     if provider == "runner":
@@ -111,16 +126,13 @@ async def call_llm(
     client = AsyncOpenAI(api_key=keys[provider], base_url=GROK_BASE_URL if grok else None)
     messages = [{"role": "system", "content": system}] if system else []
     messages.append({"role": "user", "content": prompt})
-    kwargs: dict = {"model": model, "messages": messages}
-    if grok:
-        # xAI deprecated max_tokens in favour of max_completion_tokens, and its
-        # reference does not list the json_object reply format: the prompt asks
-        # for JSON and callers parse defensively, as for any older model.
-        kwargs["max_completion_tokens"] = max_tokens
-    else:
-        kwargs["max_tokens"] = max_tokens
-        if json_mode or json_schema:
-            kwargs["response_format"] = {"type": "json_object"}
+    # max_completion_tokens on both: OpenAI and xAI deprecated max_tokens, and
+    # OpenAI's reasoning models (GPT-5) refuse it.
+    kwargs: dict = {"model": model, "messages": messages, "max_completion_tokens": max_tokens}
+    # xAI's reference does not list the json_object reply format: the prompt asks
+    # for JSON and callers parse defensively, as for any older model.
+    if not grok and (json_mode or json_schema):
+        kwargs["response_format"] = {"type": "json_object"}
     resp = await client.chat.completions.create(**kwargs)
     usage = getattr(resp, "usage", None)
     return LLMResult(
@@ -138,7 +150,7 @@ async def _call_runner(model: str, keys: dict, prompt: str, max_tokens: int,
                         json_schema=json_schema, max_tokens=max_tokens)
     if job.status != "done":
         raise RuntimeError(f"Your local runner could not answer: {job.error or 'no result'}")
-    # Prefixed so the usage ledger shows it and prices it at 0 (the runner's own subscription pays)
+    # Prefixed so the usage ledger shows the runner did it; cost is still shown at API prices (token_usage.py)
     return LLMResult(text=job.result_text or "", model=f"runner/{model}",
                      tokens_in=job.tokens_in or 0, tokens_out=job.tokens_out or 0)
 

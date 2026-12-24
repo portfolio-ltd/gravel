@@ -294,7 +294,7 @@ async def _validate_harness(db: AsyncSession, wf: Workflow, harness_id: str | No
         AgentHarness.id == harness_id, AgentHarness.organization_id == wf.organization_id,
     ))).scalar_one_or_none()
     if not found:
-        raise HTTPException(400, "Harness not found in this organization")
+        raise HTTPException(400, "Harness not found")
 
 
 async def _validate_edge(db: AsyncSession, wf: Workflow, target_id: str | None, stage_id: str | None,

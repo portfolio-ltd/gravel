@@ -796,10 +796,6 @@ async def _build(project_id: str, user_id: str) -> None:
     await ws_manager.broadcast(project_id, {"type": "code_graph.updated", "status": "ready"})
 
 
-def schedule_build(project_id: str, user_id: str) -> None:
-    asyncio.get_running_loop().create_task(build(project_id, user_id))
-
-
 # ── Per-task context ──────────────────────────────────────────────────────────
 
 _STOPWORDS = {

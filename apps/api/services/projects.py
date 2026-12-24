@@ -63,7 +63,7 @@ async def _check_workflow(db: AsyncSession, workflow_id: str | None, organizatio
         Workflow.id == workflow_id, Workflow.organization_id == organization_id
     ))).scalar_one_or_none()
     if not found:
-        raise HTTPException(status_code=400, detail="Workflow not found in this organization")
+        raise HTTPException(status_code=400, detail="Workflow not found")
 
 
 def _issues_repo(value: str | None) -> str | None:
@@ -120,7 +120,9 @@ async def create_project(db: AsyncSession, data: ProjectCreate, owner: User, org
 
 
 async def update_project(db: AsyncSession, project: Project, data: ProjectUpdate) -> Project:
-    if data.repo_url is not None and data.repo_url != project.repo_url:
+    if "repo_url" in data.model_fields_set and not (data.repo_url or "").strip():
+        project.repo_url = None  # sent empty: the project is no longer tied to a folder or repository
+    elif data.repo_url is not None and data.repo_url != project.repo_url:
         folder = await _local_folder(data.repo_url)
         project.repo_url = folder["path"] if folder else data.repo_url
     if data.default_branch is not None:

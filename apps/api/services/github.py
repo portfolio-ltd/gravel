@@ -100,19 +100,6 @@ async def create_pull_request(repo_url: str, token: str, title: str, body: str, 
         return {"ok": False, "error": resp.text}
 
 
-async def list_branches(repo_url: str, token: str) -> list[str]:
-    owner, repo = _parse_repo(repo_url)
-    async with httpx.AsyncClient(timeout=10) as client:
-        resp = await client.get(
-            f"{GITHUB_API}/repos/{owner}/{repo}/branches",
-            headers=_headers(token),
-            params={"per_page": 100},
-        )
-        if resp.status_code == 200:
-            return [b["name"] for b in resp.json()]
-        return []
-
-
 async def list_issues(repo: str, token: str | None, state: str = "open",
                       labels: str | None = None, limit: int = 50) -> list[dict]:
     """Issues (not pull requests) from a repo, newest first."""

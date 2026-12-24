@@ -11,7 +11,7 @@ class TaskCreate(BaseModel):
     description: str = ""
     priority: TaskPriority = TaskPriority.medium
     type: TaskType = TaskType.feature
-    position: int = 0
+    position: int | None = None  # left out: the task goes to the end of the list
     acceptance_criteria: list[str] | None = None
     depends_on: list[str] | None = None  # ids of tasks in the same project
 

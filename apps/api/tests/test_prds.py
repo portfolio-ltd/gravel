@@ -106,7 +106,8 @@ async def test_prd_split_with_mocked_parser(client: AsyncClient, auth_headers: d
     prd = await _prd(client, auth_headers, title="Split PRD")
 
     async def fake_parse(text, model, keys):
-        return [{"title": "Task A"}, {"title": "Task B"}], None
+        from services.llm import LLMResult
+        return [{"title": "Task A"}, {"title": "Task B"}], LLMResult(text="[]", model="claude-haiku-5-5", tokens_in=10, tokens_out=5)
 
     import services.parser as parser
     monkeypatch.setattr(parser, "parse_prd_text", fake_parse)

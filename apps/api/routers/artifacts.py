@@ -20,7 +20,7 @@ async def upload_artifact(
     task_run_id: str = Form(...),
     artifact_type: ArtifactType = Form(...),
     file: UploadFile = File(...),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
     org=Depends(get_current_org),
 ):
@@ -33,7 +33,7 @@ async def upload_artifact(
 @router.get("/{artifact_id}/download")
 async def download_artifact(
     artifact_id: str,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
     org=Depends(get_current_org),
 ):
@@ -51,3 +51,24 @@ async def download_artifact(
         content_disposition_type="inline" if inline else "attachment",
         headers={"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox"},
     )
+
+
+@router.post("/{artifact_id}/open")
+async def open_artifact(
+    artifact_id: str,
+    db: AsyncSession = Depends(get_db, scope="function"),
+    current_user: User = Depends(get_current_user),
+    org=Depends(get_current_org),
+):
+    """Open an evidence file with the computer's default app (the desktop window has no
+    second tab to show it in). A type that could run something is shown in its folder instead."""
+    from routers.task_runs import _run_in_org_or_404
+    from services import downloads
+    art = await run_svc.get_artifact(db, artifact_id)
+    if not art:
+        raise HTTPException(404, "Artifact not found")
+    await _run_in_org_or_404(db, art.task_run_id, org)
+    path = resolve_stored(art.file_path)
+    if not path.exists():
+        raise HTTPException(404, "Artifact file is missing")
+    return {"result": downloads.open_file(path)}

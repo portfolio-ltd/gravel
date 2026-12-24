@@ -28,19 +28,19 @@ async def register(body: RunnerRegister, current_user: CurrentUser, org: Current
 # Runner-facing endpoints — authenticated by the runner token register returned
 
 @router.post("/agent/runner/stop", status_code=204)
-async def stop(db: AsyncSession = Depends(get_db), runtime: EngineerRuntime = Depends(get_current_runtime)):
+async def stop(db: AsyncSession = Depends(get_db, scope="function"), runtime: EngineerRuntime = Depends(get_current_runtime)):
     await runners.stop(db, runtime)
 
 
 @router.post("/agent/poll-next-job", response_model=RunnerJobPoll)
-async def poll_next_job(db: AsyncSession = Depends(get_db), runtime: EngineerRuntime = Depends(get_current_runtime)):
+async def poll_next_job(db: AsyncSession = Depends(get_db, scope="function"), runtime: EngineerRuntime = Depends(get_current_runtime)):
     """A model call the app is waiting on, if any."""
     job = await runners.claim_job(db, runtime)
     return RunnerJobPoll(job=RunnerJobOut.model_validate(job, from_attributes=True) if job else None)
 
 
 @router.post("/agent/jobs/{job_id}/result", status_code=204)
-async def job_result(job_id: str, body: RunnerJobResult, db: AsyncSession = Depends(get_db),
+async def job_result(job_id: str, body: RunnerJobResult, db: AsyncSession = Depends(get_db, scope="function"),
                      runtime: EngineerRuntime = Depends(get_current_runtime)):
     await runners.complete_job(db, runtime, job_id, text=body.text, error=body.error,
                                tokens_in=body.tokens_in, tokens_out=body.tokens_out)
