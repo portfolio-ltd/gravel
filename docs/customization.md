@@ -61,9 +61,17 @@ the widget before them); hiding one afterwards sticks.
 
 Every prose field — task comments, "request changes" notes, answers to open
 questions, the PRD chat and body, knowledge entries — has a microphone button.
-It uses the browser's Web Speech API, so recognition happens in the browser
-(Chrome, Edge and Safari; Firefox has no implementation, and the button is
-hidden there). Gravel never receives audio.
+It uses the Web Speech API of the window's own web engine (WebKit on macOS),
+so recognition is done by the operating system's speech service; Gravel's
+local service never receives audio.
+
+The first time a microphone button is used, macOS asks for permission to use the
+microphone and speech recognition. Both can be changed later under System
+Settings → Privacy & Security → Microphone and → Speech Recognition (entry
+"Gravel"). The app declares both uses in its `Info.plist` and carries the
+`com.apple.security.device.audio-input` entitlement, which the hardened
+runtime requires (`apps/desktop/src-tauri/Entitlements.plist`). Where the web
+engine offers no speech recognition the buttons are not shown.
 
 Settings → Profile → **Voice input** picks the dictation language. Only
 English variants (US, UK, India, Australia) are offered today: a locale is

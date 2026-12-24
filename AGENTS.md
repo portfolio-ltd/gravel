@@ -58,6 +58,20 @@ site/          The landing page: static HTML and CSS, no build step. Screenshots
   plain markdown, no wikilinks, nothing that depends on the UI.
 - Lint is strict (`npm run lint`, `ruff check`): no unused variables, no `l` as
   a variable name in Python (ruff E741).
+- **Database sessions** come from the `DB` alias in `dependencies.py` (or
+  `Depends(get_db, scope="function")`): the commit then happens before the
+  response is sent. A plain `Depends(get_db)` commits after it, so the window
+  can re-read data that is not saved yet. Commit explicitly before starting
+  background work that opens its own session, and before a model call (SQLite
+  has one writer).
+- **Delete through the ORM** (`await db.delete(row)`), not with a bulk
+  `delete()` statement: `db/cascade.py` applies the schema's `ON DELETE`
+  rules on ORM deletes only (SQLite's own foreign-key enforcement is off).
+- **The window is not a browser.** The webview shows no `confirm()`/`alert()`
+  panel (`confirm` answers "Cancel"), cancels `<a download>` and has no second
+  tab for `window.open`. Ask with the in-app confirmation dialog, save files
+  through `/api/downloads/…`, and open stored files with
+  `/api/artifacts/{id}/open`.
 - **No new dependencies** without a reason stated in the PR; every one ships
   inside the installer. The graph renderers (`components/graph/`) are
   hand-written SVG on purpose.
