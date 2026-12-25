@@ -1,6 +1,6 @@
 [project]
 name = "gravel-runtime"
-version = "0.3.3"
+version = "0.4.0"
 description = "The gravel CLI and the runner the Gravel desktop app starts: runs tasks with your own Claude Code or Codex sign-in"
 requires-python = ">=3.11"
 dependencies = [
