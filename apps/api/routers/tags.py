@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from db.base import new_uuid
 from dependencies import DB, CurrentOrg, CurrentUser
@@ -30,8 +30,8 @@ async def list_tags(current_user: CurrentUser, org: CurrentOrg, db: DB):
 @router.post("/tags", response_model=TagOut, status_code=201)
 async def create_tag(body: TagCreate, current_user: CurrentUser, org: CurrentOrg, db: DB):
     dup = (await db.execute(
-        select(Tag.id).where(Tag.organization_id == org.id, Tag.name == body.name)
-    )).scalar_one_or_none()
+        select(Tag.id).where(Tag.organization_id == org.id, func.lower(Tag.name) == body.name.lower())
+    )).scalars().first()
     if dup:
         raise HTTPException(409, f"Tag '{body.name}' already exists")
     tag = Tag(id=new_uuid(), organization_id=org.id, name=body.name, color=body.color)
@@ -45,8 +45,10 @@ async def update_tag(tag_id: str, body: TagUpdate, current_user: CurrentUser, or
     tag = await _org_tag_or_404(db, tag_id, org)
     if body.name is not None and body.name != tag.name:
         dup = (await db.execute(
-            select(Tag.id).where(Tag.organization_id == org.id, Tag.name == body.name, Tag.id != tag_id)
-        )).scalar_one_or_none()
+            select(Tag.id).where(
+                Tag.organization_id == org.id, func.lower(Tag.name) == body.name.lower(), Tag.id != tag_id
+            )
+        )).scalars().first()
         if dup:
             raise HTTPException(409, f"Tag '{body.name}' already exists")
         tag.name = body.name

@@ -279,3 +279,48 @@ async def test_oddly_shaped_agent_output_does_not_lose_the_run(client: AsyncClie
     stored = (await client.get(f"/api/projects/{project['id']}/tasks", headers=auth_headers)).json()[0]
     texts = [c["text"] for c in stored["acceptance_criteria"] or []]
     assert texts == ["Given an invoice, when exported, then a CSV row exists"] and task["id"] == stored["id"]
+
+
+async def test_tag_names_are_compared_without_case(client: AsyncClient, auth_headers: dict):
+    first = await client.post("/api/tags", json={"name": "  Billing "}, headers=auth_headers)
+    assert first.status_code == 201 and first.json()["name"] == "Billing"
+    again = await client.post("/api/tags", json={"name": "billing"}, headers=auth_headers)
+    assert again.status_code == 409
+    blank = await client.post("/api/tags", json={"name": "   "}, headers=auth_headers)
+    assert blank.status_code == 422
+
+
+async def test_a_task_needs_a_title(client: AsyncClient, auth_headers: dict, project: dict):
+    base = f"/api/projects/{project['id']}/tasks"
+    assert (await client.post(base, json={"title": "   "}, headers=auth_headers)).status_code == 422
+    task = (await client.post(base, json={"title": "  Real work "}, headers=auth_headers)).json()
+    assert task["title"] == "Real work"
+    cleared = await client.patch(f"{base}/{task['id']}", json={"title": ""}, headers=auth_headers)
+    assert cleared.status_code == 422
+
+
+async def test_a_chat_message_sent_again_is_kept_once(client: AsyncClient, auth_headers: dict,
+                                                      monkeypatch: pytest.MonkeyPatch):
+    import services.prds as prd_service
+
+    prd = (await client.post("/api/prds", json={"title": "Retry PRD"}, headers=auth_headers)).json()
+    answers = iter([RuntimeError("engine is busy"), LLMResult(text="Done.", model="m", tokens_in=1, tokens_out=1)])
+    prompts: list[str] = []
+
+    async def fake_call_llm(provider, model, keys, prompt, max_tokens=1000, json_mode=False):
+        prompts.append(prompt)
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(prd_service, "pick_provider", lambda keys, model: "anthropic")
+    monkeypatch.setattr(prd_service, "call_llm", fake_call_llm)
+
+    url = f"/api/prds/{prd['id']}/chat"
+    assert (await client.post(url, json={"message": "Shorten it"}, headers=auth_headers)).status_code == 502
+    assert (await client.post(url, json={"message": "Shorten it"}, headers=auth_headers)).status_code == 200
+
+    comments = (await client.get(f"/api/prds/{prd['id']}/comments", headers=auth_headers)).json()
+    assert [c["author_type"] for c in comments] == ["human", "ai"]
+    assert prompts[1].count("user: Shorten it") == 1

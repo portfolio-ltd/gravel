@@ -6,6 +6,15 @@ from models.task import TaskPriority, TaskStatus, TaskType
 from schemas.tag import TagOut
 
 
+def _title(value: str | None) -> str | None:
+    if value is None:
+        return None
+    value = value.strip()
+    if not value:
+        raise ValueError("A task needs a title")
+    return value
+
+
 class TaskCreate(BaseModel):
     title: str
     description: str = ""
@@ -15,6 +24,8 @@ class TaskCreate(BaseModel):
     acceptance_criteria: list[str] | None = None
     depends_on: list[str] | None = None  # ids of tasks in the same project
 
+    _clean_title = field_validator("title")(_title)
+
 
 class TaskUpdate(BaseModel):
     title: str | None = None
@@ -23,6 +34,8 @@ class TaskUpdate(BaseModel):
     priority: TaskPriority | None = None
     type: TaskType | None = None
     depends_on: list[str] | None = None  # replaces the list; [] clears it
+
+    _clean_title = field_validator("title")(_title)
 
 
 class TaskReorderItem(BaseModel):

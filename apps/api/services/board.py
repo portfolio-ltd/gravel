@@ -24,7 +24,7 @@ COLUMN_ORDER = [TaskStatus.pending, TaskStatus.in_progress, TaskStatus.qa, TaskS
 
 STATUS_LABELS = {
     TaskStatus.pending: "Pending",
-    TaskStatus.in_progress: "In Progress",
+    TaskStatus.in_progress: "In progress",
     TaskStatus.qa: "QA",
     TaskStatus.done: "Done",
 }
