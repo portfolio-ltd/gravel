@@ -37,6 +37,8 @@ async def websocket_endpoint(
             )
             p = result.scalar_one_or_none()
             if p:
+                from services.projects import mark_started
+                await mark_started(db, [p])
                 snapshot = {
                     "type": "snapshot",
                     "project": {

@@ -83,7 +83,7 @@ async def test_runtime_poll_carries_stage_model_and_usage_rolls_up(client: Async
     ]}, headers=auth_headers)
     wf = resp.json()
     resp = await client.post("/api/projects", json={
-        "name": "Stage models", "workflow_id": wf["id"], "default_model": "gpt-5",
+        "name": "Stage models", "workflow_id": wf["id"], "default_model": "claude-sonnet-4-6",
     }, headers=auth_headers)
     pid = resp.json()["id"]
     resp = await client.post(f"/api/projects/{pid}/tasks", json={"title": "Costed", "position": 0}, headers=auth_headers)
@@ -105,7 +105,7 @@ async def test_runtime_poll_carries_stage_model_and_usage_rolls_up(client: Async
     }, headers=rt)
     assert resp.status_code == 200, resp.text
 
-    # Build inherits: engineer model beats the project default
+    # Build sets no model of its own: the project's applies
     payload = (await client.post("/api/agent/poll-next-task", headers=rt)).json()
     assert payload["workflow_stage"]["name"] == "Build"
     assert payload["model"] == "claude-sonnet-4-6"

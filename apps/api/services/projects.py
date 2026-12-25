@@ -20,7 +20,21 @@ async def list_projects(db: AsyncSession, organization_id: str | None = None) ->
     if organization_id:
         q = q.where(Project.organization_id == organization_id)
     result = await db.execute(q)
-    return list(result.scalars().all())
+    return await mark_started(db, list(result.scalars().all()))
+
+
+async def mark_started(db: AsyncSession, projects: list[Project]) -> list[Project]:
+    """Tell each project whether work has started in it (Project.state reads this)."""
+    if projects:
+        from models.task import Task
+        from models.task_run import TaskRun
+        started = set((await db.execute(
+            select(Task.project_id).join(TaskRun, TaskRun.task_id == Task.id)
+            .where(Task.project_id.in_([p.id for p in projects])).distinct()
+        )).scalars().all())
+        for p in projects:
+            p.has_runs = p.id in started
+    return projects
 
 
 async def get_project(db: AsyncSession, project_id: str, organization_id: str | None = None) -> Project | None:
@@ -35,8 +49,10 @@ async def get_project(db: AsyncSession, project_id: str, organization_id: str | 
     )
     if organization_id:
         q = q.where(Project.organization_id == organization_id)
-    result = await db.execute(q)
-    return result.scalar_one_or_none()
+    project = (await db.execute(q)).scalar_one_or_none()
+    if project is not None:
+        await mark_started(db, [project])
+    return project
 
 
 async def _check_workflow(db: AsyncSession, workflow_id: str | None, organization_id: str | None) -> None:

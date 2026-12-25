@@ -34,6 +34,9 @@ class Project(BaseModel):
         order_by="ChangelogEntry.created_at.desc()"
     )
 
+    # Set by services/projects.py when the project is loaded: has any task ever been given a run?
+    has_runs = False
+
     @property
     def state(self) -> str:
         """Where the project stands, read off its tasks: empty (no tasks), ready
@@ -45,7 +48,7 @@ class Project(BaseModel):
             return "empty"
         if all(t.status.value == "done" for t in tasks):
             return "done"
-        if any(t.status.value != "pending" or t.workflow_stage_id for t in tasks):
+        if self.has_runs or any(t.status.value != "pending" or t.workflow_stage_id for t in tasks):
             return "active"
         return "ready"
 
