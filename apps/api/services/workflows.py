@@ -60,9 +60,7 @@ async def create_workflow(db: AsyncSession, owner_id: str, data: WorkflowCreate,
             is_ai_executable=stage.is_ai_executable,
             stage_instructions=stage.stage_instructions,
             model=_clean_model(stage.model),
-            max_rework_attempts=stage.max_rework_attempts,
-            # Inline edges can't reference not-yet-created ids — set via PATCH from the editor
-            rework_target_stage_id=None,
+            # An inline edge can't reference a not-yet-created id — set via PATCH from the editor
             next_stage_id=None,
         ))
     await db.flush()
@@ -105,7 +103,7 @@ async def add_stage(db: AsyncSession, wf: Workflow, data: WorkflowStageCreate) -
     else:
         order = data.stage_order
 
-    await _validate_stage_refs(db, wf, data.assigned_engineer_id, data.rework_target_stage_id, stage_id=None)
+    await _validate_engineer(db, wf, data.assigned_engineer_id)
     await _validate_edge(db, wf, data.next_stage_id, stage_id=None, label="Next stage")
     await _validate_harness(db, wf, data.harness_id)
 
@@ -121,8 +119,6 @@ async def add_stage(db: AsyncSession, wf: Workflow, data: WorkflowStageCreate) -
         is_ai_executable=data.is_ai_executable,
         stage_instructions=data.stage_instructions,
         model=_clean_model(data.model),
-        max_rework_attempts=data.max_rework_attempts,
-        rework_target_stage_id=data.rework_target_stage_id,
         next_stage_id=data.next_stage_id,
         harness_id=data.harness_id,
     )
@@ -139,13 +135,8 @@ async def update_stage(db: AsyncSession, wf: Workflow, stage: WorkflowStage, dat
         fields.pop("block_on_open_questions", None)
     if "model" in fields:
         fields["model"] = _clean_model(fields["model"])
-    if "assigned_engineer_id" in fields or "rework_target_stage_id" in fields:
-        await _validate_stage_refs(
-            db, wf,
-            fields.get("assigned_engineer_id", stage.assigned_engineer_id),
-            fields.get("rework_target_stage_id", stage.rework_target_stage_id),
-            stage_id=stage.id,
-        )
+    if fields.get("assigned_engineer_id"):
+        await _validate_engineer(db, wf, fields["assigned_engineer_id"])
     if fields.get("next_stage_id"):
         await _validate_edge(db, wf, fields["next_stage_id"], stage_id=stage.id, label="Next stage")
     if fields.get("harness_id"):
@@ -167,9 +158,7 @@ async def delete_stage(db: AsyncSession, stage: WorkflowStage) -> None:
 
     # Clear sibling edges into this stage explicitly — don't rely on FK actions (SQLite create_all)
     siblings = (await db.execute(
-        select(WorkflowStage).where(
-            (WorkflowStage.rework_target_stage_id == stage.id) | (WorkflowStage.next_stage_id == stage.id)
-        )
+        select(WorkflowStage).where(WorkflowStage.next_stage_id == stage.id)
     )).scalars().all()
     loops = (await db.execute(
         select(WorkflowLoop).where(
@@ -179,10 +168,7 @@ async def delete_stage(db: AsyncSession, stage: WorkflowStage) -> None:
     for loop in loops:  # a loop without both ends means nothing
         await db.delete(loop)
     for s in siblings:
-        if s.rework_target_stage_id == stage.id:
-            s.rework_target_stage_id = None
-        if s.next_stage_id == stage.id:
-            s.next_stage_id = None
+        s.next_stage_id = None
     await db.delete(stage)
     await db.flush()
 
@@ -273,17 +259,13 @@ def _clean_model(model: str | None) -> str | None:
     return model or None
 
 
-async def _validate_stage_refs(
-    db: AsyncSession, wf: Workflow,
-    engineer_id: str | None, rework_target_id: str | None, stage_id: str | None,
-) -> None:
+async def _validate_engineer(db: AsyncSession, wf: Workflow, engineer_id: str | None) -> None:
     if engineer_id:
         eng = (await db.execute(
             select(Engineer.id).where(Engineer.id == engineer_id, Engineer.organization_id == wf.organization_id)
         )).scalar_one_or_none()
         if not eng:
             raise HTTPException(400, "Assigned engineer not found")
-    await _validate_edge(db, wf, rework_target_id, stage_id, label="Rework target")
 
 
 async def _validate_harness(db: AsyncSession, wf: Workflow, harness_id: str | None) -> None:

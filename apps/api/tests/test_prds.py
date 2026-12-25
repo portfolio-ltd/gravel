@@ -90,14 +90,26 @@ async def test_prd_convert(client: AsyncClient, auth_headers: dict):
 
     resp = await client.post(f"/api/prds/{prd['id']}/convert", json={
         "project_ids": [p1["id"], p2["id"]],
-        "task_titles": ["Card form", "Charge endpoint", "Receipts"],
+        "tasks": [
+            {"ref": 1, "title": "Card form", "description": "A form that takes a card.", "priority": "high",
+             "type": "feature", "acceptance_criteria": ["Given a card, when it is saved, then it is masked"]},
+            {"ref": 2, "title": "Charge endpoint", "description": "Charge a saved card.", "priority": "odd",
+             "depends_on": [1, 3, 9]},
+            # ref 3 was not kept, so "Charge endpoint" does not wait for it
+            {"title": "Receipts"},
+        ],
     }, headers=auth_headers)
     assert resp.status_code == 200, resp.text
     assert resp.json()["created_count"] == 6
 
     tasks = (await client.get(f"/api/projects/{p1['id']}/tasks", headers=auth_headers)).json()
-    assert len(tasks) == 3
-    assert "From PRD: Convert PRD" in tasks[0]["description"]
+    form, charge, receipts = sorted(tasks, key=lambda t: t["position"])
+    assert (form["title"], form["priority"]) == ("Card form", "high")
+    assert form["description"] == "A form that takes a card.\n\nFrom PRD: Convert PRD"
+    assert [c["text"] for c in form["acceptance_criteria"]] == ["Given a card, when it is saved, then it is masked"]
+    assert charge["priority"] == "medium" and charge["depends_on"] == [form["id"]]
+    # A title typed by hand gets the whole PRD to work from
+    assert "## Requirements" in receipts["description"] and receipts["depends_on"] == []
 
     assert (await client.get(f"/api/prds/{prd['id']}", headers=auth_headers)).json()["status"] == "converted"
 
@@ -107,11 +119,31 @@ async def test_prd_split_with_mocked_parser(client: AsyncClient, auth_headers: d
 
     async def fake_parse(text, model, keys):
         from services.llm import LLMResult
-        return [{"title": "Task A"}, {"title": "Task B"}], LLMResult(text="[]", model="claude-haiku-5-5", tokens_in=10, tokens_out=5)
+        return [{"title": "Task A", "priority": "HIGH", "acceptance_criteria": ["One", " "]},
+                {"title": "Task B", "type": "nonsense", "depends_on": [1, 2, "x", 7]}], \
+            LLMResult(text="[]", model="claude-haiku-5-5", tokens_in=10, tokens_out=5)
 
     import services.parser as parser
     monkeypatch.setattr(parser, "parse_prd_text", fake_parse)
 
     resp = await client.post(f"/api/prds/{prd['id']}/split", headers=auth_headers)
     assert resp.status_code == 200
-    assert resp.json()["task_titles"] == ["Task A", "Task B"]
+    assert resp.json()["tasks"] == [
+        {"ref": 1, "title": "Task A", "description": "", "priority": "high", "type": "feature",
+         "acceptance_criteria": ["One"], "depends_on": []},
+        {"ref": 2, "title": "Task B", "description": "", "priority": "medium", "type": "feature",
+         "acceptance_criteria": [], "depends_on": [1]},
+    ]
+
+
+async def test_a_prd_file_becomes_a_prd(client: AsyncClient, auth_headers: dict):
+    resp = await client.post("/api/prds/import", headers=auth_headers,
+                             files={"file": ("invoice-export_v2.md", b"# Export\n\nInvoices export to CSV.\n", "text/markdown")})
+    assert resp.status_code == 201, resp.text
+    prd = resp.json()
+    assert prd["title"] == "invoice export v2" and "Invoices export to CSV." in prd["body_markdown"]
+
+    empty = await client.post("/api/prds/import", headers=auth_headers, files={"file": ("empty.txt", b"  ", "text/plain")})
+    assert empty.status_code == 422
+    wrong = await client.post("/api/prds/import", headers=auth_headers, files={"file": ("photo.png", b"x", "image/png")})
+    assert wrong.status_code == 415

@@ -15,7 +15,7 @@ from models.project import Project
 from models.task import Task, TaskPriority, TaskType
 from models.task_run import CommentAuthorType
 from models.user import User
-from schemas.prd import PRDChatResponse
+from schemas.prd import PRDChatResponse, TaskDraft
 from services import runners
 from services.llm import call_llm, pick_provider
 from services.token_usage import record_usage
@@ -133,9 +133,26 @@ def _parse_chat_output(text: str) -> tuple[str, str | None]:
     return text.strip(), None
 
 
-async def split(db: AsyncSession, prd: PRD, user: User, model: str | None) -> list[str]:
-    """AI proposal of task titles from the PRD body (nothing persisted)."""
-    from services.parser import PRDParseError, parse_prd_text
+async def import_file(db: AsyncSession, organization_id: str, user: User, filename: str, data: bytes) -> PRD:
+    """A PRD from a file (.pdf, .md, .txt): its text becomes the body, its name the title."""
+    from pathlib import Path
+
+    from services.parser import read_prd_bytes
+    text = read_prd_bytes(filename, data)
+    if not text:
+        raise HTTPException(422, "Gravel found no text in that file. A scanned PDF has none: "
+                                 "use a PDF with text, or a markdown or text file.")
+    title = re.sub(r"[-_]+", " ", Path(filename or "").stem).strip() or "Imported PRD"
+    prd = PRD(id=new_uuid(), organization_id=organization_id, title=title[:300],
+              body_markdown=text, created_by_user_id=user.id)
+    db.add(prd)
+    await db.flush()
+    return prd
+
+
+async def split(db: AsyncSession, prd: PRD, user: User, model: str | None) -> list[dict]:
+    """Task drafts the AI engine reads out of the PRD body. Nothing is saved."""
+    from services.parser import PRDParseError, clean_drafts, parse_prd_text
     keys = await runners.llm_keys(db, user)
     try:
         tasks, usage = await parse_prd_text(prd.body_markdown or prd.summary or prd.title,
@@ -146,13 +163,19 @@ async def split(db: AsyncSession, prd: PRD, user: User, model: str | None) -> li
         db, model=usage.model, tokens_in=usage.tokens_in, tokens_out=usage.tokens_out,
         user_id=user.id, organization_id=prd.organization_id, prd_id=prd.id,
     )
-    return [t["title"] for t in tasks if t.get("title")]
+    return clean_drafts(tasks)
 
 
 async def convert(db: AsyncSession, prd: PRD, organization_id: str,
-                  project_ids: list[str], task_titles: list[str]) -> int:
-    if not project_ids or not task_titles:
-        raise HTTPException(400, "Select at least one project and one task title")
+                  project_ids: list[str], drafts: list[TaskDraft]) -> int:
+    """Create the kept drafts as tasks in each chosen project, after the tasks already
+    there. Dependencies follow the drafts' refs; one that was not kept is dropped."""
+    from services import task_graph
+    from services.sdlc import merge_ai_criteria
+
+    drafts = [d for d in drafts if d.title.strip()]
+    if not project_ids or not drafts:
+        raise HTTPException(400, "Choose at least one project and one task")
 
     projects = list((await db.scalars(
         select(Project).where(Project.id.in_(project_ids), Project.organization_id == organization_id)
@@ -160,23 +183,43 @@ async def convert(db: AsyncSession, prd: PRD, organization_id: str,
     if len(projects) != len(set(project_ids)):
         raise HTTPException(404, "One or more projects not found")
 
-    description = f"From PRD: {prd.title}\n\n## Requirements\n{prd.body_markdown or prd.summary or ''}"
+    # depends_on by ref → 1-based place among the tasks being created (task_graph.link_by_index)
+    place = {d.ref: i for i, d in enumerate(drafts, start=1) if d.ref is not None}
+    links = [{"depends_on": [place[r] for r in d.depends_on if r in place]} for d in drafts]
+    whole = f"From PRD: {prd.title}\n\n## Requirements\n{prd.body_markdown or prd.summary or ''}"
+
     created = 0
     for project in projects:
         max_pos = (await db.execute(
             select(func.coalesce(func.max(Task.position), -1)).where(Task.project_id == project.id)
         )).scalar_one()
-        for i, title in enumerate(task_titles):
-            db.add(Task(
+        tasks = []
+        for i, draft in enumerate(drafts):
+            criteria = [c.strip() for c in draft.acceptance_criteria if c.strip()]
+            tasks.append(Task(
+                id=new_uuid(),
                 project_id=project.id,
-                title=title[:300],
-                description=description,
-                priority=TaskPriority.medium,
-                type=TaskType.feature,
+                title=draft.title.strip()[:300],
+                # A drafted task carries its own description; a title typed by hand gets the PRD to work from
+                description=(f"{draft.description.strip()}\n\nFrom PRD: {prd.title}"
+                             if draft.description.strip() else whole),
+                priority=_enum(TaskPriority, draft.priority, TaskPriority.medium),
+                type=_enum(TaskType, draft.type, TaskType.feature),
                 position=max_pos + 1 + i,
+                acceptance_criteria=merge_ai_criteria(None, criteria) if criteria else None,
             ))
-            created += 1
+        db.add_all(tasks)
+        await db.flush()
+        task_graph.link_by_index(tasks, links)
+        created += len(tasks)
 
     prd.status = PRDStatus.converted
     await db.flush()
     return created
+
+
+def _enum(kind, value: str, default):
+    try:
+        return kind(value)
+    except ValueError:
+        return default

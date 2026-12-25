@@ -41,7 +41,7 @@ async def websocket_endpoint(
                     "type": "snapshot",
                     "project": {
                         "id": p.id,
-                        "status": p.status.value,
+                        "state": p.state,
                         "progress": p.progress,
                         "tasks": [
                             {"id": t.id, "title": t.title, "status": t.status.value, "position": t.position}

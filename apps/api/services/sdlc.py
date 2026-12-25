@@ -229,11 +229,10 @@ def stage_instructions(stage) -> str:
 # ── Workflow templates ───────────────────────────────────────────────────────
 
 def _stage(name: str, role: str, *, approval: bool = False, ai: bool = True,
-           block_questions: bool = False, rework_to: str | None = None, attempts: int = 3) -> dict:
+           block_questions: bool = False) -> dict:
     return {
         "name": name, "role": role, "requires_human_approval": approval,
         "is_ai_executable": ai, "block_on_open_questions": block_questions,
-        "rework_to": rework_to, "max_rework_attempts": attempts,
     }
 
 
@@ -245,20 +244,22 @@ WORKFLOW_TEMPLATES: dict[str, dict] = {
     "spec-driven": {
         "name": "Spec-driven delivery",
         "description": "Analyze → refine the spec → plan → build → review → verify. "
-                       "Humans approve the spec, the plan, and the final verification; "
-                       "open questions block the plan; failed reviews loop back to build.",
+                       "You approve the spec, the plan, and the final verification; "
+                       "open questions block the plan; a failed review or verification loops back to build.",
         "recommended": True,
         "stages": [
             _stage("Analyze", "analyze"),
             _stage("Refine spec", "refine", approval=True),
             _stage("Plan", "plan", approval=True, block_questions=True),
             _stage("Build", "build"),
-            _stage("Review", "review", rework_to="Build"),
-            _stage("Verify", "verify", approval=True, rework_to="Build"),
+            _stage("Review", "review"),
+            _stage("Verify", "verify", approval=True),
         ],
         "loops": [
             _loop("Review loop", "Build", "Review",
                   "The reviewer approves: the change meets every acceptance criterion and has no blocking findings."),
+            _loop("Verify loop", "Build", "Verify",
+                  "Verification passes: every acceptance criterion is shown to hold."),
         ],
     },
     "plan-build-review": {
@@ -269,7 +270,7 @@ WORKFLOW_TEMPLATES: dict[str, dict] = {
         "stages": [
             _stage("Plan", "plan", approval=True, block_questions=True),
             _stage("Build", "build"),
-            _stage("Review", "review", approval=True, rework_to="Build"),
+            _stage("Review", "review", approval=True),
         ],
         "loops": [
             _loop("Review loop", "Build", "Review",
@@ -285,22 +286,27 @@ WORKFLOW_TEMPLATES: dict[str, dict] = {
             _stage("Plan", "plan", approval=True, block_questions=True),
             _stage("Build", "build"),
             _stage("Test", "verify"),
-            _stage("Review", "review", approval=True, rework_to="Build"),
+            _stage("Review", "review", approval=True),
         ],
         "loops": [
             _loop("Green loop", "Build", "Test",
                   "Every test passes, including new tests that cover each acceptance criterion.", max_iterations=5),
+            _loop("Review loop", "Build", "Review",
+                  "The reviewer approves: the change meets every acceptance criterion and has no blocking findings."),
         ],
     },
     "classic": {
         "name": "Groom, build, test, deploy",
-        "description": "The classic four-phase pipeline with a human gate after each phase.",
+        "description": "The classic four-phase pipeline. You approve after each phase.",
         "recommended": False,
         "stages": [
             _stage("Groom", "analyze", approval=True),
             _stage("Build", "build", approval=True),
-            _stage("Test", "verify", approval=True, rework_to="Build"),
+            _stage("Test", "verify", approval=True),
             _stage("Deploy", "deploy"),
+        ],
+        "loops": [
+            _loop("Test loop", "Build", "Test", "Every test passes."),
         ],
     },
 }
@@ -308,7 +314,7 @@ WORKFLOW_TEMPLATES: dict[str, dict] = {
 
 async def instantiate_template(db: AsyncSession, template_key: str, owner_id: str,
                                organization_id: str | None, name: str | None = None):
-    """Create a workflow from a template, wiring rework targets by stage name."""
+    """Create a workflow from a template, wiring its loops by stage name."""
     from fastapi import HTTPException
 
     from models.workflow import Workflow, WorkflowStage
@@ -333,14 +339,10 @@ async def instantiate_template(db: AsyncSession, template_key: str, owner_id: st
             requires_human_approval=spec["requires_human_approval"],
             is_ai_executable=spec["is_ai_executable"],
             block_on_open_questions=spec["block_on_open_questions"],
-            max_rework_attempts=spec["max_rework_attempts"],
         )
         db.add(stage)
         by_name[spec["name"]] = stage
     await db.flush()
-    for spec in tpl["stages"]:
-        if spec["rework_to"]:
-            by_name[spec["name"]].rework_target_stage_id = by_name[spec["rework_to"]].id
     from models.workflow import WorkflowLoop
     for spec in tpl.get("loops", []):
         db.add(WorkflowLoop(

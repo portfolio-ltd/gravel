@@ -85,10 +85,8 @@ async def start(project_id: str, task_id: str, background_tasks: BackgroundTasks
                 current_user: CurrentUser, org: CurrentOrg, db: DB):
     """Queue one pending task on its first stage, without starting the rest of the project.
 
-    A project still in setup moves to running (as `POST /agent/run` does). With
-    no engineer runtime online the in-process executor drains the queue.
+    With no engineer runtime online the in-process executor drains the queue.
     """
-    from models.project import ProjectStatus
     from models.task import TaskStatus
     from services import agent as agent_svc
     from services import orchestrator, runners, task_graph
@@ -105,8 +103,6 @@ async def start(project_id: str, task_id: str, background_tasks: BackgroundTasks
                             + ", ".join(t.title for t in waiting[:3]))
     if not await task_graph.queue_task(db, task, p):
         raise HTTPException(status_code=409, detail="This task already has an open run")
-    if p.status == ProjectStatus.setup:
-        p.status = ProjectStatus.running
     runtimes = await orchestrator.has_active_runtimes(db, p.organization_id, p.owner_id)
     await db.commit()
     await ws_manager.broadcast(project_id, {"type": "task.updated", "task": {"id": task.id, "status": task.status.value}})

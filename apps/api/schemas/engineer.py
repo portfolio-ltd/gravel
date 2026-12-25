@@ -9,8 +9,6 @@ class EngineerUpdate(BaseModel):
     name: str | None = None
     template: str | None = None
     skills_markdown: str | None = None
-    model_provider: str | None = None
-    model_name: str | None = None
 
 
 class RuntimeOut(BaseModel):
@@ -35,8 +33,6 @@ class EngineerOut(BaseModel):
     skills_markdown: str | None
     status: EngineerStatus
     owner_id: str
-    model_provider: str
-    model_name: str
     created_at: datetime
     runtimes: list[RuntimeOut] = []
 

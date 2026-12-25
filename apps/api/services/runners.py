@@ -62,11 +62,7 @@ async def register(db: AsyncSession, user: User, organization_id: str, *, host_l
             Engineer.organization_id == organization_id, Engineer.owner_id == user.id, Engineer.name == name
         ).order_by(Engineer.created_at))).scalars().first()  # engineers can be renamed to the same name
         if engineer is None:
-            engineer = Engineer(
-                name=name, template="fullstack", owner_id=user.id, organization_id=organization_id,
-                model_provider=EXECUTOR_PROVIDERS[executor],
-                model_name="",  # no model of its own: the stage's or the project's applies (llm.resolve_model)
-            )
+            engineer = Engineer(name=name, template="fullstack", owner_id=user.id, organization_id=organization_id)
             db.add(engineer)
             await db.flush()
 

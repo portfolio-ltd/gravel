@@ -365,10 +365,10 @@ async def export_vault(db: AsyncSession, organization_id: str, project_id: str |
         for p in projects.values():
             if project_id and p.id != project_id:
                 continue
-            front = _frontmatter({"gravel_id": p.id, "type": "project", "status": p.status.value,
+            front = _frontmatter({"gravel_id": p.id, "type": "project", "progress": p.progress,
                                   "repo": p.repo_url, "tags": ["gravel", "project"]})
             zf.writestr(unique(f"Projects/{_safe_name(p.name)}.md"),
-                        f"{front}# {p.name}\n\n- Status: {p.status.value}\n- Repository: {p.repo_url or 'none'}\n"
+                        f"{front}# {p.name}\n\n- Progress: {p.progress}%\n- Repository: {p.repo_url or 'none'}\n"
                         + links_section(f"project:{p.id}") + "\n")
 
         zf.writestr("graph.json", json.dumps(data, indent=2, default=str))

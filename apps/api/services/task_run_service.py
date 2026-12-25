@@ -41,8 +41,8 @@ async def reject_run(db: AsyncSession, run_id: str, note: str | None = None,
     """Reject a gated run.
 
     rework=True ("request changes") records the note as a human comment and
-    sends the task back for another pass: a workflow stage re-enters its
-    rework target (or itself), a phase re-runs (testing goes back to build).
+    sends the task back for another pass: a workflow stage goes back to the start
+    of the loop it checks (or repeats itself), a phase re-runs (testing goes back to build).
     rework=False stops the task at pending. None means: rework for workflow
     stages, stop for the legacy phase pipeline.
     """
@@ -79,7 +79,9 @@ async def reject_run(db: AsyncSession, run_id: str, note: str | None = None,
     stage = await db.get(WorkflowStage, run.workflow_stage_id) if run.workflow_stage_id else None
     if stage:
         stages = await orchestrator.ordered_stages(db, stage.workflow_id)
-        target = next((s for s in stages if s.id == stage.rework_target_stage_id), None) or stage
+        # Back to the start of the loop this stage checks; a stage that checks none repeats itself
+        loop = next((x for x in await orchestrator.loops_of(db, stage.workflow_id) if x.check_stage_id == stage.id), None)
+        target = next((s for s in stages if loop and s.id == loop.entry_stage_id), None) or stage
         await orchestrator.enter_stage(db, task, target, stages)
     else:
         phase = TaskRunPhase.build if run.phase == TaskRunPhase.testing else run.phase

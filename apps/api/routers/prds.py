@@ -1,4 +1,6 @@
-from fastapi import APIRouter, HTTPException
+from pathlib import Path
+
+from fastapi import APIRouter, File, HTTPException, UploadFile
 from sqlalchemy import select
 
 import services.prds as prd_service
@@ -18,6 +20,7 @@ from schemas.prd import (
     PRDListOut,
     PRDOut,
     PRDSplitOut,
+    PRDSplitRequest,
     PRDUpdate,
 )
 from schemas.tag import TagIdsIn, TagOut
@@ -56,6 +59,22 @@ async def create_prd(body: PRDCreate, current_user: CurrentUser, org: CurrentOrg
     )
     db.add(prd)
     await db.flush()
+    return await _prd_or_404(db, prd.id, org)
+
+
+PRD_SUFFIXES = {".pdf", ".md", ".markdown", ".txt"}
+PRD_MAX_BYTES = 20 * 1024 * 1024
+
+
+@router.post("/import", response_model=PRDOut, status_code=201)
+async def import_prd(current_user: CurrentUser, org: CurrentOrg, db: DB, file: UploadFile = File(...)):
+    """A PRD from a file. Its text is kept, the file itself is not."""
+    if Path(file.filename or "").suffix.lower() not in PRD_SUFFIXES:
+        raise HTTPException(415, "A PRD file is a PDF, a markdown file or a text file.")
+    data = await file.read(PRD_MAX_BYTES + 1)
+    if len(data) > PRD_MAX_BYTES:
+        raise HTTPException(413, "File exceeds 20 MB limit.")
+    prd = await prd_service.import_file(db, org.id, current_user, file.filename or "", data)
     return await _prd_or_404(db, prd.id, org)
 
 
@@ -115,16 +134,16 @@ async def chat(prd_id: str, body: PRDChatRequest, current_user: CurrentUser, org
 
 
 @router.post("/{prd_id}/split", response_model=PRDSplitOut)
-async def split(prd_id: str, current_user: CurrentUser, org: CurrentOrg, db: DB):
+async def split(prd_id: str, current_user: CurrentUser, org: CurrentOrg, db: DB,
+                body: PRDSplitRequest | None = None):
     prd = await _prd_or_404(db, prd_id, org)
-    titles = await prd_service.split(db, prd, current_user, None)
-    return PRDSplitOut(task_titles=titles)
+    return PRDSplitOut(tasks=await prd_service.split(db, prd, current_user, body.model if body else None))
 
 
 @router.post("/{prd_id}/convert", response_model=PRDConvertOut)
 async def convert(prd_id: str, body: PRDConvertRequest, current_user: CurrentUser, org: CurrentOrg, db: DB):
     prd = await _prd_or_404(db, prd_id, org)
-    created = await prd_service.convert(db, prd, org.id, body.project_ids, body.task_titles)
+    created = await prd_service.convert(db, prd, org.id, body.project_ids, body.tasks)
     return PRDConvertOut(created_count=created)
 
 

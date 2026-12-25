@@ -5,32 +5,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from models.project import Project, ProjectStatus
+from models.project import Project
 from models.user import User
 from schemas.project import ProjectCreate, ProjectUpdate
 from services.github import normalize_repo
-
-STATUS_ORDER = [
-    ProjectStatus.setup,
-    ProjectStatus.running,
-    ProjectStatus.qa,
-    ProjectStatus.review,
-    ProjectStatus.done,
-    ProjectStatus.deployed,
-]
-
-
-def _next_status(current: ProjectStatus) -> ProjectStatus | None:
-    idx = STATUS_ORDER.index(current)
-    if idx + 1 >= len(STATUS_ORDER):
-        return None
-    return STATUS_ORDER[idx + 1]
 
 
 async def list_projects(db: AsyncSession, organization_id: str | None = None) -> list[Project]:
     q = (
         select(Project)
-        .options(selectinload(Project.design_files))
+        .options(selectinload(Project.design_files), selectinload(Project.tasks))
         .order_by(Project.created_at.desc())
     )
     if organization_id:
@@ -169,23 +153,3 @@ async def _guard_workflow_swap(db: AsyncSession, project: Project) -> None:
 
 async def delete_project(db: AsyncSession, project: Project) -> None:
     await db.delete(project)
-
-
-async def advance_project(db: AsyncSession, project: Project, current_user: User) -> Project:
-    next_s = _next_status(project.status)
-    if next_s is None:
-        raise HTTPException(status_code=400, detail="Project is already deployed.")
-
-    # ── Transition guards (tasks.md §2.4.7) ──────────────────────────────────
-    if project.status == ProjectStatus.setup:
-        if not project.tasks:
-            raise HTTPException(status_code=400, detail="Cannot start build: add at least one task first.")
-
-    if project.status == ProjectStatus.running:
-        done_tasks = [t for t in project.tasks if t.status.value == "done"]
-        if not done_tasks:
-            raise HTTPException(status_code=400, detail="Cannot move to QA: at least one task must be done.")
-
-    project.status = next_s
-    db.add(project)
-    return project

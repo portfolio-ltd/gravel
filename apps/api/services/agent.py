@@ -17,7 +17,6 @@ from sqlalchemy.orm import selectinload
 
 from db.base import new_uuid
 from db.session import AsyncSessionLocal
-from models.engineer import Engineer
 from models.project import Project
 from models.sdlc import OpenQuestion, QuestionStatus
 from models.task import Task, TaskStatus
@@ -197,10 +196,7 @@ async def _execute_stage(db, stage, task: Task, project: Project, keys: dict, ru
         select(OpenQuestion).where(OpenQuestion.task_id == task.id).order_by(OpenQuestion.created_at)
     )).scalars())
 
-    # The drain runs stages itself, but an assigned engineer's model still
-    # sits in the precedence chain between the stage and the project.
-    engineer = await db.get(Engineer, stage.assigned_engineer_id) if stage.assigned_engineer_id else None
-    model = resolve_model(stage, engineer, project)
+    model = resolve_model(stage, project)
     provider = pick_provider(keys, model)
     if provider is None:
         await asyncio.sleep(0.5)

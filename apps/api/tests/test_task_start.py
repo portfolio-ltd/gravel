@@ -29,7 +29,7 @@ async def test_start_queues_only_that_task(client: AsyncClient, auth_headers: di
     assert other["id"] not in [r["task_id"] for r in running]
 
     detail = (await client.get(f"/api/projects/{pid}", headers=auth_headers)).json()
-    assert detail["status"] == "running"
+    assert detail["state"] == "active" and "status" not in detail
 
     again = await client.post(f"/api/projects/{pid}/tasks/{mine['id']}/start", headers=auth_headers)
     assert again.status_code == 409
