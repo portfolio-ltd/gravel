@@ -6,6 +6,8 @@ All notable changes to Gravel are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.3.3]
+
 ### Added
 
 - The macOS build can be signed with a Developer ID and notarized. With
