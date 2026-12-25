@@ -6,6 +6,8 @@ All notable changes to Gravel are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0]
+
 One way to do each thing. Five overlapping features became single ones; the
 database is migrated when the app starts (Alembic `003`).
 

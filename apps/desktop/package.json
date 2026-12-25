@@ -1,7 +1,7 @@
 {
   "name": "gravel-desktop",
   "private": true,
-  "version": "0.3.3",
+  "version": "0.4.0",
   "description": "Gravel desktop app (Tauri 2 shell around the local API and web UI)",
   "license": "Apache-2.0",
   "scripts": {
