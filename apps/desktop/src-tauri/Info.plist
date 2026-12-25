@@ -8,5 +8,10 @@
     <key>NSAllowsLocalNetworking</key>
     <true/>
   </dict>
+  <!-- Voice input (the microphone buttons): macOS asks once, showing these sentences -->
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Gravel listens only while a microphone button is switched on, to turn what you say into text.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Gravel uses speech recognition to turn what you say into text for a task, a PRD or a comment.</string>
 </dict>
 </plist>

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation"
 import { Bot, Check, ChevronDown, Loader2, MoreHorizontal, Plus, Shield, Star, Trash2, Wrench } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/ui/confirm"
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown"
@@ -13,6 +14,7 @@ import { EmptyState, Page, PageHeader } from "@/components/ui/page"
 import {
   useCreateHarness, useCreateHarnessFromTemplate, useDeleteHarness, useHarnesses, useHarnessTemplates, useUpdateHarness,
 } from "@/hooks/useHarnesses"
+import { errorText } from "@/lib/labels"
 import { cn } from "@/lib/utils"
 import type { AgentHarness } from "@/types"
 import { EXECUTOR_LABEL } from "@/components/harness/meta"
@@ -20,6 +22,7 @@ import { EXECUTOR_LABEL } from "@/components/harness/meta"
 function HarnessCard({ harness }: { harness: AgentHarness }) {
   const update = useUpdateHarness()
   const remove = useDeleteHarness()
+  const confirm = useConfirm()
   const agents = Object.keys(harness.agents ?? {})
 
   async function makeDefault() {
@@ -27,17 +30,22 @@ function HarnessCard({ harness }: { harness: AgentHarness }) {
       await update.mutateAsync({ id: harness.id, is_default: true })
       toast.success(`${harness.name} is now the default harness`)
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to update")
+      toast.error(errorText(e, "Failed to update"))
     }
   }
 
   async function handleDelete() {
-    if (!confirm(`Delete harness “${harness.name}”? Stages pinned to it fall back to the default.`)) return
+    const ok = await confirm({
+      title: `Delete harness “${harness.name}”?`,
+      description: "Stages pinned to it fall back to the default.",
+      destructive: true,
+    })
+    if (!ok) return
     try {
       await remove.mutateAsync(harness.id)
       toast.success("Deleted")
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to delete")
+      toast.error(errorText(e, "Failed to delete"))
     }
   }
 
@@ -99,7 +107,7 @@ export default function HarnessesPage() {
                                           description: null, instructions_markdown: null, allowed_tools: null, disallowed_tools: null })
       router.push(`/harnesses/edit?id=${created.id}`)
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not create the harness")
+      toast.error(errorText(e, "Could not create the harness"))
     } finally {
       setBusy(false)
     }
@@ -138,7 +146,7 @@ export default function HarnessesPage() {
         <EmptyState
           icon={<Bot className="h-5 w-5" />}
           title="Runs use Gravel's built-in harness"
-          description={<>Explorer, parallel implementers, a test runner, a fresh-context reviewer and a test gate on code-writing stages. Create a harness to change any of that — per organization, or pinned to a workflow stage.</>}
+          description={<>Explorer, parallel implementers, a test runner, a fresh-context reviewer and a test gate on code-writing stages. Create a harness to change any of that — as your default for every run, or pinned to a workflow stage.</>}
           action={newMenu}
         />
       ) : (

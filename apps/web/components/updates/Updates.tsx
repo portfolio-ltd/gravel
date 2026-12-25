@@ -10,6 +10,7 @@ import Markdown from "@/components/Markdown"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { apiFetch } from "@/lib/api"
+import { errorText } from "@/lib/labels"
 import { formatBytes } from "@/lib/quickStart"
 import { appVersion, installSteps, whatsNewDue, type ReleaseNotes, type UpdateCheck } from "@/lib/updates"
 
@@ -19,10 +20,6 @@ const SIX_HOURS = 6 * 60 * 60 * 1000
 /** "Check for updates" from anywhere: asks again and shows the answer, whatever it is. */
 export function openUpdates(): void {
   window.dispatchEvent(new Event(OPEN_EVENT))
-}
-
-function message(e: unknown, fallback: string) {
-  return e instanceof Error ? e.message : fallback
 }
 
 /**
@@ -117,11 +114,11 @@ export default function Updates({ onBusy }: { onBusy?: (busy: boolean) => void }
   const download = useMutation({
     mutationFn: () => apiFetch("/api/updates/download", { method: "POST" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["updates"] }),
-    onError: (e) => toast.error(message(e, "Could not start the download")),
+    onError: (e) => toast.error(errorText(e, "Could not start the download")),
   })
   const open = useMutation({
     mutationFn: () => apiFetch("/api/updates/open", { method: "POST" }),
-    onError: (e) => toast.error(message(e, "Could not open the installer")),
+    onError: (e) => toast.error(errorText(e, "Could not open the installer")),
   })
 
   function closeNotes() {

@@ -7,16 +7,16 @@ import { useDeleteStage, useReorderStages, useUpdateStage } from "@/hooks/useWor
 import { useEngineers } from "@/hooks/useEngineers"
 import { useHarnesses } from "@/hooks/useHarnesses"
 import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/ui/confirm"
 import { Field, Input, Select, Switch, Textarea } from "@/components/ui/form"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { HelpHint, Tooltip } from "@/components/ui/tooltip"
 import { ROLE_STYLE } from "@/components/workflow/Pipeline"
 import type { GlossaryKey } from "@/lib/glossary"
+import { errorText, PROVIDER_LABELS, PROVIDERS, roleLabel } from "@/lib/labels"
 import { loopsOfStage, orderedStages } from "@/lib/workflowCanvas"
 import { cn, formatRelativeTime } from "@/lib/utils"
 import type { ModelOption, StageRole, StageRoleKey, WorkflowLoop, WorkflowStage, WorkflowStageCreate } from "@/types"
-
-const PROVIDER_LABELS: Record<ModelOption["provider"], string> = { anthropic: "Anthropic", openai: "OpenAI", grok: "Grok" }
 
 const PART_LABEL = {
   start: "Starts here",
@@ -56,6 +56,7 @@ export default function StageInspector({ stage, workflowId, stages, loops, roles
   const updateStage = useUpdateStage()
   const deleteStage = useDeleteStage()
   const reorder = useReorderStages()
+  const confirm = useConfirm()
   const [name, setName] = useState(stage.name)
   const [instructions, setInstructions] = useState(stage.stage_instructions ?? "")
   const [showDefaults, setShowDefaults] = useState(false)
@@ -66,7 +67,7 @@ export default function StageInspector({ stage, workflowId, stages, loops, roles
   const role = roles.find((r) => r.key === stage.role)
   const style = ROLE_STYLE[stage.role] ?? ROLE_STYLE.custom
   const assignedEngineer = engineers?.find((e) => e.id === stage.assigned_engineer_id)
-  const providers = (Object.keys(PROVIDER_LABELS) as ModelOption["provider"][]).filter((p) => models.some((m) => m.provider === p))
+  const providers = PROVIDERS.map((p) => p.key).filter((p) => models.some((m) => m.provider === p))
   const parts = loopsOfStage(stage.id, stages, loops)
   const checkedLoop = loops.find((l) => l.check_stage_id === stage.id)
   const defaultHarness = (harnesses ?? []).find((h) => h.is_default)
@@ -75,7 +76,7 @@ export default function StageInspector({ stage, workflowId, stages, loops, roles
     try {
       await updateStage.mutateAsync({ workflowId, stageId: stage.id, ...data })
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to update stage")
+      toast.error(errorText(e, "Failed to update stage"))
     }
   }
 
@@ -88,13 +89,18 @@ export default function StageInspector({ stage, workflowId, stages, loops, roles
   }
 
   async function handleDelete() {
-    if (!confirm(`Delete stage "${stage.name}"? Loops that start or end here are deleted too.`)) return
+    const ok = await confirm({
+      title: `Delete stage “${stage.name}”?`,
+      description: "Loops that start or end here are deleted too.",
+      destructive: true,
+    })
+    if (!ok) return
     try {
       await deleteStage.mutateAsync({ workflowId, stageId: stage.id })
       toast.success("Stage deleted")
       onClose()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to delete stage")
+      toast.error(errorText(e, "Failed to delete stage"))
     }
   }
 
@@ -131,7 +137,7 @@ export default function StageInspector({ stage, workflowId, stages, loops, roles
             <Field label="Role" help="role">
               <Select value={stage.role} onChange={(e) => patch({ role: e.target.value as StageRoleKey })}>
                 {roles.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
-                {roles.length === 0 && <option value={stage.role}>{stage.role}</option>}
+                {roles.length === 0 && <option value={stage.role}>{roleLabel(stage.role)}</option>}
               </Select>
             </Field>
             {role && (

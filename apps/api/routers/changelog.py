@@ -41,7 +41,7 @@ async def list_changelog(
 
 @router.post("", response_model=ChangelogOut, status_code=201)
 async def add_entry(project_id: str, body: ChangelogCreate, current_user: CurrentUser, org: CurrentOrg, db: DB):
-    """Internal endpoint — used by agent service and admin users."""
+    """Add an entry by hand (the app writes its own as stages finish)."""
     p = await get_project(db, project_id, organization_id=org.id)
     if not p:
         raise HTTPException(status_code=404, detail="Project not found")

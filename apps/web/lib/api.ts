@@ -40,13 +40,18 @@ export async function apiUpload<T = unknown>(path: string, formData: FormData): 
 }
 
 // ── Authenticated downloads (blob responses) ──────────────────────────────────
-/** Fetches a file-like response with the session headers (an <a href> can't carry them)
- *  and hands it to the browser as a download. */
+/** Fetches a file-like response with the launch token (an <a href> can't carry it) and hands
+ *  it to the browser as a download. Only for a plain browser: the desktop window cancels
+ *  anchor downloads, so exports there go through lib/downloads.ts. */
 export async function apiDownload(path: string, fallbackName: string): Promise<void> {
   const res = await fetch(`${apiBase()}${path}`, {
     headers: authHeaders(),
   })
-  if (!res.ok) throw new ApiError(res.status, res.status === 401 ? "Session expired — reload and try again" : `Download failed (${res.status})`)
+  if (!res.ok) {
+    let detail = `Download failed (${res.status})`
+    try { const b = await res.json(); if (typeof b.detail === "string") detail = b.detail } catch {}
+    throw new ApiError(res.status, detail)
+  }
   const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? fallbackName
   const url = URL.createObjectURL(await res.blob())
   const a = document.createElement("a")

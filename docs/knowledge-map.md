@@ -90,8 +90,8 @@ designs, tickets or external specs.
 
 ## Obsidian export and import
 
-**Export** (Map → Obsidian vault, or Knowledge → Import / export) downloads a
-zip that opens directly as an Obsidian vault:
+**Export** (Map → Obsidian vault, or Knowledge → Import / export) saves a zip
+into your Downloads folder that opens directly as an Obsidian vault:
 
 ```
 Decisions/   Patterns/   Glossary/   Runbooks/   Conventions/   Wiki/

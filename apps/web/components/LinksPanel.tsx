@@ -9,6 +9,7 @@ import { FigmaIcon } from "@/components/icons/Brand"
 import { Button } from "@/components/ui/button"
 import { Input, Select } from "@/components/ui/form"
 import { useCreateLink, useDeleteLink, useLinks, useUpdateLink } from "@/hooks/useLinks"
+import { errorText } from "@/lib/labels"
 import { cn } from "@/lib/utils"
 import type { ExternalLinkItem, LinkEntityType, LinkKind } from "@/types"
 
@@ -56,7 +57,8 @@ function LinkRow({ link, onDelete, editable }: { link: ExternalLinkItem; onDelet
       {editable && (
         <>
           <Select value={link.kind} aria-label={`Kind of ${link.title}`} className="h-6 w-24 text-[11px]"
-            onChange={(e) => update.mutate({ id: link.id, kind: e.target.value as LinkKind })}>
+            onChange={(e) => update.mutate({ id: link.id, kind: e.target.value as LinkKind },
+              { onError: (err) => toast.error(errorText(err, "Could not change the link")) })}>
             {LINK_KINDS.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}
           </Select>
           <button onClick={onDelete} aria-label={`Remove link ${link.title}`}
@@ -105,7 +107,7 @@ export default function LinksPanel({ entityType, entityId, title = "Links", hint
       await create.mutateAsync({ entity_type: entityType, entity_id: entityId, url: trimmed, title: label.trim(), kind })
       reset()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not add the link")
+      toast.error(errorText(err, "Could not add the link"))
     }
   }
 
@@ -130,7 +132,7 @@ export default function LinksPanel({ entityType, entityId, title = "Links", hint
         <ul className="space-y-1.5">
           {(links ?? []).map((link) => (
             <LinkRow key={link.id} link={link} editable={editable}
-              onDelete={() => remove.mutate(link.id, { onError: (err) => toast.error(err instanceof Error ? err.message : "Could not remove") })} />
+              onDelete={() => remove.mutate(link.id, { onError: (err) => toast.error(errorText(err, "Could not remove the link")) })} />
           ))}
         </ul>
       )}

@@ -1,7 +1,11 @@
 "use client"
 
+import { useState } from "react"
+import { useRouter } from "next/navigation"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 import { apiFetch } from "@/lib/api"
+import { errorText } from "@/lib/labels"
 import type { Workflow, WorkflowCreate, WorkflowLoop, WorkflowLoopCreate, WorkflowStage, WorkflowStageCreate } from "@/types"
 
 export function useWorkflows() {
@@ -93,6 +97,32 @@ export function useCreateWorkflowFromTemplate() {
       apiFetch<Workflow>("/api/workflows/from-template", { method: "POST", body: JSON.stringify(data) }),
     onSuccess: invalidate,
   })
+}
+
+/**
+ * "Use template" on a template card: copies the template into a new workflow,
+ * says so, and opens it in the editor. `pendingKey` is the template being
+ * copied, for the card's spinner. A `name` replaces the template's own name.
+ */
+export function useStartFromTemplate() {
+  const router = useRouter()
+  const fromTemplate = useCreateWorkflowFromTemplate()
+  const [pendingKey, setPendingKey] = useState<string | null>(null)
+
+  async function start(key: string, name?: string) {
+    setPendingKey(key)
+    try {
+      const wf = await fromTemplate.mutateAsync({ template_key: key, name: name?.trim() || undefined })
+      toast.success(`Created “${wf.name}”`)
+      router.push(`/workflows/edit?id=${wf.id}`)
+    } catch (e) {
+      toast.error(errorText(e, "Failed to create workflow"))
+    } finally {
+      setPendingKey(null)
+    }
+  }
+
+  return { pendingKey, start }
 }
 
 // ── Loops ─────────────────────────────────────────────────────────────────────

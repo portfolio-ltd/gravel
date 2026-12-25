@@ -210,7 +210,7 @@ async def _check_parent(db, parent_id: str | None, org, entry_id: str | None) ->
         raise HTTPException(400, "An entry cannot be its own parent")
     parent = await db.get(KnowledgeEntry, parent_id)
     if not parent or parent.organization_id != org.id:
-        raise HTTPException(400, "Parent entry not found in this organization")
+        raise HTTPException(400, "Parent entry not found")
     # No cycles: walk up from the parent
     seen, current = set(), parent
     while current is not None and current.parent_id:
@@ -224,7 +224,7 @@ async def _check_project(db, project_id: str | None, org) -> None:
     if project_id:
         p = await db.get(Project, project_id)
         if not p or p.organization_id != org.id:
-            raise HTTPException(400, "Project not found in this organization")
+            raise HTTPException(400, "Project not found")
 
 
 @router.get("/knowledge", response_model=list[KnowledgeOut])

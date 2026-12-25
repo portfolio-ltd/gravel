@@ -137,7 +137,7 @@ async def set_tags(prd_id: str, body: TagIdsIn, current_user: CurrentUser, org: 
         select(Tag).where(Tag.id.in_(body.tag_ids), Tag.organization_id == org.id)
     )).all()) if body.tag_ids else []
     if len(tags) != len(set(body.tag_ids)):
-        raise HTTPException(400, "One or more tag ids do not exist in this organization")
+        raise HTTPException(400, "One or more tag ids do not exist")
     prd.tags = tags
     await db.flush()
     return tags

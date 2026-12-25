@@ -16,8 +16,11 @@ import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuIte
 import { Field, Input, Segmented, Select, Switch } from "@/components/ui/form"
 import { FolderStatus, useFolderCheck } from "@/components/projects/FolderStatus"
 import { EmptyState, SectionCard } from "@/components/ui/page"
+import { useConfirm } from "@/components/ui/confirm"
+import DictationButton from "@/components/ui/dictation-button"
 import WorkflowStepper from "@/components/WorkflowStepper"
 import TaskCard from "@/components/TaskCard"
+import TaskDetailPanel from "@/components/TaskDetailPanel"
 import ChangelogItem from "@/components/ChangelogItem"
 import CreateProjectDialog from "@/components/CreateProjectDialog"
 import { Pipeline, stagesFromWorkflow } from "@/components/workflow/Pipeline"
@@ -30,9 +33,12 @@ import { useTasks, useUpdateTask, useDeleteTask, useCreateTask } from "@/hooks/u
 import { useProjectSocket } from "@/hooks/useProjectSocket"
 import { useRunAgent, useUploadFile, useParseAgent } from "@/hooks/useAgent"
 import { useImportIssues, useMeta } from "@/hooks/useSdlc"
+import { appendTranscript } from "@/lib/dictation"
+import { errorText, PROJECT_PHASE_HINTS, PROJECT_PHASE_LABELS, PROJECT_PHASES } from "@/lib/labels"
+import { PRD_FILE_ACCEPT, projectTab, type ProjectTab } from "@/lib/projectPage"
 import { rememberProject } from "@/lib/recentProjects"
 import { cn, formatRelativeTime } from "@/lib/utils"
-import type { Project, ProjectDetail as ProjectDetailData, TaskStatus } from "@/types"
+import type { Project, ProjectDetail as ProjectDetailData, Task, TaskStatus } from "@/types"
 import { HelpHint, Tooltip } from "@/components/ui/tooltip"
 import { useAttentionTasks } from "@/hooks/useBoard"
 
@@ -45,19 +51,7 @@ const STATUS_BADGE: Record<string, string> = {
   deployed: "bg-green-100 text-green-800",
 }
 
-const STATUS_LABELS: Record<string, string> = {
-  setup: "Setup", running: "Building", qa: "QA", review: "Review", done: "Done", deployed: "Deployed",
-}
-
-/** What a project's phase means and what "Advance" does from it. */
-const STATUS_HINT: Record<string, string> = {
-  setup: "Setting up: add tasks and connect your code.",
-  running: "Engineers are working through the tasks.",
-  qa: "You are trying the result.",
-  review: "A last look before the work is called done.",
-  done: "The work is accepted.",
-  deployed: "The work is live.",
-}
+/** What "Advance" does from each phase. */
 const ADVANCE_HINT: Record<string, string> = {
   setup: "Moves the project to Building. Needs at least one task.",
   running: "Moves the project to QA. Needs at least one finished task.",
@@ -68,10 +62,6 @@ const ADVANCE_HINT: Record<string, string> = {
 
 const CAN_RUN: Record<string, boolean> = { setup: true, running: true, qa: true, review: true }
 const CAN_ADVANCE: Record<string, boolean> = { setup: true, running: true, qa: true, review: true, done: true }
-
-function errorMessage(e: unknown, fallback: string) {
-  return e instanceof Error ? e.message : fallback
-}
 
 // ── Settings cards ────────────────────────────────────────────────────────────
 
@@ -85,7 +75,7 @@ function WorkflowSettings({ project }: { project: Project }) {
       await updateProject.mutateAsync({ workflow_id: value || null })
       toast.success(value ? "Workflow attached" : "Workflow detached — default pipeline")
     } catch (e) {
-      toast.error(errorMessage(e, "Failed to change workflow"))
+      toast.error(errorText(e, "Failed to change workflow"))
     }
   }
 
@@ -116,7 +106,7 @@ function RepoSettings({ project }: { project: Project }) {
       await updateProject.mutateAsync({ repo_url: repoUrl.trim() || null, default_branch: branch.trim() || "main" })
       toast.success("Repository settings saved")
     } catch (e) {
-      toast.error(errorMessage(e, "Failed to save repository settings"))
+      toast.error(errorText(e, "Failed to save repository settings"))
     }
   }
 
@@ -154,7 +144,7 @@ function ModelSettings({ project }: { project: Project }) {
       await updateProject.mutateAsync({ default_model: model })
       toast.success("Default model updated")
     } catch (e) {
-      toast.error(errorMessage(e, "Failed to update model"))
+      toast.error(errorText(e, "Failed to update model"))
     }
   }
 
@@ -172,6 +162,7 @@ function ModelSettings({ project }: { project: Project }) {
 }
 
 function GithubIssuesCard({ project }: { project: Project }) {
+  const router = useRouter()
   const updateProject = useUpdateProject(project.id)
   const importIssues = useImportIssues(project.id)
   const [repo, setRepo] = useState(project.issues_repo ?? "")
@@ -185,7 +176,7 @@ function GithubIssuesCard({ project }: { project: Project }) {
       await updateProject.mutateAsync({ issues_repo: repo.trim() || null })
       toast.success(repo.trim() ? "Issues repository saved" : "Issues repository removed")
     } catch (e) {
-      toast.error(errorMessage(e, "Not a valid GitHub repository"))
+      toast.error(errorText(e, "Not a valid GitHub repository"))
     }
   }
 
@@ -193,7 +184,7 @@ function GithubIssuesCard({ project }: { project: Project }) {
     try {
       await updateProject.mutateAsync({ post_issue_comments: v })
     } catch (e) {
-      toast.error(errorMessage(e, "Failed to update"))
+      toast.error(errorText(e, "Failed to update"))
     }
   }
 
@@ -203,11 +194,11 @@ function GithubIssuesCard({ project }: { project: Project }) {
       toast.success(`Imported ${r.total} issue${r.total === 1 ? "" : "s"}: ${r.created} new, ${r.updated} updated, ${r.skipped} skipped (already in progress)`)
       if (!r.authenticated) {
         toast.info("Imported anonymously — add a GitHub integration for private repos and comment sync.", {
-          action: { label: "Integrations", onClick: () => { window.location.href = "/integrations" } },
+          action: { label: "Connect GitHub", onClick: () => router.push("/integrations") },
         })
       }
     } catch (e) {
-      toast.error(errorMessage(e, "Import failed"))
+      toast.error(errorText(e, "Import failed"))
     }
   }
 
@@ -260,6 +251,7 @@ function PrdCard({ project }: { project: ProjectDetailData }) {
   const uploadFile = useUploadFile()
   const parseAgent = useParseAgent()
   const prdInputRef = useRef<HTMLInputElement>(null)
+  const confirm = useConfirm()
 
   async function handlePrdFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -269,17 +261,23 @@ function PrdCard({ project }: { project: ProjectDetailData }) {
       await uploadFile.mutateAsync({ projectId: project.id, file, fileType: "prd" })
       toast.success("PRD uploaded")
     } catch (err) {
-      toast.error(errorMessage(err, "Failed to upload PRD"))
+      toast.error(errorText(err, "Failed to upload PRD"))
     }
   }
 
   async function handleParsePrd() {
-    if (!confirm("Parsing replaces this project's pending tasks with tasks extracted from the PRD. Continue?")) return
+    const yes = await confirm({
+      title: "Replace this project's pending tasks?",
+      description: "Parsing puts the tasks found in the PRD in place of the pending tasks of this project. Tasks that are already under way are kept.",
+      confirmLabel: "Replace tasks",
+      destructive: true,
+    })
+    if (!yes) return
     try {
       const result = await parseAgent.mutateAsync({ project_id: project.id, model: project.default_model }) as { tasks: unknown[] }
       toast.success(`${result.tasks.length} tasks generated`)
     } catch (err) {
-      toast.error(errorMessage(err, "Failed to parse PRD"))
+      toast.error(errorText(err, "Failed to parse PRD"))
     }
   }
 
@@ -304,7 +302,7 @@ function PrdCard({ project }: { project: ProjectDetailData }) {
           </Button>
         </div>
       </div>
-      <input ref={prdInputRef} type="file" className="hidden" accept=".pdf,.md,.txt" onChange={handlePrdFileChange} />
+      <input ref={prdInputRef} type="file" className="hidden" accept={PRD_FILE_ACCEPT} onChange={handlePrdFileChange} />
     </SectionCard>
   )
 }
@@ -319,14 +317,15 @@ function AddTaskForm({ projectId }: { projectId: string }) {
       await createTask.mutateAsync({ title: title.trim() })
       setTitle("")
     } catch (e) {
-      toast.error(errorMessage(e, "Failed to add task"))
+      toast.error(errorText(e, "Failed to add task"))
     }
   }
 
   return (
-    <div className="mb-3 flex gap-2">
+    <div className="mb-3 flex items-center gap-2">
       <Input value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleAdd()}
         placeholder="Add a task — e.g. “Export invoices as CSV”" aria-label="New task title" />
+      <DictationButton showInterim={false} className="shrink-0" onText={(t) => setTitle((v) => appendTranscript(v, t))} />
       <Button size="sm" className="h-9" onClick={handleAdd} disabled={!title.trim() || createTask.isPending}>
         {createTask.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />} Add
       </Button>
@@ -340,13 +339,19 @@ function ProjectRow({ project, selected, onSelect, onRename }: {
   project: Project; selected: boolean; onSelect: () => void; onRename: () => void
 }) {
   const deleteProject = useDeleteProject()
+  const confirm = useConfirm()
 
   async function handleDelete() {
-    if (!confirm(`Delete "${project.name}"? This cannot be undone.`)) return
+    const yes = await confirm({
+      title: `Delete “${project.name}”?`,
+      description: "The project and its tasks are removed. This cannot be undone.",
+      destructive: true,
+    })
+    if (!yes) return
     try {
       await deleteProject.mutateAsync(project.id)
       toast.success("Project deleted")
-    } catch (e) { toast.error(errorMessage(e, "Failed to delete project")) }
+    } catch (e) { toast.error(errorText(e, "Failed to delete project")) }
   }
 
   return (
@@ -360,7 +365,7 @@ function ProjectRow({ project, selected, onSelect, onRename }: {
         <div className="mb-1.5 flex items-center gap-2 pr-6">
           <p className="truncate text-sm font-semibold">{project.name}</p>
           <span className={cn("shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold", STATUS_BADGE[project.status])}>
-            {STATUS_LABELS[project.status]}
+            {PROJECT_PHASE_LABELS[project.status]}
           </span>
         </div>
         <Progress value={project.progress} className="mb-1.5 h-1" />
@@ -414,7 +419,7 @@ function ProjectName({ project, editing, onEditing }: { project: Project; editin
       toast.success("Project renamed")
       onEditing(false)
     } catch (e) {
-      toast.error(errorMessage(e, "Could not rename the project"))
+      toast.error(errorText(e, "Could not rename the project"))
     }
   }
 
@@ -447,8 +452,8 @@ function ProjectName({ project, editing, onEditing }: { project: Project; editin
 }
 
 /** One line under the header: what to do next in this project, from where its tasks stand. */
-function NextStep({ total, started, done, waiting, canRun }: {
-  total: number; started: number; done: number; waiting: number; canRun: boolean
+function NextStep({ total, started, done, waiting, canRun, canAdvance }: {
+  total: number; started: number; done: number; waiting: number; canRun: boolean; canAdvance: boolean
 }) {
   let text: React.ReactNode
   if (total === 0) {
@@ -456,7 +461,9 @@ function NextStep({ total, started, done, waiting, canRun }: {
   } else if (waiting > 0) {
     text = <>{waiting} {waiting === 1 ? "task waits" : "tasks wait"} for you. Open {waiting === 1 ? "it" : "one"} below to answer its questions or approve its stage, or see everything under <Link href="/attention" className="font-medium text-primary hover:underline">Attention</Link>.</>
   } else if (done === total) {
-    text = <>Every task is done. Add another task, or press <b>Advance</b> to move the project on.</>
+    text = canAdvance
+      ? <>Every task is done. Add another task, or press <b>Advance</b> to move the project on.</>
+      : <>Every task is done. Add another task when there is more to build.</>
   } else if (started === 0 && canRun) {
     text = <>Press <b>Run engineers</b> to start. Each task goes through analysis, a plan you approve, the build and a review.</>
   } else {
@@ -470,10 +477,14 @@ function NextStep({ total, started, done, waiting, canRun }: {
   )
 }
 
-function ProjectDetail({ projectId, renaming, onRenaming }: {
-  projectId: string; renaming: boolean; onRenaming: (on: boolean) => void
+function ProjectDetail({ projectId, tabParam, renaming, onRenaming }: {
+  projectId: string
+  /** `?tab=` from a link: the tab to show first */
+  tabParam: string | null
+  renaming: boolean
+  onRenaming: (on: boolean) => void
 }) {
-  const { data: project, isLoading } = useProject(projectId)
+  const { data: project, isLoading, isError, error, refetch, isFetching } = useProject(projectId)
   const { data: attention } = useAttentionTasks()
   const { data: tasks = [] } = useTasks(projectId)
   const updateTask = useUpdateTask(projectId)
@@ -482,6 +493,31 @@ function ProjectDetail({ projectId, renaming, onRenaming }: {
   const runAgent = useRunAgent()
   const { connected } = useProjectSocket(projectId)
   const [taskView, setTaskView] = useState<"list" | "graph">("list")
+  const [tab, setTab] = useState<ProjectTab>(() => projectTab(tabParam))
+  // A link that names a tab while this project is already open switches to it
+  useEffect(() => { if (tabParam) setTab(projectTab(tabParam)) }, [tabParam])
+  const [openTaskId, setOpenTaskId] = useState<string | null>(null)
+  const confirm = useConfirm()
+
+  if (isError && !project) {
+    return (
+      <div className="p-6">
+        <EmptyState
+          icon={<FolderOpen className="h-5 w-5" />}
+          title="This project could not be loaded"
+          description={<>
+            <span className="block">{errorText(error, "The project did not load.")}</span>
+            <span className="block">Pick another project from the list, or try again.</span>
+          </>}
+          action={
+            <Button size="sm" variant="outline" onClick={() => void refetch()} disabled={isFetching}>
+              <RefreshCw className={cn("h-3.5 w-3.5", isFetching && "animate-spin")} /> Try again
+            </Button>
+          }
+        />
+      </div>
+    )
+  }
 
   if (isLoading || !project) {
     return (
@@ -501,7 +537,7 @@ function ProjectDetail({ projectId, renaming, onRenaming }: {
       await advanceProject.mutateAsync()
       toast.success("Project status advanced")
     } catch (err) {
-      toast.error(errorMessage(err, "Cannot advance"))
+      toast.error(errorText(err, "Cannot advance"))
     }
   }
 
@@ -510,12 +546,25 @@ function ProjectDetail({ projectId, renaming, onRenaming }: {
       await runAgent.mutateAsync(projectId)
       toast.success("Engineers started — watch the board for progress")
     } catch (err) {
-      toast.error(errorMessage(err, "Failed to start agent"))
+      toast.error(errorText(err, "Failed to start agent"))
     }
   }
 
   function handleStatusChange(taskId: string, status: TaskStatus) {
-    updateTask.mutate({ taskId, status }, { onError: (e) => toast.error(errorMessage(e, "Can't change status")) })
+    updateTask.mutate({ taskId, status }, { onError: (e) => toast.error(errorText(e, "Can't change status")) })
+  }
+
+  async function handleDeleteTask(task: Task) {
+    const yes = await confirm({
+      title: `Delete “${task.title}”?`,
+      description: "The task and its history are removed. This cannot be undone.",
+      destructive: true,
+    })
+    if (!yes) return
+    deleteTask.mutate(task.id, {
+      onSuccess: () => toast.success("Task deleted"),
+      onError: (e) => toast.error(errorText(e, "Could not delete the task")),
+    })
   }
 
   const canRun = CAN_RUN[project.status]
@@ -526,6 +575,7 @@ function ProjectDetail({ projectId, renaming, onRenaming }: {
     ...t,
     waiting_on_count: (t.depends_on ?? []).filter((d) => statusById.has(d) && statusById.get(d) !== "done").length,
   }))
+  const openTask = openTaskId ? tasks.find((t) => t.id === openTaskId) ?? null : null
 
   return (
     <div className="mx-auto w-full max-w-5xl p-4 sm:p-6">
@@ -533,12 +583,12 @@ function ProjectDetail({ projectId, renaming, onRenaming }: {
         <div className="min-w-0">
           <div className="mb-1 flex flex-wrap items-center gap-2">
             <ProjectName project={project} editing={renaming} onEditing={onRenaming} />
-            <Tooltip side="bottom" content={STATUS_HINT[project.status]}>
+            <Tooltip side="bottom" content={PROJECT_PHASE_HINTS[project.status]}>
               <span tabIndex={0} className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", STATUS_BADGE[project.status])}>
-                {STATUS_LABELS[project.status]}
+                {PROJECT_PHASE_LABELS[project.status]}
               </span>
             </Tooltip>
-            <Tooltip side="bottom" content={connected ? "This page updates by itself while engineers work." : "Not connected right now. Reload the page to see the latest."}>
+            <Tooltip side="bottom" content={connected ? "This page updates by itself while engineers work." : "Not connected right now. Gravel keeps trying to reconnect; until then this page may be behind."}>
               <span tabIndex={0} className={cn("flex items-center gap-1 text-[10px] font-medium", connected ? "text-success" : "text-muted-foreground")}>
                 {connected ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
                 {connected ? "Live" : "Offline"}
@@ -575,7 +625,8 @@ function ProjectDetail({ projectId, renaming, onRenaming }: {
         </div>
       </div>
 
-      <NextStep total={total} started={tasks.filter((t) => t.status !== "pending").length} done={done} waiting={waiting} canRun={!!canRun} />
+      <NextStep total={total} started={tasks.filter((t) => t.status !== "pending").length} done={done} waiting={waiting}
+        canRun={!!canRun} canAdvance={!!canAdvance} />
 
       <div className="surface mb-6 overflow-x-auto p-4">
         <div className="mb-3 flex items-center gap-1 text-xs font-medium text-muted-foreground">
@@ -583,7 +634,7 @@ function ProjectDetail({ projectId, renaming, onRenaming }: {
           <HelpHint label="the project's phase" content={<>
             <span className="block font-semibold">Project phase</span>
             <span className="mt-0.5 block text-muted-foreground">
-              A label you move with Advance: Setup, Building, QA, Review, Done, Deployed. The bar below shows how many tasks are finished.
+              A label you move with Advance: {PROJECT_PHASES.map((phase) => phase.label).join(", ")}. The bar below shows how many tasks are finished.
               Each task has its own stages (analysis, plan, build, review), which you see on the board and inside the task.
             </span>
           </>} />
@@ -592,7 +643,7 @@ function ProjectDetail({ projectId, renaming, onRenaming }: {
         <Progress value={project.progress} className="mt-4 h-1.5" />
       </div>
 
-      <Tabs defaultValue="tasks">
+      <Tabs value={tab} onValueChange={(value) => setTab(projectTab(value))}>
         <TabsList className="mb-4">
           {([
             ["tasks", `Tasks (${total})`, "What you want built. Add a task, then open it to follow its stages, documents and questions."],
@@ -624,7 +675,7 @@ function ProjectDetail({ projectId, renaming, onRenaming }: {
             />
           </div>
           {sortedTasks.length > 0 && taskView === "graph" ? (
-            <TaskGraph tasks={sortedTasks} />
+            <TaskGraph tasks={sortedTasks} onOpen={(task) => setOpenTaskId(task.id)} />
           ) : sortedTasks.length === 0 ? (
             <EmptyState
               icon={<FolderOpen className="h-5 w-5" />}
@@ -637,8 +688,9 @@ function ProjectDetail({ projectId, renaming, onRenaming }: {
                 <TaskCard
                   key={task.id}
                   task={task}
+                  onClick={(t) => setOpenTaskId(t.id)}
                   onStatusChange={handleStatusChange}
-                  onDelete={(id) => deleteTask.mutate(id)}
+                  onDelete={() => void handleDeleteTask(task)}
                 />
               ))}
             </div>
@@ -675,6 +727,8 @@ function ProjectDetail({ projectId, renaming, onRenaming }: {
           <RepoSettings key={`${project.repo_url}-${project.default_branch}`} project={project} />
         </TabsContent>
       </Tabs>
+
+      {openTask && <TaskDetailPanel key={openTask.id} task={openTask} onClose={() => setOpenTaskId(null)} />}
     </div>
   )
 }
@@ -683,7 +737,7 @@ function ProjectsView() {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
-  const { data: projects = [], isLoading } = useProjects()
+  const { data: projects = [], isLoading, isError, error, refetch, isFetching } = useProjects()
   const [createOpen, setCreateOpen] = useState(false)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const paramId = searchParams.get("project")
@@ -698,12 +752,15 @@ function ProjectsView() {
     }
   }, [searchParams, router, pathname])
 
+  // Choosing a project starts it on its Tasks tab: a `tab` from a link belongs to the project it named
   function select(id: string) {
     router.replace(`${pathname}?project=${id}`, { scroll: false })
   }
 
   const selected = projects.find((p) => p.id === paramId) ?? projects[0] ?? null
   const activeId = selected?.id ?? null
+  // The list failed and there is no earlier copy of it to show
+  const listFailed = isError && projects.length === 0
   useEffect(() => { if (activeId) rememberProject(activeId) }, [activeId])
 
   return (
@@ -726,6 +783,8 @@ function ProjectsView() {
         <div className={cn("flex-1 space-y-2 overflow-y-auto p-3 pt-0 no-scrollbar", projects.length > 0 && "hidden md:block")}>
           {isLoading ? (
             Array.from({ length: 3 }).map((_, i) => <div key={i} className="h-20 animate-pulse rounded-xl bg-muted" />)
+          ) : listFailed ? (
+            <p className="px-2 py-10 text-center text-xs text-muted-foreground">The project list did not load.</p>
           ) : projects.length === 0 ? (
             <div className="px-2 py-10 text-center">
               <p className="text-sm font-medium">No projects yet</p>
@@ -742,8 +801,22 @@ function ProjectsView() {
 
       <main className="min-h-0 flex-1 overflow-y-auto">
         {activeId ? (
-          <ProjectDetail projectId={activeId} renaming={renamingId === activeId}
-            onRenaming={(on) => setRenamingId(on ? activeId : null)} />
+          // Keyed by project: a half-typed task and the open tab belong to the project they were started in
+          <ProjectDetail key={activeId} projectId={activeId} tabParam={paramId === activeId ? searchParams.get("tab") : null}
+            renaming={renamingId === activeId} onRenaming={(on) => setRenamingId(on ? activeId : null)} />
+        ) : listFailed ? (
+          <div className="p-6">
+            <EmptyState
+              icon={<FolderOpen className="h-5 w-5" />}
+              title="Your projects could not be loaded"
+              description={errorText(error, "The project list did not load.")}
+              action={
+                <Button size="sm" variant="outline" onClick={() => void refetch()} disabled={isFetching}>
+                  <RefreshCw className={cn("h-3.5 w-3.5", isFetching && "animate-spin")} /> Try again
+                </Button>
+              }
+            />
+          </div>
         ) : !isLoading ? (
           <div className="p-6">
             <EmptyState

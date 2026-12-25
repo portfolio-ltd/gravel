@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { CheckCircle2, Cpu, Eye, EyeOff, HardDrive, Loader2, Lock, Mic, Palette, Settings, User } from "lucide-react"
+import { CheckCircle2, Cpu, HardDrive, Loader2, Lock, Mic, Palette, Settings, Trash2, User } from "lucide-react"
 import { toast } from "sonner"
 import { useAuth } from "@/contexts/AuthContext"
 import { usePreferences } from "@/contexts/PreferencesContext"
@@ -14,84 +14,102 @@ import UpdateSettings from "@/components/settings/UpdateSettings"
 import EngineSettings from "@/components/settings/EngineSettings"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import { Field, Input, Select } from "@/components/ui/form"
+import { useConfirm } from "@/components/ui/confirm"
+import { Field, Input, SecretInput, Select } from "@/components/ui/form"
 import { Page, PageHeader, SectionCard } from "@/components/ui/page"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import type { ModelOption } from "@/types"
+import { isDesktop } from "@/lib/connection"
+import { DICTATION_LANGUAGES, dictationNote, dictationUnsupportedNote, getSpeechRecognition } from "@/lib/dictation"
+import { apiKeyChanges, errorText, PROVIDERS, providerLabel, type ProviderKey } from "@/lib/labels"
 import { cn, getInitials } from "@/lib/utils"
-import { DICTATION_LANGUAGES, getSpeechRecognition } from "@/lib/dictation"
 
 const TABS = ["engine", "data", "appearance", "profile"] as const
 type Tab = (typeof TABS)[number]
 
-const PROVIDERS: { key: ModelOption["provider"]; label: string; placeholder: string; url: string }[] = [
-  { key: "anthropic", label: "Anthropic", placeholder: "sk-ant-api03-…", url: "https://console.anthropic.com/settings/keys" },
-  { key: "openai", label: "OpenAI", placeholder: "sk-proj-…", url: "https://platform.openai.com/api-keys" },
-  { key: "grok", label: "Grok (xAI)", placeholder: "xai-…", url: "https://console.x.ai" },
-]
+type Provider = (typeof PROVIDERS)[number]
 
-function KeyField({ label, value, onChange, placeholder, url }: {
-  label: string; value: string; onChange: (v: string) => void; placeholder: string; url: string
+/**
+ * One provider's key. A saved key is shown masked as text, with Remove; the
+ * field below it is always empty and takes a new value, so the masked text is
+ * never something a person types onto.
+ */
+function KeyField({ provider, saved, value, onChange, onRemove, busy }: {
+  provider: Provider
+  /** The saved key as the API masks it, or null when none is saved */
+  saved: string | null
+  value: string
+  onChange: (v: string) => void
+  onRemove: () => void
+  busy: boolean
 }) {
-  const [show, setShow] = useState(false)
-  const saved = value.includes("••••")
+  const { label, placeholder, url } = provider
   return (
     <Field
       label={`${label} API key`}
       hint={saved
-        ? <span className="flex items-center gap-1 text-success"><CheckCircle2 className="h-3 w-3" /> Saved — type a new value to replace it</span>
+        ? "Type a new key and save to replace the saved one."
         : <a href={url} target="_blank" rel="noopener noreferrer" className="hover:underline">Get a key from {label} ↗</a>}
     >
-      <div className="relative">
-        <Input
-          type={show ? "text" : "password"}
-          className="pr-10 font-mono"
-          placeholder={placeholder}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          autoComplete="off"
-          spellCheck={false}
-        />
-        <button
-          type="button"
-          onClick={() => setShow((v) => !v)}
-          aria-label={show ? "Hide key" : "Show key"}
-          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-        >
-          {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-        </button>
-      </div>
+      {saved && (
+        <div className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-1.5">
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" />
+          <span className="text-xs text-muted-foreground">Saved</span>
+          <code className="min-w-0 flex-1 truncate font-mono text-xs" aria-label={`Saved ${label} API key, masked`}>{saved}</code>
+          <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onRemove}
+            className="h-7 shrink-0 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive">
+            <Trash2 className="h-3.5 w-3.5" /> Remove
+          </Button>
+        </div>
+      )}
+      <SecretInput
+        label={saved ? `New ${label} API key` : `${label} API key`}
+        placeholder={saved ? "New key" : placeholder}
+        value={value}
+        onChange={onChange}
+      />
     </Field>
   )
 }
 
 function ModelsTab() {
-  const { user } = useAuth()
   const { prefs, update } = usePreferences()
   const { data: meta } = useMeta()
   const { data: masked } = useApiKeys()
   const saveKeys = useSaveApiKeys()
-  const [keys, setKeys] = useState<Record<string, string>>({ anthropic: "", openai: "", grok: "" })
+  const confirm = useConfirm()
+  // Only what was typed here: saved keys are never put into the fields
+  const [typed, setTyped] = useState<Partial<Record<ProviderKey, string>>>({})
 
-  useEffect(() => {
-    if (masked) setKeys({ anthropic: masked.anthropic ?? "", openai: masked.openai ?? "", grok: masked.grok ?? "" })
-  }, [masked])
-
-  const configured = new Set(PROVIDERS.filter((p) => masked?.[p.key]).map((p) => p.key))
+  const configured = new Set<string>(PROVIDERS.filter((p) => masked?.[p.key]).map((p) => p.key))
   const selected = prefs.defaultModel ?? meta?.default_model
 
   async function handleSaveKeys(e: React.FormEvent) {
     e.preventDefault()
-    if (!user) return
-    const changed = Object.fromEntries(
-      Object.entries(keys).filter(([, v]) => v && !v.includes("••••")).map(([k, v]) => [k, v.trim()]),
-    )
-    if (!Object.keys(changed).length) { toast.info("No new keys to save"); return }
+    const changes = apiKeyChanges(typed)
+    const count = Object.keys(changes).length
+    if (!count) { toast.info("No new keys to save"); return }
     try {
-      await saveKeys.mutateAsync(changed)
-      toast.success("API keys saved")
-    } catch {
-      toast.error("Failed to save API keys")
+      await saveKeys.mutateAsync(changes)
+      setTyped({})
+      toast.success(count === 1 ? "API key saved" : "API keys saved")
+    } catch (err) {
+      toast.error(errorText(err, "Could not save the API keys"))
+    }
+  }
+
+  async function handleRemoveKey(provider: Provider) {
+    const ok = await confirm({
+      title: `Remove the ${provider.label} API key?`,
+      description: `Gravel deletes its saved copy. The key itself stays valid at ${provider.label} until you revoke it there.`,
+      confirmLabel: "Remove",
+      destructive: true,
+    })
+    if (!ok) return
+    try {
+      await saveKeys.mutateAsync(apiKeyChanges({}, [provider.key]))
+      toast.success(`${provider.label} API key removed`)
+    } catch (err) {
+      toast.error(errorText(err, "Could not remove the API key"))
     }
   }
 
@@ -112,11 +130,12 @@ function ModelsTab() {
           {PROVIDERS.map((p) => (
             <KeyField
               key={p.key}
-              label={p.label}
-              placeholder={p.placeholder}
-              url={p.url}
-              value={keys[p.key]}
-              onChange={(v) => setKeys((k) => ({ ...k, [p.key]: v }))}
+              provider={p}
+              saved={masked?.[p.key] || null}
+              value={typed[p.key] ?? ""}
+              onChange={(v) => setTyped((k) => ({ ...k, [p.key]: v }))}
+              onRemove={() => handleRemoveKey(p)}
+              busy={saveKeys.isPending}
             />
           ))}
           <div className="flex justify-end">
@@ -157,8 +176,8 @@ function ModelsTab() {
                     )}
                   </span>
                   <span className="mt-0.5 block text-xs text-muted-foreground">{m.note}</span>
-                  <span className={cn("mt-1 block text-[11px] capitalize", ready ? "text-success" : "text-muted-foreground")}>
-                    {m.provider} · {ready ? "key configured" : "no key yet"}
+                  <span className={cn("mt-1 block text-[11px]", ready ? "text-success" : "text-muted-foreground")}>
+                    {providerLabel(m.provider)} · {ready ? "key configured" : "no key yet"}
                   </span>
                 </span>
               </button>
@@ -172,13 +191,16 @@ function ModelsTab() {
 
 function VoiceInputSettings() {
   const { prefs, update } = usePreferences()
-  const [supported, setSupported] = useState<boolean | null>(null)
-  useEffect(() => { setSupported(getSpeechRecognition() !== null) }, [])
+  // Read after mount: the page is prerendered, where neither the app nor a recogniser exists
+  const [env, setEnv] = useState<{ supported: boolean; desktop: boolean } | null>(null)
+  useEffect(() => { setEnv({ supported: getSpeechRecognition() !== null, desktop: isDesktop() }) }, [])
 
   return (
     <SectionCard
       title="Voice input"
-      description="Every comment, answer, note and PRD field has a microphone button. Speech is turned into text by your browser; nothing is recorded by Gravel."
+      description={env && !env.supported
+        ? "Speak instead of typing: a microphone button in the text boxes for requests, comments, answers, notes and PRDs, where speech recognition is available."
+        : `Text boxes for requests, comments, answers, notes and PRDs have a microphone button.${env ? ` ${dictationNote(env.desktop)}` : ""}`}
     >
       <div className="max-w-md space-y-4">
         <Field
@@ -189,10 +211,16 @@ function VoiceInputSettings() {
             {DICTATION_LANGUAGES.map((lang) => <option key={lang.code} value={lang.code}>{lang.label}</option>)}
           </Select>
         </Field>
-        {supported === false && (
+        {env?.supported && env.desktop && (
           <p className="flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
             <Mic className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            This browser has no speech recognition, so the microphone buttons are hidden. Chrome, Edge and Safari support it.
+            Permission is under System Settings → Privacy &amp; Security → Microphone and → Speech Recognition, entry “Gravel”.
+          </p>
+        )}
+        {env && !env.supported && (
+          <p className="flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+            <Mic className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            {dictationUnsupportedNote(env.desktop)}
           </p>
         )}
       </div>
@@ -212,8 +240,8 @@ function ProfileTab() {
     try {
       await updateUser.mutateAsync({ name: name.trim() })
       toast.success("Profile updated")
-    } catch {
-      toast.error("Failed to update profile")
+    } catch (err) {
+      toast.error(errorText(err, "Could not update your profile"))
     }
   }
 

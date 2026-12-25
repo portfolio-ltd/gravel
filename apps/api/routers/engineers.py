@@ -12,12 +12,12 @@ router = APIRouter(prefix="/engineers", tags=["engineers"])
 
 
 @router.get("", response_model=list[EngineerOut])
-async def list_engineers(db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
+async def list_engineers(db: AsyncSession = Depends(get_db, scope="function"), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
     return await eng_service.list_engineers(db, organization_id=org.id)
 
 
 @router.get("/{engineer_id}", response_model=EngineerOut)
-async def get_engineer(engineer_id: str, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
+async def get_engineer(engineer_id: str, db: AsyncSession = Depends(get_db, scope="function"), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
     eng = await eng_service.get_engineer(db, engineer_id, organization_id=org.id)
     if not eng:
         raise HTTPException(404, "Engineer not found")
@@ -25,7 +25,7 @@ async def get_engineer(engineer_id: str, db: AsyncSession = Depends(get_db), cur
 
 
 @router.patch("/{engineer_id}", response_model=EngineerOut)
-async def update_engineer(engineer_id: str, body: EngineerUpdate, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
+async def update_engineer(engineer_id: str, body: EngineerUpdate, db: AsyncSession = Depends(get_db, scope="function"), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
     eng = await eng_service.update_engineer(db, engineer_id, organization_id=org.id, **body.model_dump(exclude_none=True))
     if not eng:
         raise HTTPException(404, "Engineer not found")
@@ -33,7 +33,7 @@ async def update_engineer(engineer_id: str, body: EngineerUpdate, db: AsyncSessi
 
 
 @router.delete("/{engineer_id}", status_code=204)
-async def delete_engineer(engineer_id: str, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
+async def delete_engineer(engineer_id: str, db: AsyncSession = Depends(get_db, scope="function"), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
     ok = await eng_service.delete_engineer(db, engineer_id, organization_id=org.id)
     if not ok:
         raise HTTPException(404, "Engineer not found")
@@ -42,7 +42,7 @@ async def delete_engineer(engineer_id: str, db: AsyncSession = Depends(get_db), 
 @router.post("/runtimes/{runtime_id}/heartbeat", response_model=RuntimeOut)
 async def runtime_heartbeat(
     runtime_id: str,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     runtime: EngineerRuntime = Depends(get_current_runtime),
 ):
     if runtime.id != runtime_id:

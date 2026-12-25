@@ -8,6 +8,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown"
 import { Button } from "@/components/ui/button"
+import { columnLabel } from "@/lib/board"
 import { cn } from "@/lib/utils"
 
 const FIELD_LABELS: Record<keyof BoardCardFields, string> = {
@@ -70,7 +71,7 @@ export default function BoardCustomize({ columns }: { columns: BoardColumn[] }) 
                 <DropdownMenuItem key={col.key} onSelect={keepOpen(() => toggleColumn(col.key))} role="menuitemcheckbox"
                   aria-checked={!hidden}>
                   {hidden ? <EyeOff className="h-3.5 w-3.5 text-muted-foreground" /> : <Eye className="h-3.5 w-3.5" />}
-                  <span className={cn(hidden && "text-muted-foreground")}>{col.label}</span>
+                  <span className={cn(hidden && "text-muted-foreground")}>{columnLabel(col)}</span>
                 </DropdownMenuItem>
               )
             })}

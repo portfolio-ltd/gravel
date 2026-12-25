@@ -725,6 +725,8 @@ async def advance_after_approval(db: AsyncSession, run: TaskRun, note: str | Non
     now = datetime.now(timezone.utc)
     run.approved_at = now
     run.approval_required = False
+    if (run.blocking_reason or "").startswith("Awaiting approval"):
+        run.blocking_reason = None  # it is no longer waiting
 
     task = await db.get(Task, run.task_id, options=[selectinload(Task.project)])
     project = task.project

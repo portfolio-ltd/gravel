@@ -20,23 +20,15 @@ export function useCreateTag() {
   })
 }
 
-export function useUpdateTag() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, ...data }: { id: string; name?: string; color?: string }) =>
-      apiFetch<Tag>(`/api/tags/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["tags"] }),
-  })
-}
-
 export function useDeleteTag() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => apiFetch(`/api/tags/${id}`, { method: "DELETE" }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["tags"] })
-      qc.invalidateQueries({ queryKey: ["board"] })
-      qc.invalidateQueries({ queryKey: ["prds"] })
+      // The tag leaves every task and PRD that had it
+      for (const key of ["tags", "board", "prds", "project", "tasks"]) {
+        qc.invalidateQueries({ queryKey: [key] })
+      }
     },
   })
 }

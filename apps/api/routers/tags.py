@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from db.base import new_uuid
 from dependencies import DB, CurrentOrg, CurrentUser
@@ -30,10 +30,10 @@ async def list_tags(current_user: CurrentUser, org: CurrentOrg, db: DB):
 @router.post("/tags", response_model=TagOut, status_code=201)
 async def create_tag(body: TagCreate, current_user: CurrentUser, org: CurrentOrg, db: DB):
     dup = (await db.execute(
-        select(Tag.id).where(Tag.organization_id == org.id, Tag.name == body.name)
-    )).scalar_one_or_none()
+        select(Tag.id).where(Tag.organization_id == org.id, func.lower(Tag.name) == body.name.lower())
+    )).scalars().first()
     if dup:
-        raise HTTPException(409, f"Tag '{body.name}' already exists in this organization")
+        raise HTTPException(409, f"Tag '{body.name}' already exists")
     tag = Tag(id=new_uuid(), organization_id=org.id, name=body.name, color=body.color)
     db.add(tag)
     await db.flush()
@@ -45,10 +45,12 @@ async def update_tag(tag_id: str, body: TagUpdate, current_user: CurrentUser, or
     tag = await _org_tag_or_404(db, tag_id, org)
     if body.name is not None and body.name != tag.name:
         dup = (await db.execute(
-            select(Tag.id).where(Tag.organization_id == org.id, Tag.name == body.name, Tag.id != tag_id)
-        )).scalar_one_or_none()
+            select(Tag.id).where(
+                Tag.organization_id == org.id, func.lower(Tag.name) == body.name.lower(), Tag.id != tag_id
+            )
+        )).scalars().first()
         if dup:
-            raise HTTPException(409, f"Tag '{body.name}' already exists in this organization")
+            raise HTTPException(409, f"Tag '{body.name}' already exists")
         tag.name = body.name
     if body.color is not None:
         tag.color = body.color
@@ -59,7 +61,7 @@ async def update_tag(tag_id: str, body: TagUpdate, current_user: CurrentUser, or
 @router.delete("/tags/{tag_id}", status_code=204)
 async def delete_tag(tag_id: str, current_user: CurrentUser, org: CurrentOrg, db: DB):
     tag = await _org_tag_or_404(db, tag_id, org)
-    await db.delete(tag)  # join rows cascade at the DB level
+    await db.delete(tag)  # its join rows go with it (db/cascade.py)
     await db.flush()
 
 
@@ -73,7 +75,7 @@ async def set_task_tags(task_id: str, body: TagIdsIn, current_user: CurrentUser,
         select(Tag).where(Tag.id.in_(body.tag_ids), Tag.organization_id == org.id)
     )).all()) if body.tag_ids else []
     if len(tags) != len(set(body.tag_ids)):
-        raise HTTPException(400, "One or more tag ids do not exist in this organization")
+        raise HTTPException(400, "One or more tag ids do not exist")
 
     task.tags = tags
     await db.flush()

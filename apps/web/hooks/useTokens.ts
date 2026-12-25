@@ -12,14 +12,6 @@ export function useTaskTokenSummary(taskId: string | null | undefined) {
   })
 }
 
-export function useProjectTokenSummary(projectId: string | null | undefined) {
-  return useQuery<TokenSummary>({
-    queryKey: ["token-summary", "project", projectId],
-    queryFn: () => apiFetch(`/api/projects/${projectId}/token-summary`),
-    enabled: !!projectId,
-  })
-}
-
 export function usePRDTokenSummary(prdId: string | null | undefined) {
   return useQuery<TokenSummary>({
     queryKey: ["token-summary", "prd", prdId],

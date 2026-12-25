@@ -8,17 +8,12 @@ import TaskOpener from "@/components/TaskOpener"
 import GateActions from "@/components/sdlc/GateActions"
 import { Button } from "@/components/ui/button"
 import { EmptyState, Page, PageHeader } from "@/components/ui/page"
+import { waitingMeta } from "@/lib/labels"
 import { cn } from "@/lib/utils"
 import type { AttentionTask } from "@/types"
 
-const OUTCOME: Record<string, { label: string; tone: string }> = {
-  needs_human_input: { label: "Needs input", tone: "bg-warning/15 text-warning" },
-  blocked: { label: "Blocked", tone: "bg-destructive/10 text-destructive" },
-  failed: { label: "Failed", tone: "bg-destructive/10 text-destructive" },
-}
-
 function AttentionCard({ item, onOpen }: { item: AttentionTask; onOpen: () => void }) {
-  const meta = OUTCOME[item.outcome] ?? { label: "Awaiting approval", tone: "bg-info/10 text-info" }
+  const meta = waitingMeta(item.outcome)
   return (
     <li className="surface p-4 transition-shadow hover:shadow-md">
       <div className="flex items-start gap-3">

@@ -23,7 +23,7 @@ from models.sdlc import OpenQuestion, QuestionStatus
 from models.task import Task, TaskStatus
 from models.task_run import TaskComment, TaskRun, TaskRunLog, TaskRunOutcome, TaskRunPhase
 from models.user import User
-from services import orchestrator, runners, sdlc, task_graph
+from services import orchestrator, runners, sdlc, task_graph, ws_manager
 from services.llm import LLMRefusal, LLMResult, call_llm, pick_provider, resolve_model
 from services.token_usage import record_usage
 
@@ -63,7 +63,31 @@ async def run_agent(project_id: str, user_id: str) -> None:
 
 def schedule_drain(project_id: str, user_id: str) -> None:
     """Fire-and-forget in-process execution (used after approvals)."""
-    asyncio.get_running_loop().create_task(drain_project(project_id, user_id))
+    _keep(asyncio.get_running_loop().create_task(drain_project(project_id, user_id)))
+
+
+async def drain_waiting(user_id: str) -> None:
+    """The engine or a key changed: pick up the runs that were left waiting, in every project."""
+    async with AsyncSessionLocal() as db:
+        project_ids = (await db.execute(
+            select(Task.project_id).join(TaskRun, TaskRun.task_id == Task.id)
+            .where(TaskRun.outcome.is_(None), TaskRun.claimed_at.is_(None)).distinct()
+        )).scalars().all()
+    for project_id in project_ids:
+        await drain_project(project_id, user_id)
+
+
+def schedule_waiting(user_id: str) -> None:
+    _keep(asyncio.get_running_loop().create_task(drain_waiting(user_id)))
+
+
+_tasks: set[asyncio.Task] = set()
+
+
+def _keep(task: asyncio.Task) -> None:
+    """The event loop holds tasks weakly: keep a reference until each one is done."""
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
 
 
 async def drain_project(project_id: str, user_id: str) -> None:
@@ -73,7 +97,8 @@ async def drain_project(project_id: str, user_id: str) -> None:
     _running.add(project_id)
     try:
         while True:
-            async with AsyncSessionLocal() as db:
+            # Events for open windows go out once this step's changes are saved
+            async with ws_manager.held(), AsyncSessionLocal() as db:
                 row = (await db.execute(
                     select(TaskRun, Task, Project)
                     .join(Task, Task.id == TaskRun.task_id)
@@ -96,10 +121,14 @@ async def drain_project(project_id: str, user_id: str) -> None:
 
                 user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
                 keys = await runners.llm_keys(db, user)
-                # The engine is an AI CLI, or there is no key but a runner has been set up:
-                # the run waits for the runner (it claims it when it comes online).
+                # The engine is an AI CLI: the run waits for the runner (it claims it when it
+                # comes online). The same when no engine was ever chosen, there is no key, and
+                # a runner has registered before. Someone who chose "API key" and saved none
+                # gets the marked sample output the settings screen promises.
+                chosen = ((user.preferences or {}) if user else {}).get("runOn")
                 if runners.prefers_runner(user) or (
-                        not any(keys.get(p) for p in ("anthropic", "openai", "grok"))
+                        chosen is None
+                        and not any(keys.get(p) for p in ("anthropic", "openai", "grok"))
                         and await runners.has_runner(db, user_id)):
                     break
 

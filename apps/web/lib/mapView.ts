@@ -13,10 +13,6 @@ export const TYPE_LABEL: Record<MapNodeType, string> = {
   knowledge: "Knowledge", task: "Tasks", prd: "PRDs", project: "Projects", link: "External links", module: "Code modules",
 }
 
-export const KIND_LABEL: Record<KnowledgeKind, string> = {
-  decision: "Decision", pattern: "Pattern", glossary: "Glossary", runbook: "Runbook", convention: "Convention", wiki: "Wiki page",
-}
-
 export const EDGE_LABEL: Record<MapEdge["type"], string> = {
   wikilink: "links to", mentions: "mentions", proposed: "proposed", parent: "contains", scope: "applies to",
   depends: "is needed by", link: "references", import: "imports",

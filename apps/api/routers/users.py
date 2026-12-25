@@ -3,7 +3,7 @@ from fastapi import APIRouter, HTTPException
 from dependencies import DB, CurrentUser
 from schemas.sdlc import PreferencesOut
 from schemas.user import ApiKeysIn, ApiKeysMasked, PreferencesIn, UserOut, UserUpdate
-from services import backup, local_runner
+from services import agent, backup, local_runner
 from services.users import get_masked_keys, save_api_keys
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -45,6 +45,7 @@ async def put_preferences(body: PreferencesIn, current_user: CurrentUser, db: DB
     # back over HTTP, and that request must not wait on this one for the database
     await db.commit()
     await local_runner.sync(body.preferences)  # the engine choice lives in preferences
+    agent.schedule_waiting(current_user.id)  # runs queued for the previous engine
     return PreferencesOut(preferences=current_user.preferences)
 
 
@@ -58,6 +59,8 @@ async def engine(current_user: CurrentUser):
 async def save_keys(body: ApiKeysIn, current_user: CurrentUser, db: DB):
     save_api_keys(current_user, body)
     db.add(current_user)
+    await db.commit()
+    agent.schedule_waiting(current_user.id)  # runs that were waiting for a key
 
 
 @router.get("/me/api-keys", response_model=ApiKeysMasked)

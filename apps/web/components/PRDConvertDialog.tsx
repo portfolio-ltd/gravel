@@ -5,6 +5,7 @@ import { X, Plus, Sparkles, Loader2 } from "lucide-react"
 import { useProjects } from "@/hooks/useProjects"
 import { usePRDSplit, useConvertPRD } from "@/hooks/usePRDs"
 import { Button } from "@/components/ui/button"
+import { errorText } from "@/lib/labels"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import type { PRD } from "@/types"
@@ -36,7 +37,7 @@ export default function PRDConvertDialog({ prd, onClose }: { prd: PRD; onClose: 
         toast.info("The AI proposed no tasks — write them manually")
       }
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "AI split failed")
+      toast.error(errorText(e, "AI split failed"))
     }
   }
 
@@ -51,7 +52,7 @@ export default function PRDConvertDialog({ prd, onClose }: { prd: PRD; onClose: 
       toast.success(`${res.created_count} task(s) created`)
       onClose()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Convert failed")
+      toast.error(errorText(e, "Convert failed"))
     }
   }
 

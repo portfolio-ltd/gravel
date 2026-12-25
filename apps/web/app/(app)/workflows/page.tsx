@@ -1,16 +1,17 @@
 "use client"
 
-import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { GitBranch, Plus, Trash2, Pencil, LayoutTemplate } from "lucide-react"
-import { useWorkflows, useDeleteWorkflow, useCreateWorkflowFromTemplate } from "@/hooks/useWorkflows"
+import { useWorkflows, useDeleteWorkflow, useStartFromTemplate } from "@/hooks/useWorkflows"
 import { useMeta } from "@/hooks/useSdlc"
 import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/ui/confirm"
 import { EmptyState, Page, PageHeader } from "@/components/ui/page"
 import { LoopChips, Pipeline, PipelineLegend, TemplateCard, loopsFromWorkflow, stagesFromWorkflow } from "@/components/workflow/Pipeline"
 import { Tooltip } from "@/components/ui/tooltip"
 import { toast } from "sonner"
+import { errorText } from "@/lib/labels"
 import { formatRelativeTime } from "@/lib/utils"
 
 export default function WorkflowsPage() {
@@ -18,29 +19,21 @@ export default function WorkflowsPage() {
   const { data: workflows, isLoading } = useWorkflows()
   const { data: meta } = useMeta()
   const deleteWorkflow = useDeleteWorkflow()
-  const fromTemplate = useCreateWorkflowFromTemplate()
-  const [pendingKey, setPendingKey] = useState<string | null>(null)
-
-  async function handleUseTemplate(key: string) {
-    setPendingKey(key)
-    try {
-      const wf = await fromTemplate.mutateAsync({ template_key: key })
-      toast.success(`Created “${wf.name}”`)
-      router.push(`/workflows/edit?id=${wf.id}`)
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to create workflow")
-    } finally {
-      setPendingKey(null)
-    }
-  }
+  const template = useStartFromTemplate()
+  const confirm = useConfirm()
 
   async function handleDelete(id: string, name: string) {
-    if (!confirm(`Delete workflow "${name}"?`)) return
+    const ok = await confirm({
+      title: `Delete workflow “${name}”?`,
+      description: "Its stages and loops go with it. A workflow that a project still uses is not deleted.",
+      destructive: true,
+    })
+    if (!ok) return
     try {
       await deleteWorkflow.mutateAsync(id)
       toast.success("Workflow deleted")
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to delete workflow")
+      toast.error(errorText(e, "Failed to delete workflow"))
     }
   }
 
@@ -68,8 +61,8 @@ export default function WorkflowsPage() {
             <TemplateCard
               key={tpl.key}
               template={tpl}
-              pending={pendingKey === tpl.key}
-              onUse={() => handleUseTemplate(tpl.key)}
+              pending={template.pendingKey === tpl.key}
+              onUse={() => template.start(tpl.key)}
             />
           ))}
           {!meta && [0, 1, 2].map((i) => <div key={i} className="surface h-40 animate-pulse bg-muted/40" />)}

@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -47,19 +48,19 @@ async def _task_in_org_or_404(db: AsyncSession, task_id: str, org: Organization)
 
 # Task run detail + approval
 @router.get("/task-runs/{run_id}", response_model=TaskRunDetail)
-async def get_run(run_id: str, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
+async def get_run(run_id: str, db: AsyncSession = Depends(get_db, scope="function"), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
     await _run_in_org_or_404(db, run_id, org)
     return await run_svc.get_run(db, run_id)
 
 
 @router.get("/tasks/{task_id}/runs", response_model=list[TaskRunDetail])
-async def list_runs(task_id: str, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
+async def list_runs(task_id: str, db: AsyncSession = Depends(get_db, scope="function"), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
     await _task_in_org_or_404(db, task_id, org)
     return await run_svc.list_runs(db, task_id)
 
 
 @router.post("/task-runs/{run_id}/approve", response_model=TaskRunDetail)
-async def approve(run_id: str, body: ApproveReject, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
+async def approve(run_id: str, body: ApproveReject, db: AsyncSession = Depends(get_db, scope="function"), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
     await _run_in_org_or_404(db, run_id, org)
     run = await run_svc.get_run(db, run_id)
     if not run.approval_required or run.approved_at is not None:
@@ -80,7 +81,7 @@ async def approve(run_id: str, body: ApproveReject, db: AsyncSession = Depends(g
 
 
 @router.post("/task-runs/{run_id}/reject", response_model=TaskRunDetail)
-async def reject(run_id: str, body: ApproveReject, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
+async def reject(run_id: str, body: ApproveReject, db: AsyncSession = Depends(get_db, scope="function"), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
     run = await _run_in_org_or_404(db, run_id, org)
     if not run.approval_required or run.approved_at is not None:
         raise HTTPException(400, "This run is not awaiting approval")
@@ -97,7 +98,7 @@ async def reject(run_id: str, body: ApproveReject, db: AsyncSession = Depends(ge
 @router.post("/agent/task-runs/{run_id}/heartbeat")
 async def agent_heartbeat(
     run_id: str,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     runtime: EngineerRuntime = Depends(get_current_runtime),
 ):
     run = await run_svc.record_heartbeat(db, run_id)
@@ -111,7 +112,7 @@ async def agent_heartbeat(
 async def agent_logs(
     run_id: str,
     body: LogSubmit,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     runtime: EngineerRuntime = Depends(get_current_runtime),
 ):
     log = await run_svc.submit_log(db, run_id, body.message, body.level)
@@ -122,7 +123,7 @@ async def agent_logs(
 async def agent_outcome(
     run_id: str,
     body: OutcomeReport,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     runtime: EngineerRuntime = Depends(get_current_runtime),
 ):
     run = await db.get(TaskRun, run_id)
@@ -155,13 +156,13 @@ async def agent_outcome(
 
 # Comments
 @router.get("/tasks/{task_id}/comments", response_model=list[CommentOut])
-async def list_comments(task_id: str, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
+async def list_comments(task_id: str, db: AsyncSession = Depends(get_db, scope="function"), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
     await _task_in_org_or_404(db, task_id, org)
     return await run_svc.list_comments(db, task_id)
 
 
 @router.post("/tasks/{task_id}/comments", response_model=CommentOut, status_code=201)
-async def add_comment(task_id: str, body: CommentCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
+async def add_comment(task_id: str, body: CommentCreate, db: AsyncSession = Depends(get_db, scope="function"), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
     await _task_in_org_or_404(db, task_id, org)
     return await run_svc.add_comment(
         db, task_id, body.body, current_user.id,
@@ -170,7 +171,7 @@ async def add_comment(task_id: str, body: CommentCreate, db: AsyncSession = Depe
 
 
 @router.delete("/tasks/{task_id}/comments/{comment_id}", status_code=204)
-async def delete_comment(task_id: str, comment_id: str, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
+async def delete_comment(task_id: str, comment_id: str, db: AsyncSession = Depends(get_db, scope="function"), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
     await _task_in_org_or_404(db, task_id, org)
     ok = await run_svc.delete_comment(db, task_id, comment_id)
     if not ok:
@@ -179,9 +180,16 @@ async def delete_comment(task_id: str, comment_id: str, db: AsyncSession = Depen
 
 # Task retry — reset and queue a fresh first run (grooming, or the workflow's first stage)
 @router.post("/tasks/{task_id}/retry")
-async def retry_task(task_id: str, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
+async def retry_task(task_id: str, db: AsyncSession = Depends(get_db, scope="function"), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
     task = await _task_in_org_or_404(db, task_id, org)
     task.status = TaskStatus.pending
+    # A restart replaces whatever was waiting for approval, so it leaves Attention
+    waiting = (await db.execute(select(TaskRun).where(
+        TaskRun.task_id == task.id, TaskRun.approval_required.is_(True), TaskRun.approved_at.is_(None),
+    ))).scalars().all()
+    for old in waiting:
+        old.approval_required = False
+        old.blocking_reason = "Replaced by a restart"
     if task.project.workflow_id:
         stages = await orchestrator.ordered_stages(db, task.project.workflow_id)
         if not stages:
@@ -199,7 +207,7 @@ async def retry_task(task_id: str, db: AsyncSession = Depends(get_db), current_u
 
 # Token usage
 @router.get("/tasks/{task_id}/token-summary")
-async def task_token_summary(task_id: str, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
+async def task_token_summary(task_id: str, db: AsyncSession = Depends(get_db, scope="function"), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
     await _task_in_org_or_404(db, task_id, org)
     from services.token_usage import summary_for_task
     return await summary_for_task(db, task_id)
@@ -207,13 +215,13 @@ async def task_token_summary(task_id: str, db: AsyncSession = Depends(get_db), c
 
 # Artifacts
 @router.get("/task-runs/{run_id}/artifacts", response_model=list[ArtifactOut])
-async def list_artifacts(run_id: str, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
+async def list_artifacts(run_id: str, db: AsyncSession = Depends(get_db, scope="function"), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
     await _run_in_org_or_404(db, run_id, org)
     return await run_svc.list_artifacts(db, run_id)
 
 
 @router.delete("/artifacts/{artifact_id}", status_code=204)
-async def delete_artifact(artifact_id: str, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
+async def delete_artifact(artifact_id: str, db: AsyncSession = Depends(get_db, scope="function"), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
     art = await run_svc.get_artifact(db, artifact_id)
     if not art:
         raise HTTPException(404, "Artifact not found")

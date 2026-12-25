@@ -2,12 +2,15 @@
 
 import { useState, type ReactNode } from "react"
 import { DndContext, DragEndEvent, PointerSensor, useSensor, useSensors, closestCenter, useDroppable } from "@dnd-kit/core"
-import { SortableContext, useSortable, verticalListSortingStrategy, arrayMove } from "@dnd-kit/sortable"
+import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import { GripVertical, Hand } from "lucide-react"
 import type { Task, BoardColumn, AttentionTask } from "@/types"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiFetch } from "@/lib/api"
+import { columnLabel, reorderRequests, type ReorderRequest } from "@/lib/board"
+import { errorText, waitingMeta } from "@/lib/labels"
+import { invalidateTaskLists } from "@/hooks/useTasks"
 import { toast } from "sonner"
 import { usePreferences } from "@/contexts/PreferencesContext"
 import type { BoardCardFields } from "@/lib/theme"
@@ -16,13 +19,6 @@ import TaskDetailPanel from "./TaskDetailPanel"
 import CardMeta from "./sdlc/CardMeta"
 import GateActions from "./sdlc/GateActions"
 import { type BoardTask, PRIORITY_DOT } from "./sdlc/meta"
-
-const COLUMN_LABELS: Record<string, string> = {
-  pending: "Pending",
-  in_progress: "In Progress",
-  qa: "QA",
-  done: "Done",
-}
 
 const COLUMN_ACCENT: Record<string, string> = {
   pending: "bg-slate-400",
@@ -82,8 +78,7 @@ function SortableTaskCard({ task, attention, fields, compact, inStageLane, onCli
           {attention && (
             <div className="mt-2 space-y-1.5">
               <span className="flex items-center gap-1 text-[10px] font-medium text-warning">
-                <Hand className="h-3 w-3" /> {attention.outcome === "needs_human_input" || attention.outcome === "blocked"
-                  ? attention.outcome.replace(/_/g, " ") : "awaiting approval"}
+                <Hand className="h-3 w-3" /> {waitingMeta(attention.outcome).label}
               </span>
               {!compact && <GateActions runId={attention.run_id} taskId={task.id} compact />}
             </div>
@@ -96,6 +91,8 @@ function SortableTaskCard({ task, attention, fields, compact, inStageLane, onCli
 
 interface Props {
   columns: BoardColumn[]
+  /** The same lanes without the page's filter. A reorder counts the cards a filter hides too. */
+  allColumns?: BoardColumn[]
   attentionTasks?: AttentionTask[]
 }
 
@@ -104,20 +101,30 @@ function useUpdateTaskAny() {
   return useMutation({
     mutationFn: ({ projectId, taskId, data }: { projectId: string; taskId: string; data: Partial<Task> }) =>
       apiFetch<Task>(`/api/projects/${projectId}/tasks/${taskId}`, { method: "PATCH", body: JSON.stringify(data) }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["board"] })
-    },
+    onSuccess: (_task, { projectId }) => invalidateTaskLists(qc, projectId),
+    onError: (e) => toast.error(errorText(e, "Could not move the task")),
   })
 }
 
 function useReorderTasks() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ projectId, items }: { projectId: string; items: { id: string; position: number }[] }) =>
-      apiFetch(`/api/projects/${projectId}/tasks/reorder`, { method: "POST", body: JSON.stringify(items) }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["board"] })
+    // One call per project: the route only writes positions of that project's own tasks
+    mutationFn: async (requests: ReorderRequest[]) => {
+      const results = await Promise.allSettled(requests.map(({ projectId, items }) =>
+        apiFetch(`/api/projects/${projectId}/tasks/reorder`, { method: "POST", body: JSON.stringify(items) })))
+      const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected")
+      if (failed) throw failed.reason
     },
+    // Also after a failure: some projects may have been saved, so show what is stored
+    onSettled: (_data, _error, requests) => {
+      qc.invalidateQueries({ queryKey: ["board"] })
+      for (const { projectId } of requests) {
+        qc.invalidateQueries({ queryKey: ["tasks", projectId] })
+        qc.invalidateQueries({ queryKey: ["project", projectId] })
+      }
+    },
+    onError: (e) => toast.error(errorText(e, "Could not save the new order")),
   })
 }
 
@@ -130,7 +137,7 @@ function DroppableColumn({ id, children, className }: { id: string; children: Re
   )
 }
 
-export default function KanbanBoard({ columns, attentionTasks }: Props) {
+export default function KanbanBoard({ columns, allColumns, attentionTasks }: Props) {
   const [selectedTask, setSelectedTask] = useState<Task | null>(null)
   const updateTask = useUpdateTaskAny()
   const reorderTasks = useReorderTasks()
@@ -168,15 +175,10 @@ export default function KanbanBoard({ columns, attentionTasks }: Props) {
       return
     }
 
-    // Same lane: persist the new order
-    const oldIndex = targetCol.tasks.findIndex((t) => t.id === active.id)
-    const newIndex = targetCol.tasks.findIndex((t) => t.id === overId)
-    if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) return
-    const reordered = arrayMove(targetCol.tasks, oldIndex, newIndex)
-    reorderTasks.mutate({
-      projectId: draggedTask.project_id,
-      items: reordered.map((t, i) => ({ id: t.id, position: i })),
-    })
+    // Same lane: persist the new order, each project's cards to their own project
+    const lane = allColumns?.find((c) => c.key === targetCol.key)?.tasks ?? targetCol.tasks
+    const requests = reorderRequests(lane, draggedTask.id, overId)
+    if (requests) reorderTasks.mutate(requests)
   }
 
   const visible = columns.filter((c) => !prefs.board.hiddenColumns.includes(c.key))
@@ -187,11 +189,11 @@ export default function KanbanBoard({ columns, attentionTasks }: Props) {
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <div className="flex h-full gap-3 overflow-x-auto pb-4">
           {visible.map((col) => (
-            <section key={col.key} aria-label={col.label}
+            <section key={col.key} aria-label={columnLabel(col)}
               className={cn("flex flex-shrink-0 flex-col rounded-xl border bg-muted/30", prefs.board.compactCards ? "w-64" : "w-72")}>
               <div className="flex items-center gap-2 px-3 py-2.5">
                 <span className={cn("h-2 w-2 rounded-full", (col.status && COLUMN_ACCENT[col.status]) || "bg-primary")} />
-                <span className="truncate text-sm font-semibold">{col.label ?? (col.status && COLUMN_LABELS[col.status]) ?? col.key}</span>
+                <span className="truncate text-sm font-semibold">{columnLabel(col)}</span>
                 <span className="ml-auto rounded-full border bg-background px-2 py-0.5 text-[11px] text-muted-foreground">
                   {col.tasks.length}
                 </span>

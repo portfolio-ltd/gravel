@@ -2,6 +2,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiFetch, apiUpload } from "@/lib/api"
+import { invalidateTaskLists } from "@/hooks/useTasks"
 
 export function useParseAgent() {
   const qc = useQueryClient()
@@ -11,10 +12,8 @@ export function useParseAgent() {
         "/api/agent/parse",
         { method: "POST", body: JSON.stringify(data) }
       ),
-    onSuccess: (_: unknown, { project_id }: { project_id: string; model?: string }) => {
-      qc.invalidateQueries({ queryKey: ["tasks", project_id] })
-      qc.invalidateQueries({ queryKey: ["project", project_id] })
-    },
+    // Parsing replaces the project's unstarted tasks: every list that shows tasks is out of date
+    onSuccess: (_: unknown, { project_id }: { project_id: string; model?: string }) => invalidateTaskLists(qc, project_id),
   })
 }
 

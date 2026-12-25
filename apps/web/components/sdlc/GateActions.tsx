@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/form"
 import DictationButton from "@/components/ui/dictation-button"
 import { appendTranscript } from "@/lib/dictation"
-import { errorDetail, useApproveGate, useRejectGate } from "@/hooks/useTaskExtras"
+import { useApproveGate, useRejectGate } from "@/hooks/useTaskExtras"
+import { errorText } from "@/lib/labels"
 import { cn } from "@/lib/utils"
 
 interface Props {
@@ -33,7 +34,7 @@ export default function GateActions({ runId, taskId, compact, className }: Props
   function onApprove() {
     approve.mutate({ runId, taskId }, {
       onSuccess: () => toast.success("Approved — the next step is queued"),
-      onError: (e) => toast.error(errorDetail(e, "Could not approve")),
+      onError: (e) => toast.error(errorText(e, "Could not approve")),
     })
   }
 
@@ -44,7 +45,7 @@ export default function GateActions({ runId, taskId, compact, className }: Props
         setMode("idle")
         setNote("")
       },
-      onError: (e) => toast.error(errorDetail(e, "Could not reject")),
+      onError: (e) => toast.error(errorText(e, "Could not reject")),
     })
   }
 
@@ -61,7 +62,8 @@ export default function GateActions({ runId, taskId, compact, className }: Props
           className="min-h-[72px] text-xs"
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && note.trim()) onReject(true)
-            if (e.key === "Escape") setMode("idle")
+            // Escape leaves the note, not the task panel this may sit in
+            if (e.key === "Escape") { e.stopPropagation(); setMode("idle") }
           }}
         />
         <div className="flex flex-wrap gap-2">

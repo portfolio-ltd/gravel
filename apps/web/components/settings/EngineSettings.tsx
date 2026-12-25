@@ -4,6 +4,7 @@ import { Check, KeyRound, Laptop, Loader2 } from "lucide-react"
 import { usePreferences } from "@/contexts/PreferencesContext"
 import { useApiKeys, useEngine } from "@/hooks/useUsers"
 import { SectionCard } from "@/components/ui/page"
+import { hasAnyApiKey } from "@/lib/labels"
 import { cn } from "@/lib/utils"
 
 export type EngineId = "claude-code" | "codex" | "key"
@@ -64,7 +65,7 @@ export default function EngineSettings() {
   const { data: status } = useEngine(true)
   const { data: keys } = useApiKeys()
   const engine = engineFromPrefs(prefs)
-  const hasKey = !!(keys && (keys.anthropic || keys.openai || keys.grok))
+  const hasKey = hasAnyApiKey(keys)
 
   return (
     <SectionCard title="AI engine" description="Who does the work when a stage runs. You can switch at any time; work in progress finishes first.">

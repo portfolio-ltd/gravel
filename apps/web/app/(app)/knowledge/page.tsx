@@ -9,9 +9,10 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { useDeleteKnowledge, useKnowledge, useUpdateKnowledge } from "@/hooks/useSdlc"
-import { downloadVault, useImportNotes } from "@/hooks/useKnowledgeMap"
+import { useImportNotes } from "@/hooks/useKnowledgeMap"
 import { useProjects } from "@/hooks/useProjects"
 import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/ui/confirm"
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown"
@@ -19,7 +20,9 @@ import { Input, Segmented } from "@/components/ui/form"
 import { EmptyState, Page, PageHeader } from "@/components/ui/page"
 import Markdown from "@/components/Markdown"
 import EntryEditor, { KIND_BY_KEY, KIND_STYLE, KINDS, type EditorState } from "@/components/knowledge/EntryEditor"
-import { apiDownload } from "@/lib/api"
+import { exportAndTell } from "@/lib/downloads"
+import { orderAsTree } from "@/lib/knowledgeTree"
+import { errorText } from "@/lib/labels"
 import { cn, formatRelativeTime } from "@/lib/utils"
 import type { KnowledgeEntry, KnowledgeKind, KnowledgeStatus } from "@/types"
 
@@ -44,7 +47,7 @@ function ProposedCard({ entry, onEdit, projectName }: {
       await update.mutateAsync({ id: entry.id, status })
       toast.success(status === "accepted" ? `Accepted “${entry.title}”` : "Proposal rejected")
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to update")
+      toast.error(errorText(e, "Failed to update"))
     }
   }
 
@@ -81,6 +84,7 @@ function EntryRow({ entry, onEdit, projectName, depth = 0 }: {
 }) {
   const update = useUpdateKnowledge()
   const remove = useDeleteKnowledge()
+  const confirm = useConfirm()
   const [open, setOpen] = useState(false)
   const inactive = entry.status === "deprecated" || entry.status === "rejected"
 
@@ -88,17 +92,22 @@ function EntryRow({ entry, onEdit, projectName, depth = 0 }: {
     try {
       await update.mutateAsync({ id: entry.id, status })
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to update")
+      toast.error(errorText(e, "Failed to update"))
     }
   }
 
   async function handleDelete() {
-    if (!confirm(`Delete “${entry.title}”? This can't be undone — deprecating keeps the history.`)) return
+    const ok = await confirm({
+      title: `Delete “${entry.title}”?`,
+      description: "This cannot be undone. Deprecate it instead to keep the history.",
+      destructive: true,
+    })
+    if (!ok) return
     try {
       await remove.mutateAsync(entry.id)
       toast.success("Deleted")
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to delete")
+      toast.error(errorText(e, "Failed to delete"))
     }
   }
 
@@ -203,26 +212,15 @@ function Knowledge() {
   // Wiki pages list as a tree (children under parents) when nothing is filtered away
   const ordered = useMemo(() => {
     if (q || kind !== "wiki") return visible.map((e) => ({ entry: e, depth: 0 }))
-    const ids = new Set(visible.map((e) => e.id))
-    const children = new Map<string | null, KnowledgeEntry[]>()
-    for (const e of visible) {
-      const parent = e.parent_id && ids.has(e.parent_id) ? e.parent_id : null
-      children.set(parent, [...(children.get(parent) ?? []), e])
-    }
-    const out: { entry: KnowledgeEntry; depth: number }[] = []
-    const walk = (parent: string | null, depth: number) => {
-      for (const e of children.get(parent) ?? []) { out.push({ entry: e, depth }); walk(e.id, depth + 1) }
-    }
-    walk(null, 0)
-    return out
+    return orderAsTree(visible)
   }, [visible, q, kind])
 
   async function exportMarkdown() {
     setExporting("md")
     try {
-      await apiDownload("/api/knowledge/export", "KNOWLEDGE.md")
+      await exportAndTell("knowledge")
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Export failed")
+      toast.error(errorText(e, "Export failed"))
     } finally {
       setExporting(null)
     }
@@ -231,9 +229,9 @@ function Knowledge() {
   async function exportVault() {
     setExporting("vault")
     try {
-      await downloadVault()
+      await exportAndTell("vault")
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Export failed")
+      toast.error(errorText(e, "Export failed"))
     } finally {
       setExporting(null)
     }
@@ -250,7 +248,7 @@ function Knowledge() {
       const result = await importNotes.mutateAsync({ files })
       toast.success(`Imported ${result.created} new, updated ${result.updated}${result.skipped ? `, skipped ${result.skipped}` : ""}`)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Import failed")
+      toast.error(errorText(err, "Import failed"))
     }
   }
 

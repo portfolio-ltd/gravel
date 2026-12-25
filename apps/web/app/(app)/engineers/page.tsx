@@ -2,13 +2,15 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { Bot, X } from "lucide-react"
+import { Bot, Loader2, X } from "lucide-react"
+import { toast } from "sonner"
 import { useEngineers, useUpdateEngineer } from "@/hooks/useEngineers"
 import { useMeta } from "@/hooks/useSdlc"
 import EngineerCard from "@/components/EngineerCard"
 import { Button } from "@/components/ui/button"
 import type { Engineer, EngineerUpdate } from "@/types"
 import { HelpHint } from "@/components/ui/tooltip"
+import { errorText, PROVIDERS } from "@/lib/labels"
 
 const TEMPLATES = [
   { value: "frontend", label: "Frontend" },
@@ -20,10 +22,12 @@ function EngineerDialog({
   initial,
   onClose,
   onSave,
+  saving,
 }: {
   initial: Engineer
   onClose: () => void
   onSave: (data: EngineerUpdate) => void
+  saving: boolean
 }) {
   const [name, setName] = useState(initial.name)
   const [template, setTemplate] = useState(initial.template)
@@ -32,13 +36,6 @@ function EngineerDialog({
   const [provider, setProvider] = useState(initial.model_provider)
   const [modelName, setModelName] = useState(initial.model_name)
   const providerModels = (meta?.models ?? []).filter((m) => m.provider === provider)
-  const effectiveModel = modelName || providerModels[0]?.id || ""
-
-  function defaultModelFor(p: string): string {
-    const models = (meta?.models ?? []).filter((m) => m.provider === p)
-    if (meta && models.some((m) => m.id === meta.default_model)) return meta.default_model
-    return models[0]?.id ?? ""
-  }
 
 
   return (
@@ -83,23 +80,21 @@ function EngineerDialog({
                 value={provider}
                 onChange={(e) => {
                   setProvider(e.target.value)
-                  setModelName(defaultModelFor(e.target.value))
+                  setModelName("")  // a model of the old provider makes no sense for the new one
                 }}
                 className="w-full text-sm px-3 py-2 rounded-lg border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
               >
-                <option value="anthropic">Anthropic</option>
-                <option value="openai">OpenAI</option>
-                <option value="grok">Grok (xAI)</option>
+                {PROVIDERS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
               </select>
             </div>
             <div>
               <label className="text-xs font-medium text-muted-foreground block mb-1.5">Model</label>
               <input
-                value={effectiveModel}
+                value={modelName}
                 onChange={(e) => setModelName(e.target.value)}
                 list="engineer-models"
                 aria-label="Model"
-                placeholder="model id"
+                placeholder="The project's model"
                 className="w-full text-sm px-3 py-2 rounded-lg border bg-background focus:outline-none focus:ring-1 focus:ring-primary font-mono"
               />
               <datalist id="engineer-models">
@@ -121,10 +116,10 @@ function EngineerDialog({
           <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
           <Button
             size="sm"
-            onClick={() => onSave({ name, template, skills_markdown: skills, model_provider: provider, model_name: effectiveModel })}
-            disabled={!name.trim() || !effectiveModel.trim()}
+            onClick={() => onSave({ name, template, skills_markdown: skills, model_provider: provider, model_name: modelName.trim() })}
+            disabled={saving || !name.trim()}
           >
-            Save changes
+            {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Save changes
           </Button>
         </div>
       </div>
@@ -140,7 +135,11 @@ export default function EngineersPage() {
 
   function handleEdit(data: EngineerUpdate) {
     if (!editTarget) return
-    updateEngineer.mutate({ id: editTarget.id, ...data }, { onSuccess: () => setEditTarget(null) })
+    updateEngineer.mutate({ id: editTarget.id, ...data }, {
+      onSuccess: () => { setEditTarget(null); toast.success("Engineer saved") },
+      // The dialog stays open with what was typed, so it can be corrected and saved again
+      onError: (e) => toast.error(errorText(e, "Could not save the engineer")),
+    })
   }
 
   return (
@@ -181,7 +180,7 @@ export default function EngineersPage() {
         )}
       </div>
 
-      {editTarget && <EngineerDialog initial={editTarget} onClose={() => setEditTarget(null)} onSave={handleEdit} />}
+      {editTarget && <EngineerDialog initial={editTarget} onClose={() => setEditTarget(null)} onSave={handleEdit} saving={updateEngineer.isPending} />}
     </div>
   )
 }

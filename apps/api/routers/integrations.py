@@ -116,7 +116,10 @@ async def verify_github(integration_id: str, user: CurrentUser, org: CurrentOrg,
     target = repo_url or row.base_url
     if not target:
         raise HTTPException(400, "No repo URL configured — pass ?repo_url=https://github.com/owner/repo")
-    return await github_svc.verify_access(target, token)
+    try:
+        return await github_svc.verify_access(target, token)
+    except ValueError as exc:  # not a GitHub repository address
+        raise HTTPException(400, str(exc))
 
 
 @router.post("/git/{integration_id}/branch")

@@ -75,7 +75,7 @@ export function gettingStartedSteps(s: GettingStartedInput): GettingStartedStep[
     {
       id: "finish",
       title: "Answer its questions and approve its stages",
-      detail: `The AI stops when it needs a decision or your approval. Everything that waits for you is on Home and under Attention; a task is done once its last stage is approved.${s.taskFinished ? "" : waiting}`,
+      detail: `The AI stops when it needs a decision or your approval. Everything that waits for you is listed on Home; a task is done once its last stage is approved.${s.taskFinished ? "" : waiting}`,
       done: s.taskFinished,
       href: s.waiting > 0 ? "/attention" : undefined,
       action: "See what waits",

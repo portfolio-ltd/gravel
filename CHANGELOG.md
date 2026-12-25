@@ -13,6 +13,71 @@ All notable changes to Gravel are recorded here. The format follows
   binaries (Tauri signs only the shell), and `npm run verify:mac` in
   `apps/desktop` reports whether a build would pass Gatekeeper. Builds without
   a certificate are ad-hoc signed as before. CONTRIBUTING describes the steps.
+- The desktop app declares that it uses the microphone and speech
+  recognition, which macOS requires before it will ask for permission.
+  Without the declaration voice input could not start in the app at all. The
+  microphone button is also on the first-run box and the add-task field, and
+  stays visible with an explanation when dictation is unavailable.
+- A task's title and description can be edited in its panel, tags can be
+  created and deleted from the tag picker, and a saved API key can be removed
+  under Settings → AI engine.
+- PRD files can be PDFs: their text is read before the tasks are drafted.
+- Exports (KNOWLEDGE.md, the Obsidian vault) are saved into your Downloads
+  folder and the app says so, with a button that shows the file. Evidence
+  files open in their default app; file types that could run something are
+  only shown in their folder.
+
+### Changed
+
+- The sidebar has seven entries instead of thirteen: Home, Projects, Knowledge
+  and Settings, with Board, PRDs and Workflows under More. Pages that belong
+  together are tabs on one page: Workflows · Loops · Harnesses, Knowledge ·
+  Map, Settings · Engineers · GitHub. Every page is still there, at the same
+  address, and in search (⌘K).
+- "Integrations" is called **GitHub**, and says what the connection is used
+  for: importing issues and mapping private repositories. Cloning, pushing
+  and pull requests use this computer's own git and GitHub CLI sign-in.
+- Splitting a PRD into tasks needs an AI engine. Without one it now says so
+  instead of adding made-up sample tasks, and parsing again no longer deletes
+  tasks that work has started on.
+- A model that belongs to another provider than the one answering is replaced
+  by that provider's default model, instead of the request failing.
+- An engineer can be left without a model: it then uses the stage's or the
+  project's.
+- Tag names are compared without regard to case, and a task needs a title.
+
+### Fixed
+
+- Every "Are you sure?" in the desktop app. The window has no built-in
+  confirm box, so deleting a project, workflow, loop, harness, PRD or
+  knowledge entry, and several other actions, silently did nothing. They now
+  ask in a dialog of the app's own.
+- Export buttons did nothing in the desktop window (it does not download
+  files); see Added.
+- A change could be shown before it was saved: the app answered, and told
+  other open views, a moment before the database write finished, so a quick
+  reload could show the old state.
+- Deleting something left its related rows behind (a deleted project's tasks
+  and knowledge, a deleted tag still attached to tasks, a deleted engineer
+  still assigned to stages). Deletes now follow the rules in the schema, and
+  leftovers from earlier versions are cleared at startup.
+- With the engine set to "API key" and no key saved, tasks waited forever for
+  a runner if one had ever connected; they now give sample output as the
+  screen says. Tasks that waited for a key or an engine start once it is set.
+- "Run engineers" restarted a task that was waiting for your approval, and a
+  restarted task kept its old approval request.
+- A task now opens from a project's task list and from a link on the map;
+  map links to knowledge entries and PRDs led to pages that do not exist.
+- Clearing a project's repository address had no effect; a new task could be
+  placed on top of an existing one in the list; a board for a project that
+  does not exist was shown empty instead of "not found".
+- Reordering tasks on the all-projects board mixed up the order across
+  projects; the first-run box could create the same project twice.
+- A PRD chat message sent again after a failed answer was stored twice.
+- A runner's result in an unexpected shape no longer loses the whole run.
+- Lists refresh after changes that used to need a reload (new tasks after a
+  PRD is split, your name on Home, a task deleted in another view).
+- Wording left from the hosted version ("organization", "runtime image").
 
 ## [0.3.2]
 

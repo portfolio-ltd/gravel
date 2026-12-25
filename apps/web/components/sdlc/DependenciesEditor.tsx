@@ -4,6 +4,7 @@ import { Check, Hourglass, X } from "lucide-react"
 import { toast } from "sonner"
 import { Select } from "@/components/ui/form"
 import { useUpdateTask } from "@/hooks/useTasks"
+import { errorText } from "@/lib/labels"
 import { cn } from "@/lib/utils"
 import type { Task } from "@/types"
 
@@ -19,7 +20,7 @@ export default function DependenciesEditor({ task, projectTasks }: { task: Task;
     try {
       await updateTask.mutateAsync({ taskId: task.id, depends_on: next })
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not update dependencies")
+      toast.error(errorText(e, "Could not update dependencies"))
     }
   }
 

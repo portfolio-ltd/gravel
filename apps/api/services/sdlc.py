@@ -444,14 +444,27 @@ class StageArtifacts:
     @classmethod
     def from_payload(cls, data: dict | None) -> "StageArtifacts":
         data = data or {}
-        criteria = data.get("acceptance_criteria")
+
+        def dicts(key: str) -> list[dict]:
+            value = data.get(key)
+            return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+        def criterion(item) -> str:
+            # Models sometimes send {"text": …, "done": …} instead of the plain sentence
+            if isinstance(item, dict):
+                item = item.get("text") or item.get("criterion") or item.get("description") or ""
+            return item.strip() if isinstance(item, str) else ""
+
+        raw = data.get("acceptance_criteria")
+        criteria = [c for c in (criterion(item) for item in raw) if c] if isinstance(raw, list) else []
+        verdict = data.get("verdict")
         return cls(
-            documents=[d for d in (data.get("documents") or []) if isinstance(d, dict)],
-            acceptance_criteria=[str(c) for c in criteria if str(c).strip()] if criteria else None,
-            open_questions=[q for q in (data.get("open_questions") or []) if isinstance(q, dict)],
-            resolved_questions=[q for q in (data.get("resolved_questions") or []) if isinstance(q, dict)],
-            knowledge=[k for k in (data.get("knowledge") or []) if isinstance(k, dict)],
-            verdict=data.get("verdict") if data.get("verdict") in ("pass", "changes_requested") else None,
+            documents=dicts("documents"),
+            acceptance_criteria=criteria or None,
+            open_questions=dicts("open_questions"),
+            resolved_questions=dicts("resolved_questions"),
+            knowledge=dicts("knowledge"),
+            verdict=verdict if isinstance(verdict, str) and verdict in ("pass", "changes_requested") else None,
         )
 
     @property
@@ -621,7 +634,7 @@ async def apply_artifacts(db: AsyncSession, task: Task, project: Project, artifa
         dup = (await db.execute(select(KnowledgeEntry.id).where(
             KnowledgeEntry.organization_id == project.organization_id,
             KnowledgeEntry.kind == kind, func.lower(KnowledgeEntry.title) == title.lower(),
-        ))).scalar_one_or_none()
+        ))).scalars().first()  # two entries can share a title
         if dup:
             continue
         from services.knowledge_graph import unique_slug

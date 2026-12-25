@@ -2,49 +2,19 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiFetch } from "@/lib/api"
+import { runsPollInterval } from "@/lib/taskLive"
 import type { TaskRun, TaskComment } from "@/types"
 
+/**
+ * A task's runs, newest first. Re-read every few seconds while one is queued or
+ * being worked on, so an open task panel moves even if a socket message is missed.
+ */
 export function useTaskRuns(taskId: string) {
   return useQuery<TaskRun[]>({
     queryKey: ["task-runs", taskId],
     queryFn: () => apiFetch(`/api/tasks/${taskId}/runs`),
     enabled: !!taskId,
-  })
-}
-
-export function useTaskRun(runId: string) {
-  return useQuery<TaskRun>({
-    queryKey: ["task-run", runId],
-    queryFn: () => apiFetch(`/api/task-runs/${runId}`),
-    enabled: !!runId,
-  })
-}
-
-export function useApproveRun() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: ({ runId, note }: { runId: string; note?: string }) =>
-      apiFetch<TaskRun>(`/api/task-runs/${runId}/approve`, { method: "POST", body: JSON.stringify({ note }) }),
-    onSuccess: (_, { runId }) => {
-      qc.invalidateQueries({ queryKey: ["task-run", runId] })
-      qc.invalidateQueries({ queryKey: ["attention-tasks"] })
-      qc.invalidateQueries({ queryKey: ["board"] })
-      qc.invalidateQueries({ queryKey: ["metrics"] })
-    },
-  })
-}
-
-export function useRejectRun() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: ({ runId, note }: { runId: string; note?: string }) =>
-      apiFetch<TaskRun>(`/api/task-runs/${runId}/reject`, { method: "POST", body: JSON.stringify({ note }) }),
-    onSuccess: (_, { runId }) => {
-      qc.invalidateQueries({ queryKey: ["task-run", runId] })
-      qc.invalidateQueries({ queryKey: ["attention-tasks"] })
-      qc.invalidateQueries({ queryKey: ["board"] })
-      qc.invalidateQueries({ queryKey: ["metrics"] })
-    },
+    refetchInterval: (query) => runsPollInterval(query.state.data),
   })
 }
 
@@ -53,9 +23,12 @@ export function useRetryTask() {
   return useMutation({
     mutationFn: (taskId: string) =>
       apiFetch(`/api/tasks/${taskId}/retry`, { method: "POST" }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["board"] })
-      qc.invalidateQueries({ queryKey: ["attention-tasks"] })
+    onSuccess: (_, taskId) => {
+      // A restart queues a new first run and takes the task off Attention
+      qc.invalidateQueries({ queryKey: ["task-runs", taskId] })
+      for (const key of ["project", "tasks", "board", "attention-tasks", "running", "metrics"]) {
+        qc.invalidateQueries({ queryKey: [key] })
+      }
     },
   })
 }

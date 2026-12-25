@@ -14,7 +14,7 @@ import { Tooltip } from "@/components/ui/tooltip"
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown"
-import { NAV, isActive, isMorePage, type NavItem } from "@/lib/nav"
+import { NAV, isItemActive, isMorePage, type NavItem } from "@/lib/nav"
 import { RECENT_EVENT, orderRecent, readRecentIds } from "@/lib/recentProjects"
 import { cn, getInitials } from "@/lib/utils"
 
@@ -58,7 +58,7 @@ export function NavLink({ item, collapsed, badge, onNavigate }: {
   item: NavItem; collapsed?: boolean; badge?: number; onNavigate?: () => void
 }) {
   const pathname = usePathname()
-  const active = isActive(pathname, item.href)
+  const active = isItemActive(pathname, item)
   const Icon = item.icon
   return (
     <Tooltip
@@ -94,7 +94,7 @@ export function NavLink({ item, collapsed, badge, onNavigate }: {
   )
 }
 
-/** The projects you opened last (this browser), topped up with the latest activity. */
+/** The projects you opened last (remembered by this window), topped up with the latest activity. */
 export function RecentProjects({ onNavigate }: { onNavigate?: () => void }) {
   const { data: projects } = useProjects()
   const [visited, setVisited] = useState<string[]>([])
@@ -139,7 +139,7 @@ export function NavGroups({ collapsed, attentionCount, onNavigate }: {
     const items = group.items
     if (!items.length) return null
     return (
-      <div key={group.label} className={cn("space-y-0.5", collapsed && "flex flex-col items-center")}>
+      <div key={items[0].href} className={cn("space-y-0.5", collapsed && "flex flex-col items-center")}>
         {!collapsed && group.label && (
           <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">
             {group.label}
@@ -163,7 +163,7 @@ export function NavGroups({ collapsed, attentionCount, onNavigate }: {
       {NAV.filter((g) => !g.more).map(renderGroup)}
       {!collapsed && <RecentProjects onNavigate={onNavigate} />}
       <div className={cn(collapsed && "flex flex-col items-center")}>
-        <Tooltip side="right" content={moreOpen ? "Hide the advanced pages" : "Board, PRDs, workflows, loops, engineers, harnesses, integrations and team"}>
+        <Tooltip side="right" content={moreOpen ? "Hide the advanced pages" : "Board, PRDs and workflows"}>
           <button
             type="button"
             onClick={() => update({ navMore: !moreOpen })}

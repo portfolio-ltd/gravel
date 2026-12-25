@@ -70,14 +70,23 @@ async def chat(db: AsyncSession, prd: PRD, user: User, message: str, model: str 
     model = model or settings.DEFAULT_MODEL
     provider = pick_provider(keys, model)
     if provider is None:
-        raise HTTPException(400, "No LLM API key configured — add one in Settings → API Keys")
+        raise HTTPException(400, "PRD chat needs an AI engine. Choose one under Settings → AI engine.")
 
-    # Persist the human message BEFORE the call: a failed LLM call loses nothing
-    await add_comment(db, prd, message, CommentAuthorType.human, user.id)
+    # Save the human message BEFORE the call: a failed call loses nothing. Committed,
+    # not just flushed: SQLite has one writer, and an open write here would block the
+    # runner that answers (and every other save) for as long as the model takes.
+    # A message sent again after a failed call is already the last thing said: keep one.
+    earlier = list(prd.comments)
+    last = earlier[-1] if earlier else None
+    if last and last.author_type == CommentAuthorType.human and last.body == message:
+        earlier = earlier[:-1]
+    else:
+        await add_comment(db, prd, message, CommentAuthorType.human, user.id)
+        await db.commit()
 
     history = "\n\n".join(
         f"{'user' if c.author_type == CommentAuthorType.human else 'assistant'}: {c.body}"
-        for c in prd.comments[-HISTORY_LIMIT:]
+        for c in earlier[-HISTORY_LIMIT:]
     )
     prompt = (
         "You are a product-requirements assistant. You are discussing and, when asked, "
@@ -126,15 +135,17 @@ def _parse_chat_output(text: str) -> tuple[str, str | None]:
 
 async def split(db: AsyncSession, prd: PRD, user: User, model: str | None) -> list[str]:
     """AI proposal of task titles from the PRD body (nothing persisted)."""
-    from services.parser import parse_prd_text
+    from services.parser import PRDParseError, parse_prd_text
     keys = await runners.llm_keys(db, user)
-    tasks, usage = await parse_prd_text(prd.body_markdown or prd.summary or prd.title,
-                                        model or settings.DEFAULT_MODEL, keys)
-    if usage:
-        await record_usage(
-            db, model=usage.model, tokens_in=usage.tokens_in, tokens_out=usage.tokens_out,
-            user_id=user.id, organization_id=prd.organization_id, prd_id=prd.id,
-        )
+    try:
+        tasks, usage = await parse_prd_text(prd.body_markdown or prd.summary or prd.title,
+                                            model or settings.DEFAULT_MODEL, keys)
+    except PRDParseError as exc:
+        raise HTTPException(exc.status, str(exc))
+    await record_usage(
+        db, model=usage.model, tokens_in=usage.tokens_in, tokens_out=usage.tokens_out,
+        user_id=user.id, organization_id=prd.organization_id, prd_id=prd.id,
+    )
     return [t["title"] for t in tasks if t.get("title")]
 
 

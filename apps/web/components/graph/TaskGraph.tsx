@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react"
 import GraphView, { type GraphNode, type NodeTone } from "@/components/graph/GraphView"
+import { TASK_STATUS_LABELS } from "@/lib/labels"
 import type { Task, TaskStatus } from "@/types"
 
 const STATUS_TONE: Record<TaskStatus, NodeTone> = {
@@ -11,12 +12,12 @@ const STATUS_TONE: Record<TaskStatus, NodeTone> = {
   done: "success",
 }
 
-const STATUS_LABEL: Record<TaskStatus, string> = {
-  pending: "Pending", in_progress: "In progress", qa: "QA", done: "Done",
-}
-
 /** Tasks as a dependency graph: arrows run from a task to the tasks waiting on it. */
-export default function TaskGraph({ tasks }: { tasks: Task[] }) {
+export default function TaskGraph({ tasks, onOpen }: {
+  tasks: Task[]
+  /** Open the selected task (its detail panel) */
+  onOpen?: (task: Task) => void
+}) {
   const [selected, setSelected] = useState<string | null>(null)
   const byId = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks])
 
@@ -27,7 +28,7 @@ export default function TaskGraph({ tasks }: { tasks: Task[] }) {
       return {
         id: t.id,
         label: t.title,
-        sublabel: waiting && t.status !== "done" ? `Waiting on ${waiting}` : STATUS_LABEL[t.status],
+        sublabel: waiting && t.status !== "done" ? `Waiting on ${waiting}` : TASK_STATUS_LABELS[t.status],
         tone: STATUS_TONE[t.status],
       }
     })
@@ -45,11 +46,21 @@ export default function TaskGraph({ tasks }: { tasks: Task[] }) {
       <p className="mt-2 text-[11px] text-muted-foreground">
         {hasEdges
           ? "Arrows run from a task to the tasks that depend on it. Tasks start once everything they depend on is done; independent tasks run in parallel."
-          : "No dependencies yet — every task can start at once. Add them from a task's panel on the board, or parse a PRD."}
+          : onOpen
+            ? "No dependencies yet: every task can start at once. Select a task and open it to add them under “Depends on”, or parse a PRD."
+            : "No dependencies yet — every task can start at once. Add them from a task's panel on the board, or parse a PRD."}
       </p>
       {current && (
         <div className="mt-3 rounded-lg border bg-background p-3 text-xs">
-          <p className="font-medium">{current.title}</p>
+          <div className="flex items-start justify-between gap-3">
+            <p className="min-w-0 font-medium">{current.title}</p>
+            {onOpen && (
+              <button type="button" onClick={() => onOpen(current)}
+                className="shrink-0 rounded font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                Open task
+              </button>
+            )}
+          </div>
           <p className="mt-1 text-muted-foreground">
             Depends on: {(current.depends_on ?? []).map((d) => byId.get(d)?.title).filter(Boolean).join(", ") || "nothing"}
           </p>

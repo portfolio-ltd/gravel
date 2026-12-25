@@ -82,13 +82,6 @@ export interface ChangelogEntry {
   created_at: string
 }
 
-export interface PaginatedChangelog {
-  items: ChangelogEntry[]
-  total: number
-  page: number
-  page_size: number
-}
-
 export class ApiError extends Error {
   constructor(public status: number, public detail: string) {
     super(detail)

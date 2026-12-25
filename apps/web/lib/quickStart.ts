@@ -26,6 +26,45 @@ export function projectNameFor(repoInput: string): string {
   return last && !last.includes(".") ? last : last?.replace(/\.[a-z]+$/i, "") || "My first project"
 }
 
+/** What an earlier press of Start already made; pressing it again continues from there. */
+export interface StartProgress<P, T> {
+  project?: P
+  task?: T
+}
+
+export interface StartSteps<P, T> {
+  createProject: () => Promise<P>
+  createTask: (project: P) => Promise<T>
+  startTask: (project: P, task: T) => Promise<unknown>
+  /** True when a failed start says the task is in fact started. Asked only when the task came from an earlier press. */
+  alreadyStarted?: (error: unknown) => boolean
+}
+
+/**
+ * The first-run box's three calls: create the project, add the task, start it.
+ * Each is made at most once however often Start is pressed: what `done` holds is
+ * reused, and `remember` is told as soon as a step has made something, so a
+ * failure in a later step never leads to a second project or a second task.
+ */
+export async function startFirstTask<P, T>(
+  done: StartProgress<P, T>,
+  steps: StartSteps<P, T>,
+  remember: (progress: StartProgress<P, T>) => void,
+): Promise<{ project: P; task: T }> {
+  const project = done.project ?? await steps.createProject()
+  if (!done.project) remember({ project })
+  const taskFromEarlier = done.project !== undefined && done.task !== undefined
+  const task = taskFromEarlier ? done.task as T : await steps.createTask(project)
+  if (!taskFromEarlier) remember({ project, task })
+  try {
+    await steps.startTask(project, task)
+  } catch (error) {
+    // The earlier start may have reached the service although its answer was lost
+    if (!(taskFromEarlier && steps.alreadyStarted?.(error))) throw error
+  }
+  return { project, task }
+}
+
 /** 1536 → "1.5 KB". */
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`

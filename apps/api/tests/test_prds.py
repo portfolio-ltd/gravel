@@ -64,7 +64,7 @@ async def test_prd_chat_without_key_400(client: AsyncClient, auth_headers: dict)
     prd = await _prd(client, auth_headers, title="No-key PRD")
     resp = await client.post(f"/api/prds/{prd['id']}/chat", json={"message": "hi"}, headers=auth_headers)
     assert resp.status_code == 400
-    assert "API key" in resp.json()["detail"]
+    assert "AI engine" in resp.json()["detail"]
 
 
 async def test_prd_chat_malformed_output_falls_back(client: AsyncClient, auth_headers: dict, monkeypatch: pytest.MonkeyPatch):
@@ -106,7 +106,8 @@ async def test_prd_split_with_mocked_parser(client: AsyncClient, auth_headers: d
     prd = await _prd(client, auth_headers, title="Split PRD")
 
     async def fake_parse(text, model, keys):
-        return [{"title": "Task A"}, {"title": "Task B"}], None
+        from services.llm import LLMResult
+        return [{"title": "Task A"}, {"title": "Task B"}], LLMResult(text="[]", model="claude-haiku-5-5", tokens_in=10, tokens_out=5)
 
     import services.parser as parser
     monkeypatch.setattr(parser, "parse_prd_text", fake_parse)

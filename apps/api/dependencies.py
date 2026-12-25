@@ -31,7 +31,7 @@ def is_local_token(token: str | None) -> bool:
 
 async def get_current_runtime(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> EngineerRuntime:
     """Authenticate a runner by the token it got when it registered."""
     if not credentials:
@@ -50,7 +50,7 @@ async def get_current_runtime(
 
 async def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> User:
     """Gravel is a single-person desktop app: every authorized call acts as the local user."""
     from services.users import local_user
@@ -61,7 +61,7 @@ async def get_current_user(
 
 async def get_current_org(
     current_user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Organization:
     """The workspace every project, workflow and tag belongs to."""
     from services.organizations import local_org
@@ -69,5 +69,5 @@ async def get_current_org(
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
-DB = Annotated[AsyncSession, Depends(get_db)]
+DB = Annotated[AsyncSession, Depends(get_db, scope="function")]
 CurrentOrg = Annotated[Organization, Depends(get_current_org)]

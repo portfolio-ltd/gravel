@@ -5,7 +5,7 @@ import { Check, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
 import type { AcceptanceCriterion, Task } from "@/types"
 import { useSetCriteria } from "@/hooks/useSdlc"
-import { errorDetail } from "@/hooks/useTaskExtras"
+import { errorText } from "@/lib/labels"
 import { Input } from "@/components/ui/form"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -29,7 +29,7 @@ export default function CriteriaEditor({ task }: { task: Task }) {
     save.mutate(next.map(({ id, text, done }) => ({ id, text, done })), {
       onError: (e) => {
         setItems(previous)
-        toast.error(errorDetail(e, "Could not save acceptance criteria"))
+        toast.error(errorText(e, "Could not save acceptance criteria"))
       },
     })
   }
@@ -76,7 +76,11 @@ export default function CriteriaEditor({ task }: { task: Task }) {
                 }}
               >
                 <Input autoFocus value={editText} onChange={(e) => setEditText(e.target.value)} className="h-7 text-xs"
-                  aria-label="Edit criterion" onKeyDown={(e) => e.key === "Escape" && setEditing(null)} />
+                  aria-label="Edit criterion"
+                  onKeyDown={(e) => {
+                    // Escape leaves the edit, not the task panel
+                    if (e.key === "Escape") { e.stopPropagation(); setEditing(null) }
+                  }} />
                 <Button type="submit" size="icon" variant="ghost" className="h-7 w-7" aria-label="Save"><Check className="h-3.5 w-3.5" /></Button>
                 <Button type="button" size="icon" variant="ghost" className="h-7 w-7" aria-label="Cancel" onClick={() => setEditing(null)}>
                   <X className="h-3.5 w-3.5" />

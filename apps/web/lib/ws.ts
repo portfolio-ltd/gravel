@@ -58,3 +58,44 @@ export class ProjectSocket {
     return this.ws?.readyState ?? WebSocket.CLOSED
   }
 }
+
+/**
+ * One shared thing per key, counted by its holders: the first `acquire` opens it,
+ * later ones get the same one, and it is closed when the last holder releases it.
+ * The project socket uses it so that a page and the task panel open on top of
+ * it listen on one connection instead of two.
+ */
+export class SharedPool<T> {
+  private entries = new Map<string, { value: T; holders: number }>()
+
+  constructor(
+    private open: (key: string) => T,
+    private close: (value: T, key: string) => void,
+  ) {}
+
+  acquire(key: string): T {
+    const entry = this.entries.get(key)
+    if (entry) {
+      entry.holders += 1
+      return entry.value
+    }
+    const value = this.open(key)
+    this.entries.set(key, { value, holders: 1 })
+    return value
+  }
+
+  /** Give up one use of `key`. Releasing a key nobody holds does nothing. */
+  release(key: string): void {
+    const entry = this.entries.get(key)
+    if (!entry) return
+    entry.holders -= 1
+    if (entry.holders > 0) return
+    this.entries.delete(key)
+    this.close(entry.value, key)
+  }
+
+  /** How many holders `key` has (0 when it is not open). */
+  holders(key: string): number {
+    return this.entries.get(key)?.holders ?? 0
+  }
+}

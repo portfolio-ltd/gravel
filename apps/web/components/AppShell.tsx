@@ -11,12 +11,13 @@ import Guide from "@/components/onboarding/Guide"
 import Updates from "@/components/updates/Updates"
 import { BrandMark, NavGroups, SearchButton, ThemeToggle, UserMenu } from "@/components/shell/ShellParts"
 import { Tooltip } from "@/components/ui/tooltip"
-import { NAV, isActive, isMorePage } from "@/lib/nav"
+import { NAV, isItemActive, isMorePage, pageFor } from "@/lib/nav"
+import { SectionTabs } from "@/components/shell/SectionTabs"
 import { cn } from "@/lib/utils"
 
 function AttentionBell({ count }: { count: number }) {
   return (
-    <Tooltip side="bottom" content={count ? `${count} task${count === 1 ? "" : "s"} waiting on a person` : "Nothing waits on you"}>
+    <Tooltip side="bottom" content={count ? `${count} task${count === 1 ? " waits" : "s wait"} on you` : "Nothing waits on you"}>
     <Link
       href="/attention"
       aria-label={`Attention${count ? ` (${count})` : ""}`}
@@ -42,7 +43,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => { setMobileOpen(false) }, [pathname])
 
-  const currentLabel = NAV.flatMap((g) => g.items).find((i) => isActive(pathname, i.href))?.label
+  const currentLabel = pageFor(pathname)?.label
 
   const mobileDrawer = mobileOpen && (
     <div className="fixed inset-0 z-50 md:hidden">
@@ -78,7 +79,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           <BrandMark />
           <nav className="no-scrollbar ml-2 hidden items-center gap-0.5 overflow-x-auto md:flex">
             {[...primary, ...secondary].map((item) => {
-              const active = isActive(pathname, item.href)
+              const active = isItemActive(pathname, item)
               return (
                 <Tooltip key={item.href} side="bottom" content={<><span className="block font-semibold">{item.label}</span><span className="text-muted-foreground">{item.hint}</span></>}>
                 <Link
@@ -100,7 +101,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 </Tooltip>
               )
             })}
-            <Tooltip side="bottom" content={moreOpen ? "Hide the advanced pages" : "Board, PRDs, workflows, loops, engineers, harnesses, integrations and team"}>
+            <Tooltip side="bottom" content={moreOpen ? "Hide the advanced pages" : "Board, PRDs and workflows"}>
               <button
                 type="button"
                 onClick={() => update({ navMore: !moreOpen })}
@@ -118,7 +119,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           <ThemeToggle />
           <UserMenu compact />
         </header>
-        <main className="flex-1 overflow-hidden">{children}</main>
+        <main className="flex flex-1 flex-col overflow-hidden">
+          <SectionTabs />
+          <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
+        </main>
         {mobileDrawer}
         <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
         <Updates onBusy={setUpdatesBusy} />
@@ -191,7 +195,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </button>
           <AttentionBell count={attentionCount} />
         </header>
-        <main className="flex-1 overflow-hidden">{children}</main>
+        <main className="flex flex-1 flex-col overflow-hidden">
+          <SectionTabs />
+          <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
+        </main>
       </div>
       {mobileDrawer}
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />

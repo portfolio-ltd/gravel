@@ -9,28 +9,45 @@ import { useTaskRuns, useRetryTask } from "@/hooks/useTaskRuns"
 import { useDeleteArtifact, useUploadArtifact } from "@/hooks/useArtifacts"
 import { useTaskTokenSummary, formatTokens } from "@/hooks/useTokens"
 import { useHarnesses } from "@/hooks/useHarnesses"
-import { errorDetail, openArtifact } from "@/hooks/useTaskExtras"
 import Markdown from "@/components/Markdown"
 import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/ui/confirm"
 import { GlossaryContent, Tooltip } from "@/components/ui/tooltip"
+import { openArtifact } from "@/lib/downloads"
+import { errorText, OUTCOME_META } from "@/lib/labels"
 import { cn } from "@/lib/utils"
-import { duration, OUTCOME_META } from "./meta"
+import { duration } from "./meta"
 
 function ArtifactChip({ artifact }: { artifact: EvidenceArtifact }) {
   const del = useDeleteArtifact()
+  const confirm = useConfirm()
   const Icon = artifact.artifact_type === "screenshot" ? FileImage : FileText
+
+  async function remove() {
+    const yes = await confirm({
+      title: `Delete “${artifact.filename}”?`,
+      description: "The file is removed from this run. This cannot be undone.",
+      destructive: true,
+    })
+    if (!yes) return
+    del.mutate(artifact.id, {
+      onError: (e) => toast.error(errorText(e, "Could not delete the file")),
+    })
+  }
+
   return (
     <span className="group inline-flex items-center gap-1 rounded-md border bg-background pl-2 text-[11px]">
       <button
         className="inline-flex items-center gap-1 py-1 hover:text-primary"
-        onClick={() => openArtifact(artifact.id).catch((e) => toast.error(errorDetail(e, "Could not open file")))}
+        onClick={() => openArtifact(artifact.id, artifact.filename).catch((e) => toast.error(errorText(e, "Could not open the file")))}
       >
         <Icon className="h-3 w-3" /> {artifact.filename}
       </button>
       <button
         aria-label={`Delete ${artifact.filename}`}
         className="rounded-r-md px-1.5 py-1 text-muted-foreground opacity-0 hover:text-destructive focus:opacity-100 group-hover:opacity-100"
-        onClick={() => del.mutate({ artifactId: artifact.id, runId: artifact.task_run_id })}
+        disabled={del.isPending}
+        onClick={remove}
       >
         <Trash2 className="h-3 w-3" />
       </button>
@@ -113,10 +130,25 @@ export default function ActivityPanel({ taskId, stages }: { taskId: string; stag
   const { data: harnesses } = useHarnesses()
   const upload = useUploadArtifact()
   const retry = useRetryTask()
+  const confirm = useConfirm()
   const stageName = (run: TaskRun) =>
     (run.workflow_stage_id && stages.find((s) => s.id === run.workflow_stage_id)?.name)
     || (run.workflow_stage_id ? "Stage" : `${run.phase[0].toUpperCase()}${run.phase.slice(1)} phase`)
   const latest = runs?.[0]
+
+  async function restart() {
+    const yes = await confirm({
+      title: "Restart this task?",
+      description: "It starts over from the first stage. A step waiting for your approval is replaced; earlier runs stay in this list.",
+      confirmLabel: "Restart",
+      destructive: true,
+    })
+    if (!yes) return
+    retry.mutate(taskId, {
+      onSuccess: () => toast.success("Restarted from the first stage"),
+      onError: (e) => toast.error(errorText(e, "Could not restart")),
+    })
+  }
 
   return (
     <div className="space-y-4">
@@ -140,16 +172,12 @@ export default function ActivityPanel({ taskId, stages }: { taskId: string; stag
                   if (!file) return
                   upload.mutate({ runId: latest.id, file, artifactType: artifactTypeFor(file) }, {
                     onSuccess: () => toast.success(`Attached ${file.name}`),
-                    onError: (err) => toast.error(errorDetail(err, "Upload failed")),
+                    onError: (err) => toast.error(errorText(err, "Upload failed")),
                   })
                 }} />
             </label>
           )}
-          <Button size="sm" variant="outline" className="h-8 text-xs" disabled={retry.isPending}
-            onClick={() => retry.mutate(taskId, {
-              onSuccess: () => toast.success("Restarted from the first stage"),
-              onError: (e) => toast.error(errorDetail(e, "Could not restart")),
-            })}
+          <Button size="sm" variant="outline" className="h-8 text-xs" disabled={retry.isPending} onClick={restart}
             title="Start the task over from the first stage">
             <RefreshCw className="h-3.5 w-3.5" /> Restart
           </Button>

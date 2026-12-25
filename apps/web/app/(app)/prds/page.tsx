@@ -7,16 +7,12 @@ import { FileText, Plus, MessageSquare } from "lucide-react"
 import { usePRDs } from "@/hooks/usePRDs"
 import TagChip from "@/components/TagChip"
 import { Button } from "@/components/ui/button"
+import { PRD_STATUSES, PRD_STATUS_LABELS } from "@/lib/labels"
 import { cn, formatRelativeTime } from "@/lib/utils"
 import type { PRDStatus } from "@/types"
 import { HelpHint } from "@/components/ui/tooltip"
 
-const STATUS_LABELS: Record<string, string> = {
-  draft: "Draft", in_review: "In Review", approved: "Approved",
-  converted: "Converted", archived: "Archived",
-}
-
-const STATUS_COLORS: Record<string, string> = {
+const STATUS_COLORS: Record<PRDStatus, string> = {
   draft: "bg-slate-100 text-slate-600",
   in_review: "bg-amber-100 text-amber-700",
   approved: "bg-emerald-100 text-emerald-700",
@@ -24,7 +20,7 @@ const STATUS_COLORS: Record<string, string> = {
   archived: "bg-slate-100 text-slate-400",
 }
 
-const FILTERS: (PRDStatus | "")[] = ["", "draft", "in_review", "approved", "converted", "archived"]
+const FILTERS: (PRDStatus | "")[] = ["", ...PRD_STATUSES]
 
 export default function PRDsPage() {
   const router = useRouter()
@@ -54,7 +50,7 @@ export default function PRDsPage() {
                 statusFilter === f ? "bg-primary text-primary-foreground border-primary" : "hover:bg-muted"
               )}
             >
-              {f ? STATUS_LABELS[f] : "All"}
+              {f ? PRD_STATUS_LABELS[f] : "All"}
             </button>
           ))}
         </div>
@@ -72,7 +68,7 @@ export default function PRDsPage() {
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-semibold text-sm">{prd.title}</span>
                   <span className={cn("text-[10px] font-medium px-2 py-0.5 rounded-full", STATUS_COLORS[prd.status])}>
-                    {STATUS_LABELS[prd.status]}
+                    {PRD_STATUS_LABELS[prd.status]}
                   </span>
                   {prd.tags.map((t) => <TagChip key={t.id} tag={t} size="xs" />)}
                 </div>

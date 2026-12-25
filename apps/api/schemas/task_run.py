@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel
 
@@ -86,13 +87,15 @@ class OutcomeReport(BaseModel):
     model: str | None = None
     # What the AI CLI says the run cost at API prices; estimated from the tokens when absent
     cost_usd: float | None = None
-    # Optional structured stage results (services/sdlc.py STAGE_RESULT_SCHEMA)
-    verdict: str | None = None
-    documents: list[dict] = []
-    acceptance_criteria: list[str] | None = None
-    open_questions: list[dict] = []
-    resolved_questions: list[dict] = []
-    knowledge: list[dict] = []
+    # Optional structured stage results (services/sdlc.py STAGE_RESULT_SCHEMA). Typed
+    # loosely on purpose: this is what an AI wrote, and one oddly shaped field must not
+    # cost the whole run. StageArtifacts.from_payload keeps what is usable.
+    verdict: Any = None
+    documents: Any = None
+    acceptance_criteria: Any = None
+    open_questions: Any = None
+    resolved_questions: Any = None
+    knowledge: Any = None
 
 
 class PollTask(BaseModel):

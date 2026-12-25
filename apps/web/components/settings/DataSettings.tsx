@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Field, Input } from "@/components/ui/form"
 import { SectionCard } from "@/components/ui/page"
 import { apiFetch } from "@/lib/api"
+import { errorText } from "@/lib/labels"
 import { formatBytes } from "@/lib/quickStart"
 import { formatRelativeTime } from "@/lib/utils"
 
@@ -21,10 +22,6 @@ interface BackupInfo {
   last_backup_at: string | null
 }
 
-function message(e: unknown, fallback: string) {
-  return e instanceof Error ? e.message : fallback
-}
-
 /** Where everything is kept, and the daily backups of it. */
 export default function DataSettings() {
   const qc = useQueryClient()
@@ -35,12 +32,12 @@ export default function DataSettings() {
 
   const reveal = useMutation({
     mutationFn: (which: "data" | "backups") => apiFetch("/api/backups/reveal", { method: "POST", body: JSON.stringify({ folder: which }) }),
-    onError: (e) => toast.error(message(e, "Could not open the folder")),
+    onError: (e) => toast.error(errorText(e, "Could not open the folder")),
   })
   const backUp = useMutation({
     mutationFn: () => apiFetch("/api/backups", { method: "POST" }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["backups"] }); toast.success("Backup written") },
-    onError: (e) => toast.error(message(e, "Backup failed")),
+    onError: (e) => toast.error(errorText(e, "Backup failed")),
   })
   const saveFolder = useMutation({
     mutationFn: async (path: string) => {
@@ -51,7 +48,7 @@ export default function DataSettings() {
       update({ backupDir: next.backupDir, backupAsked: true })
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["backups"] }); toast.success("Backup folder saved") },
-    onError: (e) => toast.error(message(e, "Could not use that folder")),
+    onError: (e) => toast.error(errorText(e, "Could not use that folder")),
   })
 
   if (!info) return <div className="h-40 animate-pulse rounded-xl bg-muted" />

@@ -7,6 +7,7 @@ import { useCreatePRD } from "@/hooks/usePRDs"
 import { Button } from "@/components/ui/button"
 import DictationButton from "@/components/ui/dictation-button"
 import { appendTranscript } from "@/lib/dictation"
+import { errorText } from "@/lib/labels"
 import { toast } from "sonner"
 
 export default function NewPRDPage() {
@@ -26,7 +27,7 @@ export default function NewPRDPage() {
       toast.success("PRD created")
       router.push(`/prds/view?id=${prd.id}`)
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to create PRD")
+      toast.error(errorText(e, "Failed to create PRD"))
     }
   }
 

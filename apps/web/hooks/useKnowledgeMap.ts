@@ -1,7 +1,7 @@
 "use client"
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { apiDownload, apiFetch, apiUpload } from "@/lib/api"
+import { apiFetch, apiUpload } from "@/lib/api"
 import type { KnowledgeEntry, KnowledgeImportResult, KnowledgeLinks, KnowledgeMap } from "@/types"
 
 export function useKnowledgeMap(opts: { projectId?: string; tasks?: boolean; code?: boolean } = {}) {
@@ -46,10 +46,4 @@ export function useImportNotes() {
       qc.invalidateQueries({ queryKey: ["knowledge-links"] })
     },
   })
-}
-
-/** Downloads the Obsidian vault zip (authenticated, so not a plain link). */
-export function downloadVault(projectId?: string): Promise<void> {
-  const qs = projectId ? `?project_id=${encodeURIComponent(projectId)}` : ""
-  return apiDownload(`/api/knowledge/export/obsidian${qs}`, "gravel-vault.zip")
 }

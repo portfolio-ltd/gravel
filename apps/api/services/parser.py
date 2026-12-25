@@ -39,10 +39,32 @@ PRD content:
 ---"""
 
 
+PRD_CHARS = 8000
+
+
+class PRDParseError(Exception):
+    """Why no task list came out of a PRD. `status` is the HTTP status to answer with."""
+
+    def __init__(self, message: str, status: int = 400):
+        super().__init__(message)
+        self.status = status
+
+
 def _read_prd(file_path: str) -> str:
+    """The text of an uploaded PRD: PDFs through pypdf, everything else as text."""
+    path = Path(file_path)
     try:
-        return Path(file_path).read_text(errors="ignore")[:8000]
-    except Exception:
+        if path.suffix.lower() == ".pdf" or path.read_bytes()[:5] == b"%PDF-":
+            from pypdf import PdfReader
+            text = ""
+            for page in PdfReader(str(path)).pages:
+                text += (page.extract_text() or "") + "\n"
+                if len(text) >= PRD_CHARS:
+                    break
+            return text.strip()[:PRD_CHARS]
+        return path.read_text(errors="ignore")[:PRD_CHARS]
+    except Exception as exc:
+        logger.warning("Could not read the PRD %s: %s", path.name, exc)
         return ""
 
 
@@ -50,31 +72,37 @@ async def parse_prd(
     prd_file_path: str,
     model: str,
     keys: dict,
-) -> tuple[list[dict], LLMResult | None]:
+) -> tuple[list[dict], LLMResult]:
     """File-reading wrapper around parse_prd_text."""
-    return await parse_prd_text(_read_prd(prd_file_path), model, keys)
+    text = _read_prd(prd_file_path)
+    if not text.strip():
+        raise PRDParseError("Gravel found no text in that file. A scanned PDF has none: upload the text or a markdown file.")
+    return await parse_prd_text(text, model, keys)
 
 
 async def parse_prd_text(
     prd_text: str,
     model: str,
     keys: dict,
-) -> tuple[list[dict], LLMResult | None]:
-    if not prd_text:
-        return _fallback_tasks(), None
+) -> tuple[list[dict], LLMResult]:
+    """Tasks the model reads out of the PRD. Raises PRDParseError instead of making tasks up."""
+    if not (prd_text or "").strip():
+        raise PRDParseError("The PRD is empty.")
 
     provider = pick_provider(keys, model)
     if provider is None:
-        return _fallback_tasks(), None
+        raise PRDParseError("Reading a PRD needs an AI engine. Choose one under Settings → AI engine.")
 
-    prompt = PARSE_PROMPT.format(prd_text=prd_text[:8000])
+    prompt = PARSE_PROMPT.format(prd_text=prd_text[:PRD_CHARS])
     try:
         result = await call_llm(provider, model, keys, prompt, max_tokens=8000)
-        tasks = _extract_json(result.text)
-        return (tasks if tasks else _fallback_tasks()), result
-    except Exception as e:
-        logger.warning("PRD parse failed: %s", e)
-        return _fallback_tasks(), None
+    except Exception as exc:
+        logger.warning("PRD parse failed: %s", exc)
+        raise PRDParseError(f"The model call failed: {exc}", status=502) from exc
+    tasks = [t for t in (_extract_json(result.text) or []) if isinstance(t, dict) and str(t.get("title") or "").strip()]
+    if not tasks:
+        raise PRDParseError("The model's answer held no task list. Try again, or pick another model.", status=502)
+    return tasks, result
 
 
 def _extract_json(text: str) -> list[dict] | None:
@@ -92,17 +120,3 @@ def _extract_json(text: str) -> list[dict] | None:
     except Exception:
         pass
     return None
-
-
-def _fallback_tasks() -> list[dict]:
-    """Demo tasks when no LLM key is available."""
-    return [
-        {"title": "Setup project structure & CI/CD pipeline", "description": "Initialize repo, configure linting and test pipeline.", "priority": "high", "type": "infra"},
-        {"title": "Design system & component library", "description": "Create base button, input, card, modal components.", "priority": "high", "type": "design"},
-        {"title": "Authentication (JWT + refresh tokens)", "description": "Implement login, logout, refresh token rotation.", "priority": "high", "type": "feature", "depends_on": [7]},
-        {"title": "Dashboard layout & navigation", "description": "Responsive sidebar and top nav.", "priority": "high", "type": "feature", "depends_on": [2]},
-        {"title": "User profile management", "description": "Edit profile, avatar upload, role display.", "priority": "medium", "type": "feature", "depends_on": [3, 4]},
-        {"title": "Notification system", "description": "In-app toast notifications.", "priority": "medium", "type": "feature", "depends_on": [2]},
-        {"title": "Database schema & migrations", "description": "Users, projects, tasks tables with Alembic.", "priority": "high", "type": "infra", "depends_on": [1]},
-        {"title": "API rate limiting & security middleware", "description": "Add slowapi rate limits and CORS headers.", "priority": "low", "type": "infra", "depends_on": [3]},
-    ]

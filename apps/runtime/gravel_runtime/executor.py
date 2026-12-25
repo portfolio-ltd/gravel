@@ -34,7 +34,6 @@ and end your final message with the same JSON object. Never commit files under .
 
 _JSON_RE = re.compile(r"\{.*\}", re.DOTALL)
 
-PROVIDER_KEY_ENV = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "grok": "XAI_API_KEY"}
 
 _OWN_PATH = Path(__file__).resolve().parent.parent
 
@@ -58,16 +57,16 @@ def select_model(payload: dict) -> tuple[str, str, str | None]:
     """(provider, model, note) for a claimed run.
 
     Gravel resolves the run's model (stage → engineer → project → default)
-    and sends it with the poll. A runner drives one AI CLI, so a model from
-    another provider falls back to the runner's own model unless that
-    provider's API key is in the environment; the note explains why.
+    and sends it with the poll. A runner drives one AI CLI (Claude Code or
+    Codex), so a model from another provider falls back to the runner's own
+    model, whatever API keys the shell exports; the note explains why.
     """
     model = payload.get("model") or config.model_name
     provider = payload.get("model_provider") or config.model_provider
-    if provider != config.model_provider and not os.environ.get(PROVIDER_KEY_ENV.get(provider, "")):
+    if provider != config.model_provider:
         return config.model_provider, config.model_name, (
-            f"No {provider} access on this runner — using {config.model_name or 'the executor’s default model'} "
-            f"instead of {model}."
+            f"This runner's AI CLI does not serve {provider} models — using "
+            f"{config.model_name or 'its default model'} instead of {model}."
         )
     return provider, model, None
 
@@ -168,7 +167,7 @@ def run_claude_code(workspace: Path, provider: str, model: str) -> dict:
     except subprocess.TimeoutExpired:
         return _failed("Claude Code timed out after 60 minutes.")
     except FileNotFoundError:
-        return _failed(f"Claude Code binary '{config.claude_command}' not found in runtime image.")
+        return _failed(f"Claude Code binary '{config.claude_command}' was not found on this computer. Install Claude Code, or choose another engine under Settings → AI engine.")
     # --output-format json wraps the final message in a result envelope with usage
     try:
         envelope = json.loads(result.stdout)

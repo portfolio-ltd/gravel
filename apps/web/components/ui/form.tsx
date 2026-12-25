@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { Eye, EyeOff } from "lucide-react"
 import { HelpHint } from "@/components/ui/tooltip"
 import type { GlossaryKey } from "@/lib/glossary"
 import { cn } from "@/lib/utils"
@@ -24,6 +25,46 @@ export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttrib
   ({ className, ...props }, ref) => <select ref={ref} className={cn(field, "h-9 pr-8", className)} {...props} />,
 )
 Select.displayName = "Select"
+
+/**
+ * A field for an API key or token: hidden as it is typed, with a button to
+ * show it. `label` names the field for screen readers and the show/hide button.
+ */
+export function SecretInput({ value, onChange, label, placeholder, className, ...props }: {
+  value: string
+  onChange: (value: string) => void
+  label: string
+  placeholder?: string
+  className?: string
+} & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type" | "placeholder" | "className">) {
+  const [show, setShow] = React.useState(false)
+  return (
+    <div className="relative">
+      <Input
+        autoComplete="off"
+        spellCheck={false}
+        autoCapitalize="off"
+        autoCorrect="off"
+        {...props}
+        type={show ? "text" : "password"}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-label={label}
+        className={cn("pr-9 font-mono", className)}
+      />
+      <button
+        type="button"
+        onClick={() => setShow((v) => !v)}
+        aria-label={`${show ? "Hide" : "Show"} ${label}`}
+        aria-pressed={show}
+        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+      >
+        {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+      </button>
+    </div>
+  )
+}
 
 export function Label({ className, ...props }: React.LabelHTMLAttributes<HTMLLabelElement>) {
   return <label className={cn("block text-xs font-medium text-foreground/80", className)} {...props} />

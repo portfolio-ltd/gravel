@@ -53,6 +53,13 @@ async def update(project_id: str, task_id: str, body: TaskUpdate, current_user: 
         await db.refresh(p, ["tasks"])
         await recalculate_progress(db, p)
     await ws_manager.broadcast(project_id, {"type": "task.updated", "task": {"id": task.id, "status": task.status.value}})
+    from models.task import TaskStatus
+    from services import agent as agent_svc
+    if body.status == TaskStatus.done:
+        # Finishing a task by hand can release the ones that waited on it: with an API
+        # key as the engine nothing else would start them
+        await db.commit()
+        agent_svc.schedule_drain(project_id, current_user.id)
     return task
 
 
@@ -63,6 +70,8 @@ async def delete(project_id: str, task_id: str, current_user: CurrentUser, org: 
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
     await delete_task(db, task)
+    await db.flush()
+    await ws_manager.broadcast(project_id, {"type": "task.deleted", "task": {"id": task_id}})
 
 
 @router.post("/reorder", status_code=204)

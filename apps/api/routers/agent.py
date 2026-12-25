@@ -1,19 +1,19 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dependencies import DB, CurrentOrg, CurrentUser, get_current_runtime, get_db
 from models.code_graph import CodeGraphStatus
 from models.engineer import Engineer, EngineerRuntime
 from models.task import Task, TaskPriority, TaskStatus, TaskType
-from models.task_run import TaskComment
+from models.task_run import TaskComment, TaskRun
 from schemas.task_run import PollResponse
 from services import agent as agent_svc
 from services import code_graph, orchestrator, runners, sdlc, subagents, task_graph
 from services import harness as harness_svc
 from services.llm import provider_for_model, resolve_model
-from services.parser import parse_prd
+from services.parser import PRDParseError, parse_prd
 from services.projects import get_project
 from services.sdlc import merge_ai_criteria
 
@@ -22,7 +22,7 @@ router = APIRouter(prefix="/agent", tags=["agent"])
 
 @router.post("/poll-next-task", response_model=PollResponse)
 async def poll_next_task(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     runtime: EngineerRuntime = Depends(get_current_runtime),
 ):
     """Engineer runtimes claim their next unit of work here."""
@@ -92,7 +92,6 @@ async def poll_next_task(
 class ParseRequest(BaseModel):
     project_id: str
     model: str | None = None
-    api_key: str | None = None  # optional override; normally read from user record
 
 
 class ParseResponse(BaseModel):
@@ -110,38 +109,48 @@ async def parse_prd_endpoint(body: ParseRequest, current_user: CurrentUser, org:
     keys = await runners.llm_keys(db, current_user)
     model = body.model or p.default_model
 
-    raw_tasks, usage = await parse_prd(p.prd_file_path, model, keys)
-    if usage:
-        from services.token_usage import record_usage
-        await record_usage(
-            db, model=usage.model, tokens_in=usage.tokens_in, tokens_out=usage.tokens_out,
-            user_id=current_user.id, organization_id=org.id,
-        )
-
-    # Persist extracted tasks (clear existing pending tasks first)
-    from sqlalchemy import delete
-    await db.execute(
-        delete(Task).where(Task.project_id == body.project_id, Task.status == TaskStatus.pending)
+    try:
+        raw_tasks, usage = await parse_prd(p.prd_file_path, model, keys)
+    except PRDParseError as exc:
+        # Nothing is replaced when no task list came out
+        raise HTTPException(status_code=exc.status, detail=str(exc))
+    from services.token_usage import record_usage
+    await record_usage(
+        db, model=usage.model, tokens_in=usage.tokens_in, tokens_out=usage.tokens_out,
+        user_id=current_user.id, organization_id=org.id,
     )
+
+    # The new list replaces tasks nobody has started. A task with a run (even one
+    # still on its first stage, where its status is also "pending") is kept.
+    from services.tasks import delete_task
+    started = select(TaskRun.task_id).where(TaskRun.task_id == Task.id).exists()
+    untouched = (await db.execute(select(Task).where(
+        Task.project_id == body.project_id, Task.status == TaskStatus.pending,
+        Task.workflow_stage_id.is_(None), ~started,
+    ))).scalars().all()
+    for old in untouched:
+        await delete_task(db, old)
+    await db.flush()
+    kept = (await db.execute(select(func.count()).select_from(Task).where(Task.project_id == body.project_id))).scalar_one()
     created: list[Task] = []
     for i, t in enumerate(raw_tasks):
         try:
-            priority = TaskPriority(t.get("priority", "medium"))
+            priority = TaskPriority(t.get("priority") or "medium")
         except ValueError:
             priority = TaskPriority.medium
         try:
-            task_type = TaskType(t.get("type", "feature"))
+            task_type = TaskType(t.get("type") or "feature")
         except ValueError:
             task_type = TaskType.feature
 
         criteria = [str(c) for c in (t.get("acceptance_criteria") or []) if str(c).strip()]
         task = Task(
             project_id=body.project_id,
-            title=t.get("title", "Untitled")[:300],
-            description=t.get("description", ""),
+            title=str(t["title"]).strip()[:300],
+            description=str(t.get("description") or ""),
             priority=priority,
             type=task_type,
-            position=i,
+            position=kept + i,
             acceptance_criteria=merge_ai_criteria(None, criteria) if criteria else None,
         )
         db.add(task)

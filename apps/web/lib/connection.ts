@@ -11,6 +11,15 @@ declare global {
   }
 }
 
+/**
+ * True inside the desktop app's window (the shell sets `window.gravel`), false in a plain
+ * browser during development. The window has no JavaScript confirm panel, cancels
+ * `<a download>` and returns null from `window.open`, so those paths branch on this.
+ */
+export function isDesktop(): boolean {
+  return typeof window !== "undefined" && !!window.gravel
+}
+
 /** The desktop app serves this UI from the API itself, so the page's own origin is the API. */
 export function apiBase(): string {
   if (typeof window === "undefined") return process.env.NEXT_PUBLIC_API_URL ?? ""

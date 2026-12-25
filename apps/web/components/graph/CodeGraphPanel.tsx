@@ -8,6 +8,7 @@ import { EmptyState, SectionCard } from "@/components/ui/page"
 import Markdown from "@/components/Markdown"
 import GraphView, { type GraphEdge, type GraphNode } from "@/components/graph/GraphView"
 import { useBuildCodeGraph, useCodeGraph } from "@/hooks/useCodeGraph"
+import { errorText } from "@/lib/labels"
 import { formatRelativeTime } from "@/lib/utils"
 import type { CodeGraphData, Project } from "@/types"
 
@@ -88,7 +89,7 @@ export default function CodeGraphPanel({ project }: { project: Project }) {
       await build.mutateAsync()
       toast.success("Mapping the repository — this takes a minute for large repos")
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not start mapping")
+      toast.error(errorText(e, "Could not start mapping"))
     }
   }
 
