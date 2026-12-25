@@ -28,7 +28,7 @@ export interface Preferences {
   font: FontChoice
   navLayout: NavLayout
   sidebarCollapsed: boolean
-  /** Sidebar "More" section (Board, Workflows, Engineers…) is open */
+  /** Sidebar "More" section (Board, PRDs, Workflows) is open */
   navMore: boolean
   /** Where AI work runs: "machine" = the AI CLI on this computer, through the built-in runner.
    *  The API reads this (services/local_runner.py). null = in the app, with your API key. */
