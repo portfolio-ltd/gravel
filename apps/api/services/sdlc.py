@@ -5,8 +5,10 @@ instructions, decides which documents the stage produces, and decides how the
 stage's result is interpreted (e.g. a review that requests changes sends the
 task back for rework). The principles every role follows:
 
-  * Nothing is invented. A gap becomes an open question with an owner, not a
-    confident guess.
+  * The person is asked little. What only they can know, and what would be
+    costly to guess wrong, becomes a question (three at most in a run, never
+    one that was answered before). Everything else the engineer decides and
+    writes down as an assumption the person can correct at the gate.
   * Plans precede code, and code is checked against the plan.
   * Project knowledge (decision records, patterns, glossary, runbooks,
     conventions) grounds every run; runs may propose new knowledge, humans
@@ -54,6 +56,58 @@ _GROUNDING = (
     "(at most three per run; most runs propose none)."
 )
 
+# How many questions of one run may hold a task up. More than this is a sign the
+# engineer is asking instead of deciding: the rest are recorded but wait for nobody.
+MAX_BLOCKING_QUESTIONS_PER_RUN = 3
+
+QUESTION_MODES = ("few", "none")
+
+_QUESTIONS_FEW = (
+    "## Deciding and asking\n\n"
+    "Decide what you can and keep the work moving. Read .gravel/QUESTIONS.md first: whatever was "
+    "answered or set aside there is decided, however it was worded. Never ask it again, never ask "
+    "for it to be confirmed, and never ask what the task, the comments, the repository or an "
+    "earlier document already tells you.\n\n"
+    "Ask a question only when all of this holds: only the person can know the answer, no "
+    "conventional choice exists, and guessing wrong would cost real rework or cannot be undone "
+    "(money, data, accounts, a public name, a legal commitment). At most "
+    f"{MAX_BLOCKING_QUESTIONS_PER_RUN} questions in one run, the one that matters most first; "
+    "most runs ask none.\n\n"
+    "Everything else you decide yourself. Take the conventional choice and record it under an "
+    "\"Assumptions\" heading in the document you write, or in your summary when you write no "
+    "document: one line each, what you assumed and why. The person reads those at the gate and "
+    "corrects them with a comment.\n\n"
+    "When the task fixes or adjusts something that already exists, treat it as a fix and not as a "
+    "new specification: find the cause in the code, keep every document to what the fix needs, "
+    "and ask nothing unless the problem cannot be found or reproduced."
+)
+
+_QUESTIONS_NONE = (
+    "## Deciding\n\n"
+    "The person has asked not to be questioned. Do not return open questions. Decide everything "
+    "yourself from the task, the comments, .gravel/QUESTIONS.md, the repository and the earlier "
+    "documents, taking the conventional choice where nothing says otherwise. Record every decision "
+    "that was yours under an \"Assumptions\" heading in the document you write, or in your summary "
+    "when you write no document: one line each, what you assumed and why. Report needs_human_input "
+    "only when the work cannot go on at all (a missing credential, account or access) and say "
+    "exactly what is missing.\n\n"
+    "When the task fixes or adjusts something that already exists, treat it as a fix and not as a "
+    "new specification: find the cause in the code and keep every document to what the fix needs."
+)
+
+
+def question_rule(mode: str = "few") -> str:
+    return _QUESTIONS_NONE if mode == "none" else _QUESTIONS_FEW
+
+
+async def question_mode(db: AsyncSession, project: Project) -> str:
+    """How much the person wants to be asked (Settings → Engineers): "few" unless they chose "none"."""
+    from models.user import User
+    owner = await db.get(User, project.owner_id) if project.owner_id else None
+    chosen = ((owner.preferences or {}) if owner else {}).get("questions")
+    return chosen if chosen in QUESTION_MODES else "few"
+
+
 STAGE_ROLES: dict[str, dict] = {
     "analyze": {
         "label": "Analyze request",
@@ -73,10 +127,11 @@ STAGE_ROLES: dict[str, dict] = {
             "plus at least one failure or edge case? List the missing ones in "
             "Given/When/Then-friendly wording.\n\n"
             "Keep the analysis document short — a reader should finish it in a minute. "
-            "Only propose acceptance criteria you can derive from the description, "
-            "designs, or project knowledge. Every unknown becomes an open question with "
-            "a suggested owner (a role or a name), never an assumption. When a question "
-            "is a choice between alternatives, list them as its options."
+            "Propose acceptance criteria you can derive from the description, designs, "
+            "project knowledge, or the conventional behaviour of this kind of feature. "
+            "Close each gap you find yourself where a sensible default exists and list "
+            "it under Assumptions; see \"Deciding and asking\" below for the few gaps "
+            "that are worth a question."
         ),
     },
     "refine": {
@@ -94,12 +149,14 @@ STAGE_ROLES: dict[str, dict] = {
             "Prose, sized to the feature.\n"
             "2. Decisions — one line per resolved question: the question, the decision, "
             "and where it came from (which comment or answer, by whom).\n"
-            "3. Still open — every question nobody has answered, with its owner.\n\n"
-            "Resolve an open question only when a comment or answer makes a direct, "
-            "specific statement about it; the latest statement wins. Report those in "
-            "resolved_questions with the answer and its source. Never fill a gap with "
-            "plausible prose — an unanswered question stays open. Return the complete, "
-            "updated acceptance criteria list."
+            "3. Assumptions — one line per choice you made yourself: what you assumed "
+            "and why. Keep them apart from the decisions so the person can tell which "
+            "is which.\n\n"
+            "Resolve an open question when a comment or answer speaks to it, also in "
+            "other words; the latest statement wins. Report those in resolved_questions "
+            "with the answer and its source. A question nobody answered that has a "
+            "conventional answer becomes an assumption: resolve it with that answer and "
+            "say it is assumed. Return the complete, updated acceptance criteria list."
         ),
     },
     "plan": {
@@ -125,9 +182,9 @@ STAGE_ROLES: dict[str, dict] = {
             "5. Out of scope — what this task deliberately does not do, and why.\n\n"
             "Also produce a scenarios document: a Gherkin feature with at least one "
             "scenario per acceptance criterion, plus the notable edge cases.\n\n"
-            "Anything you cannot decide from the material available is an open question "
-            "with an owner, and with options when it is a choice between alternatives. "
-            "The plan cannot be approved while blocking questions remain."
+            "Technical choices are yours to make: choose, and say why under Changes or "
+            "Assumptions. The plan cannot be approved while blocking questions remain, "
+            "so raise one only under the rule in \"Deciding and asking\" below."
         ),
     },
     "build": {
@@ -137,7 +194,9 @@ STAGE_ROLES: dict[str, dict] = {
         "pushes_code": True,
         "effort": "high",
         "instructions": (
-            "Implement the approved plan (.gravel/docs/PLAN.md) on the task branch.\n\n"
+            "Implement the approved plan (.gravel/docs/PLAN.md) on the task branch. When "
+            "the workflow has no plan stage, the task itself is the plan: read the code, "
+            "find what has to change, and say in your summary what you changed and why.\n\n"
             "Work through the plan section by section: change the code, add or update "
             "tests next to each change, and run the project's lint, type-check and test "
             "commands before moving on. Apply the patterns and honour the decisions the "
@@ -218,12 +277,13 @@ def role_of(stage) -> dict:
     return STAGE_ROLES.get(getattr(stage, "role", None) or "custom", STAGE_ROLES["custom"])
 
 
-def stage_instructions(stage) -> str:
-    """Stage instructions = user text, else the role's defaults; always grounded."""
+def stage_instructions(stage, questions: str = "few") -> str:
+    """Stage instructions = user text, else the role's defaults; always grounded,
+    and always with the rule for when to ask the person (`questions`: "few" | "none")."""
     role = role_of(stage)
     body = (stage.stage_instructions or "").strip() or role["instructions"] \
         or f"Complete the '{stage.name}' stage for this task."
-    return f"{body}\n\n{_GROUNDING}"
+    return f"{body}\n\n{_GROUNDING}\n\n{question_rule(questions)}"
 
 
 # ── Workflow templates ───────────────────────────────────────────────────────
@@ -293,6 +353,21 @@ WORKFLOW_TEMPLATES: dict[str, dict] = {
                   "Every test passes, including new tests that cover each acceptance criterion.", max_iterations=5),
             _loop("Review loop", "Build", "Review",
                   "The reviewer approves: the change meets every acceptance criterion and has no blocking findings."),
+        ],
+    },
+    "fix-and-verify": {
+        "name": "Fix and verify",
+        "description": "For fixes and small changes to something that already works: no spec and no plan to "
+                       "approve. An engineer makes the change, the tests run until they are green (at most "
+                       "5 passes), then you look at the result.",
+        "recommended": False,
+        "stages": [
+            _stage("Build", "build"),
+            _stage("Test", "verify", approval=True),
+        ],
+        "loops": [
+            _loop("Green loop", "Build", "Test",
+                  "Every test passes, including a test that covers what this task changes.", max_iterations=5),
         ],
     },
     "classic": {
@@ -426,11 +501,13 @@ Long documents may instead be written as files: `.gravel/output/<kind>.md`
 field except `outcome` and `summary` may be empty. `verdict` matters only for
 review and verify stages. Never commit anything under `.gravel/`.
 
-Give an open question `options` when it is a choice between alternatives: two
-to four short, distinct answers a person can pick with one click, each a
-complete decision ("On-device only", not "Option A"). Put the one you would
-recommend first and say why in the question. Leave `options` empty when the
-answer is a fact only the owner knows (a name, a date, a number).
+`open_questions` is usually empty: STAGE_INSTRUCTIONS.md says when a question
+is worth asking, and never one that QUESTIONS.md already answers. When you do
+ask and it is a choice between alternatives, give `options`: two to four short,
+distinct answers a person can pick with one click, each a complete decision
+("On-device only", not "Option A"). Put the one you would recommend first and
+say why in the question. Leave `options` empty when the answer is a fact only
+the owner knows (a name, a date, a number).
 """
 
 
@@ -598,6 +675,10 @@ async def apply_artifacts(db: AsyncSession, task: Task, project: Project, artifa
 
     questions = list((await db.execute(select(OpenQuestion).where(OpenQuestion.task_id == task.id))).scalars())
     known = {_norm(q.question): q for q in questions}
+    # A run may hold the task up with a few questions only; with questions switched
+    # off, with none. What goes past that is kept for the record and waits for nobody.
+    may_block = 0 if await question_mode(db, project) == "none" else MAX_BLOCKING_QUESTIONS_PER_RUN
+    asked = 0
     for q in artifacts.open_questions:
         text = str(q.get("question") or "").strip()
         if not text:
@@ -609,9 +690,11 @@ async def apply_artifacts(db: AsyncSession, task: Task, project: Project, artifa
             if options and not existing.options and existing.status == QuestionStatus.open:
                 existing.options = options
             continue
+        asked += 1
         question = OpenQuestion(
             id=new_uuid(), task_id=task.id, question=text[:4000],
             owner=(str(q.get("owner") or "").strip() or None), options=options,
+            blocking=asked <= may_block,
             author_type=CommentAuthorType.ai, source_run_id=run_id,
         )
         known[_norm(text)] = question

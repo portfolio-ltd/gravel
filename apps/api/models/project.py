@@ -38,6 +38,18 @@ class Project(BaseModel):
     has_runs = False
 
     @property
+    def done_percent(self) -> int:
+        """Share of the tasks that are done, 0 to 100, counted from the tasks
+        when they are loaded. The stored `progress` is only rewritten when a
+        task changes status, so it goes stale when tasks are added or deleted."""
+        if "tasks" in sa_inspect(self).unloaded:
+            return self.progress
+        tasks = list(self.tasks)
+        if not tasks:
+            return 0
+        return int(sum(1 for t in tasks if t.status.value == "done") / len(tasks) * 100)
+
+    @property
     def state(self) -> str:
         """Where the project stands, read off its tasks: empty (no tasks), ready
         (none started), active, or done (every task finished). Nothing is stored."""

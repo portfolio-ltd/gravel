@@ -26,6 +26,7 @@ import QuestionsPanel from "@/components/sdlc/QuestionsPanel"
 import DocumentsPanel from "@/components/sdlc/DocumentsPanel"
 import ActivityPanel from "@/components/sdlc/ActivityPanel"
 import DiscussionPanel from "@/components/sdlc/DiscussionPanel"
+import Link from "next/link"
 import LinksPanel from "@/components/LinksPanel"
 import { useLinks } from "@/hooks/useLinks"
 import { isGated, issueRef, PRIORITY_TONE } from "@/components/sdlc/meta"
@@ -205,7 +206,12 @@ export default function TaskDetailPanel({ task: initialTask, onClose }: Props) {
         <header className="border-b px-5 pb-3 pt-4">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
-              {project && <p className="mb-1 truncate text-[11px] font-medium text-muted-foreground">{project.name}</p>}
+              {project && (
+                <Link href={`/projects?project=${project.id}`} onClick={onClose} title="Open this project"
+                  className="mb-1 block w-fit max-w-full truncate text-[11px] font-medium text-muted-foreground hover:text-foreground hover:underline">
+                  {project.name}
+                </Link>
+              )}
               {titleDraft === null ? (
                 <div className="group flex items-start gap-1">
                   <h2 id="task-panel-title" className="min-w-0 break-words text-base font-semibold leading-snug">{task.title}</h2>
@@ -242,7 +248,9 @@ export default function TaskDetailPanel({ task: initialTask, onClose }: Props) {
             <span className={cn("rounded-full px-2 py-0.5 font-medium capitalize", PRIORITY_TONE[task.priority])}>{task.priority}</span>
             <span className="rounded-full bg-muted px-2 py-0.5 font-medium capitalize text-muted-foreground">{task.type}</span>
             {task.rework_count > 0 && (
-              <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-700">rework ×{task.rework_count}</span>
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-700" title="How often a check sent this task back to be built again">
+                sent back {task.rework_count === 1 ? "once" : `${task.rework_count} times`}
+              </span>
             )}
             {task.branch_name && (
               <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px]">

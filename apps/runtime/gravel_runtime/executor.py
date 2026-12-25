@@ -24,9 +24,10 @@ Read .gravel/TASK.md, .gravel/STAGE_INSTRUCTIONS.md, .gravel/COMMENTS.md, .grave
 .gravel/QUESTIONS.md and .gravel/KNOWLEDGE.md, plus .gravel/CODE_MAP.md (a map of the repository),
 .gravel/LINKS.md (designs, tickets and external specs), .gravel/SUBAGENTS.md (subagents you can delegate to)
 and .gravel/HARNESS.md (the limits this run works under) when present, and any earlier stage documents
-under .gravel/docs/. Then do the work STAGE_INSTRUCTIONS.md describes. Never invent requirements: anything you cannot
-decide from this material is an open question with an owner. When it is a choice between alternatives,
-give the question two to four short answer options (see OUTPUT_CONTRACT.md).
+under .gravel/docs/. Then do the work STAGE_INSTRUCTIONS.md describes. Decide what you can and record each choice
+that was yours as an assumption; STAGE_INSTRUCTIONS.md says when a question to the person is worth asking, and
+a question QUESTIONS.md already answers is never asked again. When you do ask and it is a choice between
+alternatives, give the question two to four short answer options (see OUTPUT_CONTRACT.md).
 
 Report your result exactly as .gravel/OUTPUT_CONTRACT.md describes: write .gravel/output/result.json
 and end your final message with the same JSON object. Never commit files under .gravel/.

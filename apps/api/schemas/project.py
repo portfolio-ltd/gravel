@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import AliasChoices, BaseModel, Field
 
 from config import settings
 from schemas.changelog import ChangelogOut
@@ -61,7 +61,8 @@ class ProjectOut(BaseModel):
     name: str
     # empty | ready | active | done, read off the tasks (models/project.py)
     state: str = "empty"
-    progress: int
+    # Counted from the tasks when they are loaded (models/project.py: done_percent)
+    progress: int = Field(validation_alias=AliasChoices("done_percent", "progress"))
     owner_id: str
     default_model: str
     repo_url: str | None = None

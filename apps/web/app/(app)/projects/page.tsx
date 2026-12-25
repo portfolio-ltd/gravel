@@ -56,20 +56,26 @@ function WorkflowSettings({ project }: { project: Project }) {
   const updateProject = useUpdateProject(project.id)
   const { data: workflows } = useWorkflows()
   const attached = workflows?.find((w) => w.id === project.workflow_id)
+  const confirm = useConfirm()
 
   async function handleChange(value: string) {
+    if (project.state === "active" && !(await confirm({
+      title: "Change the workflow?",
+      description: "Tasks that have started and are not done begin again at the first stage of the new workflow. Their documents, answers, comments and code stay. Finished tasks are not touched.",
+      confirmLabel: "Change workflow",
+    }))) return
     try {
       await updateProject.mutateAsync({ workflow_id: value || null })
-      toast.success(value ? "Workflow attached" : "Workflow detached — default pipeline")
+      toast.success(value ? "Workflow changed" : "Workflow removed. Tasks use the default pipeline")
     } catch (e) {
-      toast.error(errorText(e, "Failed to change workflow"))
+      toast.error(errorText(e, "Could not change the workflow"))
     }
   }
 
   return (
     <SectionCard
       title={<span className="inline-flex items-center gap-2"><GitBranch className="h-4 w-4 text-muted-foreground" /> Workflow</span>}
-      description="Changing it is blocked while tasks are mid-workflow."
+      description="The stages every task of this project goes through. You can change it at any time an engineer is not working: for fixes to something that already works, pick a short one such as Fix and verify."
       actions={<Link href="/workflows" className="text-xs font-medium text-primary hover:underline">Manage</Link>}
     >
       <Select value={project.workflow_id ?? ""} onChange={(e) => handleChange(e.target.value)} disabled={updateProject.isPending} aria-label="Workflow">
@@ -101,7 +107,7 @@ function RepoSettings({ project }: { project: Project }) {
   return (
     <SectionCard
       title={<span className="inline-flex items-center gap-2"><GitBranch className="h-4 w-4 text-muted-foreground" /> Code repository</span>}
-      description="A GitHub repository or a folder on this computer. Engineers work in their own copy on a task branch: on GitHub they open a pull request, in a folder the branch lands there for you to review. Saving maps the code on the Code tab."
+      description="A GitHub repository or a folder on this computer. Engineers work in their own copy on a task branch: on GitHub they open a pull request, in a folder the branch is merged into the default branch when the task is done, so the folder always holds the finished work. Saving maps the code on the Code tab."
     >
       <div className="grid gap-3 sm:grid-cols-[1fr_140px]">
         <Field label="Repository or folder">

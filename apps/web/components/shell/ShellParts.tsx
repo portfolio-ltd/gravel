@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { ArrowUpCircle, ChevronRight, ChevronsUpDown, Compass, Folder, Key, Laptop, ListChecks, Moon, Palette, Search, Sun, Zap } from "lucide-react"
+import { ArrowUpCircle, ChevronsUpDown, Compass, Folder, Key, Laptop, ListChecks, Moon, Palette, Search, Sun, Zap } from "lucide-react"
 import { useAuth } from "@/contexts/AuthContext"
 import { usePreferences } from "@/contexts/PreferencesContext"
 import { useProjects } from "@/hooks/useProjects"
@@ -14,7 +14,7 @@ import { Tooltip } from "@/components/ui/tooltip"
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown"
-import { NAV, isItemActive, isMorePage, type NavItem } from "@/lib/nav"
+import { NAV, isItemActive, type NavItem } from "@/lib/nav"
 import { RECENT_EVENT, orderRecent, readRecentIds } from "@/lib/recentProjects"
 import { cn, getInitials } from "@/lib/utils"
 
@@ -30,11 +30,13 @@ export function BrandMark({ collapsed = false }: { collapsed?: boolean }) {
   )
 }
 
-export function SearchButton({ onClick, collapsed = false, className }: { onClick: () => void; collapsed?: boolean; className?: string }) {
+/** The search box. Clicking it hands over where it is, so the search can open in its place. */
+export function SearchButton({ onClick, collapsed = false, className }: { onClick: (box: DOMRect) => void; collapsed?: boolean; className?: string }) {
   return (
     <Tooltip content={collapsed ? "Search pages, projects and actions (⌘K)" : undefined} side="right">
     <button
-      onClick={onClick}
+      type="button"
+      onClick={(e) => onClick(e.currentTarget.getBoundingClientRect())}
       aria-label="Search (⌘K)"
       className={cn(
         "flex h-8 items-center gap-2 rounded-lg border bg-background/60 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
@@ -131,10 +133,6 @@ export function RecentProjects({ onNavigate }: { onNavigate?: () => void }) {
 export function NavGroups({ collapsed, attentionCount, onNavigate }: {
   collapsed?: boolean; attentionCount: number; onNavigate?: () => void
 }) {
-  const pathname = usePathname()
-  const { prefs, update } = usePreferences()
-  // "More" stays open while you're on one of its pages, so the current page is always visible
-  const moreOpen = prefs.navMore || isMorePage(pathname)
   const renderGroup = (group: (typeof NAV)[number]) => {
     const items = group.items
     if (!items.length) return null
@@ -160,25 +158,8 @@ export function NavGroups({ collapsed, attentionCount, onNavigate }: {
   }
   return (
     <nav className="space-y-4">
-      {NAV.filter((g) => !g.more).map(renderGroup)}
+      {NAV.map(renderGroup)}
       {!collapsed && <RecentProjects onNavigate={onNavigate} />}
-      <div className={cn(collapsed && "flex flex-col items-center")}>
-        <Tooltip side="right" content={moreOpen ? "Hide the advanced pages" : "Board, PRDs and workflows"}>
-          <button
-            type="button"
-            onClick={() => update({ navMore: !moreOpen })}
-            aria-expanded={moreOpen}
-            className={cn(
-              "flex items-center gap-2.5 rounded-lg text-sm font-medium text-sidebar-foreground/75 transition-colors hover:bg-accent hover:text-foreground",
-              collapsed ? "h-9 w-9 justify-center" : "h-8 w-full px-2.5",
-            )}
-          >
-            <ChevronRight className={cn("h-4 w-4 shrink-0 transition-transform", moreOpen && "rotate-90")} />
-            {!collapsed && <span>More</span>}
-          </button>
-        </Tooltip>
-      </div>
-      {moreOpen && NAV.filter((g) => g.more).map(renderGroup)}
     </nav>
   )
 }

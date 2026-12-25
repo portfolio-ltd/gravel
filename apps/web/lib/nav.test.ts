@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { ALL_PAGES, NAV, SECTIONS, isItemActive, isMorePage, pageFor, sectionFor } from "./nav"
+import { ALL_PAGES, NAV, SECTIONS, isItemActive, pageFor, sectionFor } from "./nav"
 
 const sidebar = NAV.flatMap((group) => group.items)
 
 describe("navigation", () => {
-  it("keeps the sidebar short: four entries, three more behind More", () => {
-    expect(NAV.filter((g) => !g.more).flatMap((g) => g.items).map((i) => i.label)).toEqual(["Home", "Projects", "Knowledge", "Settings"])
-    expect(NAV.filter((g) => g.more).flatMap((g) => g.items).map((i) => i.label)).toEqual(["Board", "PRDs", "Workflows"])
+  it("keeps the sidebar short and shows every entry: seven, none hidden", () => {
+    expect(NAV.flatMap((g) => g.items).map((i) => i.label)).toEqual(["Home", "Projects", "Board", "PRDs", "Workflows", "Knowledge", "Settings"])
   })
 
   it("lists every page once for search, and every page is reachable from a sidebar entry", () => {
@@ -25,8 +24,6 @@ describe("navigation", () => {
     expect(entry("/engineers")).toBe("Settings")
     expect(entry("/integrations")).toBe("Settings")
     expect(entry("/attention")).toBe("Home")
-    expect(isMorePage("/harnesses")).toBe(true)
-    expect(isMorePage("/engineers")).toBe(false)
   })
 
   it("shows a section's tabs on its own pages only", () => {

@@ -11,9 +11,19 @@ import { useProjects } from "@/hooks/useProjects"
 import { ACCENT_PRESETS } from "@/lib/theme"
 import { ALL_PAGES } from "@/lib/nav"
 import { projectStateMeta } from "@/lib/labels"
+import type { PaletteAnchor } from "@/lib/palette"
+import { cn } from "@/lib/utils"
 
-/** Global ⌘K / Ctrl+K palette: jump anywhere, switch theme and layout. */
-export default function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+/**
+ * Search and commands: jump anywhere, switch theme and layout. Opened from the
+ * search box it drops down in the box's place (`anchor`); with ⌘K / Ctrl+K it
+ * opens in the middle of the window.
+ */
+export default function CommandPalette({ open, onOpenChange, anchor = null }: {
+  open: boolean
+  onOpenChange: (v: boolean) => void
+  anchor?: PaletteAnchor | null
+}) {
   const router = useRouter()
   const { prefs, update } = usePreferences()
   const { data: projects } = useProjects()
@@ -31,6 +41,15 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
   }, [open, onOpenChange])
 
   useEffect(() => { if (!open) setSearch("") }, [open])
+
+  // The dialog is rendered outside this tree, so its place travels as CSS variables
+  useEffect(() => {
+    if (!anchor) return
+    const root = document.documentElement.style
+    root.setProperty("--palette-left", `${anchor.left}px`)
+    root.setProperty("--palette-top", `${anchor.top}px`)
+    root.setProperty("--palette-width", `${anchor.width}px`)
+  }, [anchor])
 
   function run(action: () => void) {
     onOpenChange(false)
@@ -50,8 +69,12 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
       open={open}
       onOpenChange={onOpenChange}
       label="Command palette"
-      overlayClassName="fixed inset-0 z-[60] bg-black/50 backdrop-blur-sm animate-fade-in"
-      contentClassName="fixed left-1/2 top-[14vh] z-[61] w-[min(640px,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-2xl animate-slide-in"
+      overlayClassName={anchor
+        ? "fixed inset-0 z-[60] bg-black/20 animate-fade-in"
+        : "fixed inset-0 z-[60] bg-black/50 backdrop-blur-sm animate-fade-in"}
+      contentClassName={anchor
+        ? "fixed left-[var(--palette-left)] top-[var(--palette-top)] z-[61] w-[var(--palette-width)] overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-2xl animate-fade-in"
+        : "fixed left-1/2 top-[14vh] z-[61] w-[min(640px,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-2xl animate-slide-in"}
     >
       <div className="flex items-center gap-2 border-b px-3.5">
         <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -59,7 +82,7 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
           value={search}
           onValueChange={setSearch}
           placeholder="Search pages, projects and actions…"
-          className="h-12 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+          className={cn("w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground", anchor ? "h-10" : "h-12")}
         />
         <span className="kbd">esc</span>
       </div>

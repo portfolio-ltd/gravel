@@ -19,9 +19,10 @@ machine, in one data folder.
 
 - **Ask for work in a sentence.** Gravel turns it into a task and takes it
   through Analyze → Refine spec → Plan → Build → Review → Verify.
-- **Agents ask instead of guessing.** Anything the agent cannot decide becomes
-  an open question with a suggested owner. Blocking questions hold the plan
-  until you answer.
+- **Agents decide, and ask only what matters.** An agent writes down what it
+  assumed where you approve it, and asks only what only you can know: three
+  questions a run at most, never the same one twice. You can switch questions
+  off.
 - **Code is checked against the plan.** Review compares the change with the
   plan, your recorded decisions and the acceptance criteria. If it falls short,
   the task goes back to Build, up to a limit you set.

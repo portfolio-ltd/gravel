@@ -5,7 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dependencies import DB, CurrentOrg, CurrentUser, get_current_runtime, get_db
 from models.code_graph import CodeGraphStatus
 from models.engineer import Engineer, EngineerRuntime
-from models.task_run import TaskComment
+from models.task import Task
+from models.task_run import TaskComment, TaskRun
 from schemas.task_run import PollResponse
 from services import agent as agent_svc
 from services import code_graph, orchestrator, sdlc, subagents
@@ -31,6 +32,16 @@ async def poll_next_task(
         return PollResponse()
 
     run, task, project = claimed
+    if not project.repo_url:
+        # A new project without code gets its own folder, so the work has a place to stay.
+        # Not one that engineers worked on before: its code already lives somewhere they chose.
+        from services.projects import give_folder
+        earlier = (await db.execute(
+            select(TaskRun.id).join(Task, Task.id == TaskRun.task_id)
+            .where(Task.project_id == project.id, TaskRun.id != run.id, TaskRun.claimed_at.isnot(None)).limit(1)
+        )).first()
+        if earlier is None:
+            await give_folder(db, project)
     comments = list((await db.execute(
         select(TaskComment).where(TaskComment.task_id == task.id).order_by(TaskComment.created_at)
     )).scalars())
@@ -55,7 +66,8 @@ async def poll_next_task(
             )
 
     bundle = orchestrator.build_task_bundle(
-        task, project, engineer, comments, run.phase, stage=stage, stage_position=stage_position
+        task, project, engineer, comments, run.phase, stage=stage, stage_position=stage_position,
+        questions=await sdlc.question_mode(db, project),
     )
     bundle.update(await sdlc.bundle_files(db, task, project))
     loop_md = await orchestrator.loop_brief(db, run)
@@ -107,6 +119,6 @@ async def agent_status(project_id: str, current_user: CurrentUser, org: CurrentO
     active_task = next((t for t in p.tasks if t.status.value == "in_progress"), None)
     return {
         "running": running,
-        "progress": p.progress,
+        "progress": p.done_percent,
         "active_task": {"id": active_task.id, "title": active_task.title} if active_task else None,
     }

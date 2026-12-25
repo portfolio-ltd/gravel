@@ -138,8 +138,7 @@ async def update_project(db: AsyncSession, project: Project, data: ProjectUpdate
         project.default_model = data.default_model
     if "workflow_id" in data.model_fields_set and data.workflow_id != project.workflow_id:
         await _check_workflow(db, data.workflow_id, project.organization_id)
-        await _guard_workflow_swap(db, project)
-        project.workflow_id = data.workflow_id
+        await _change_workflow(db, project, data.workflow_id)
     if "issues_repo" in data.model_fields_set:
         project.issues_repo = _issues_repo(data.issues_repo)
     if data.post_issue_comments is not None:
@@ -148,23 +147,97 @@ async def update_project(db: AsyncSession, project: Project, data: ProjectUpdate
     return project
 
 
-async def _guard_workflow_swap(db: AsyncSession, project: Project) -> None:
-    """No mid-flight workflow changes: block while tasks sit on stages."""
-    from sqlalchemy import func
+async def _change_workflow(db: AsyncSession, project: Project, workflow_id: str | None) -> None:
+    """Attach another workflow, also while tasks are part-way through the old one.
+
+    A task that has started and is not done goes back to the first stage of the
+    new workflow: what waited (a queued run, a gate, a question round) is set
+    aside, its documents, answers, comments and code stay. Its open questions
+    stay too, but no longer block. Only a run an engineer
+    is working on right now blocks the change, because its result would arrive
+    for a stage the project no longer has.
+    """
+    from datetime import datetime, timezone
 
     from models.task import Task, TaskStatus
-    in_flight = (await db.execute(
-        select(func.count()).select_from(Task).where(
-            Task.project_id == project.id,
-            Task.workflow_stage_id.isnot(None),
-            Task.status != TaskStatus.done,
+    from models.task_run import TaskRun
+    from services import task_graph
+
+    tasks = await task_graph.project_tasks(db, project.id)
+    runs = list((await db.execute(
+        select(TaskRun).join(Task, Task.id == TaskRun.task_id).where(
+            Task.project_id == project.id, Task.status != TaskStatus.done,
         )
-    )).scalar_one()
-    if in_flight:
+    )).scalars())
+    working = {r.task_id for r in runs if r.outcome is None and r.claimed_at is not None}
+    if working:
+        n = len(working)
         raise HTTPException(
             status_code=409,
-            detail=f"{in_flight} task(s) are mid-workflow — finish or retry them before changing the workflow.",
+            detail=(f"An engineer is working on {n} task{'s' if n != 1 else ''} right now. "
+                    "Change the workflow once they have stopped."),
         )
+
+    started = {r.task_id for r in runs}
+    now = datetime.now(timezone.utc)
+    for run in runs:
+        if run.outcome is None:
+            await db.delete(run)  # queued, never picked up: nothing to keep
+        elif run.approval_required and run.approved_at is None:
+            run.approval_required = False
+            run.blocking_reason = "Set aside: the project's workflow changed before this was decided."
+            run.completed_at = run.completed_at or now
+    await db.flush()
+
+    project.workflow_id = workflow_id
+    restarted = []
+    for task in tasks.values():
+        if task.status == TaskStatus.done or (task.id not in started and not task.workflow_stage_id):
+            continue
+        task.workflow_stage_id = None
+        task.status = TaskStatus.pending
+        restarted.append(task.id)
+    if restarted:
+        # Questions the old workflow was waiting on stay on the task, but hold nothing up any more
+        from sqlalchemy import update
+
+        from models.sdlc import OpenQuestion, QuestionStatus
+        await db.execute(update(OpenQuestion).where(
+            OpenQuestion.task_id.in_(restarted), OpenQuestion.status == QuestionStatus.open,
+        ).values(blocking=False))
+    await db.flush()
+    for task in tasks.values():
+        if task.id in started and task.status == TaskStatus.pending and task_graph.is_ready(task, tasks):
+            await task_graph.queue_task(db, task, project)
+
+
+async def give_folder(db: AsyncSession, project: Project) -> str | None:
+    """A project without code gets a folder of its own when an engineer is about
+    to work on it: a new Git repository under the projects folder (~/Gravel unless
+    PROJECTS_DIR says otherwise). Without one the work would be done in a
+    throwaway checkout and the next task would start from nothing.
+
+    Returns the folder, or None when it could not be made (the run goes on as before).
+    """
+    import logging
+
+    from config import settings
+    from models.changelog import ChangelogEntry, ChangelogType
+    from services import local_repo
+
+    if project.repo_url:
+        return project.repo_url
+    parent = settings.PROJECTS_DIR or "~/Gravel"
+    try:
+        folder = await asyncio.to_thread(local_repo.create, parent, project.name)
+    except ValueError as exc:
+        logging.getLogger(__name__).warning("No folder for project %s: %s", project.id, exc)
+        return None
+    project.repo_url, project.default_branch = folder, "main"
+    db.add(ChangelogEntry(project_id=project.id, type=ChangelogType.added,
+                          message=f"Folder for this project's code: {folder}"))
+    await db.flush()
+    return folder
 
 
 async def delete_project(db: AsyncSession, project: Project) -> None:

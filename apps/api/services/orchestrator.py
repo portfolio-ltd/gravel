@@ -413,7 +413,8 @@ async def claim_next_run(
 def build_task_bundle(task: Task, project: Project, engineer: Engineer | None,
                       comments: list[TaskComment], phase: TaskRunPhase,
                       stage: WorkflowStage | None = None,
-                      stage_position: tuple[int, int] | None = None) -> dict[str, str]:
+                      stage_position: tuple[int, int] | None = None,
+                      questions: str = "few") -> dict[str, str]:
     """The file set a runtime writes into its workspace before executing."""
     open_questions = "\n".join(
         f"- {c.body}" for c in comments if c.action_flag
@@ -434,17 +435,21 @@ def build_task_bundle(task: Task, project: Project, engineer: Engineer | None,
         "PROJECT_CONTEXT.md": (
             f"# Project: {project.name}\n\n"
             f"- Repository: {project.repo_url or 'not configured'}\n"
-            f"- Default branch: {project.default_branch}\n"
+            + ("- Work inside the checkout you are started in and nowhere else on this computer: what you "
+               "change there is committed to the task branch for you. Never create the project in another "
+               "folder.\n" if project.repo_url else "")
+            + f"- Default branch: {project.default_branch}\n"
             f"- Task branch: {task.branch_name or f'gravel/task-{task.id[:8]}'}\n"
             f"- Model: {resolve_model(stage, project)}\n"
             + (f"\n## Engineer skills\n{engineer.skills_markdown}\n" if engineer and engineer.skills_markdown else "")
         ),
-        "STAGE_INSTRUCTIONS.md": _stage_instructions_doc(stage, stage_position) if stage
-        else load_phase_instructions(phase),
+        "STAGE_INSTRUCTIONS.md": _stage_instructions_doc(stage, stage_position, questions) if stage
+        else f"{load_phase_instructions(phase)}\n\n{sdlc.question_rule(questions)}\n",
     }
 
 
-def _stage_instructions_doc(stage: WorkflowStage, position: tuple[int, int] | None) -> str:
+def _stage_instructions_doc(stage: WorkflowStage, position: tuple[int, int] | None,
+                            questions: str = "few") -> str:
     # Deliberately never falls back to the phase .md files — those describe
     # the fixed pipeline and would mislead a user-defined stage.
     header = f"# Stage: {stage.name}"
@@ -453,7 +458,7 @@ def _stage_instructions_doc(stage: WorkflowStage, position: tuple[int, int] | No
     role = sdlc.role_of(stage)
     if stage.role and stage.role != "custom":
         header += f"\n\nRole: {role['label']} — {role['description']}"
-    return f"{header}\n\n{sdlc.stage_instructions(stage)}\n"
+    return f"{header}\n\n{sdlc.stage_instructions(stage, questions)}\n"
 
 
 async def apply_outcome(
@@ -541,6 +546,7 @@ async def apply_outcome(
         ))
 
     if task.status == TaskStatus.done:
+        await land_task_branch(db, task, project)
         from services.task_graph import release_dependents
         await release_dependents(db, task)
 
@@ -682,6 +688,36 @@ async def _iterate_loop(
     return f"Loop '{loop.name}' exhausted — waiting for you: {task.title}"
 
 
+async def land_task_branch(db: AsyncSession, task: Task, project: Project) -> dict | None:
+    """A task is done and its code is on a task branch in a folder on this
+    computer: bring it into the project's main line there, so the folder holds
+    the finished work and the next task starts from it. A fast-forward only
+    (services/local_repo.py land); when that is not possible the branch stays as
+    it is and a comment says how to merge it. GitHub projects have a pull request
+    for this, so nothing happens there.
+    """
+    import asyncio
+
+    from services import local_repo
+    if not local_repo.is_local(project.repo_url):
+        return None
+    branch = task.branch_name or f"gravel/task-{task.id[:8]}"
+    into = project.default_branch or "main"
+    result = await asyncio.to_thread(local_repo.land, project.repo_url, branch, into)
+    if result["already"] or not (result["landed"] or result["reason"]):
+        return result  # nothing new to say: merged before, or the task changed no code
+    if result["landed"]:
+        body = f"The work is in `{into}` now: `{branch}` was merged into `{into}` in {project.repo_url}."
+        db.add(ChangelogEntry(project_id=project.id, type=ChangelogType.changed,
+                              message=f"Merged into {into}: {task.title}"))
+    else:
+        body = (f"The work is on branch `{branch}` in {project.repo_url}. It was not merged into `{into}`: "
+                f"{result['reason']}. To merge it yourself: `git merge {branch}` in that folder.")
+    db.add(TaskComment(id=new_uuid(), task_id=task.id, author_type=CommentAuthorType.ai, body=body))
+    await db.flush()
+    return result
+
+
 async def approval_blocker(db: AsyncSession, run: TaskRun) -> str | None:
     """Why this gated run can't be approved yet, or None."""
     if not run.workflow_stage_id:
@@ -770,6 +806,7 @@ async def _finish_task(db: AsyncSession, task: Task, project: Project) -> None:
         type=ChangelogType.added,
     ))
     await db.flush()
+    await land_task_branch(db, task, project)
     from services.task_graph import release_dependents
     await release_dependents(db, task)
     await db.refresh(project, ["tasks"])

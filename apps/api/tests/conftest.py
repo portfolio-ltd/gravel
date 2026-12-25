@@ -11,6 +11,7 @@ os.environ["BUILTIN_RUNNER"] = "false"
 os.environ["ENCRYPTION_KEY"] = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
 os.environ["CODE_GRAPH_AUTO_BUILD"] = "false"  # never reach GitHub from tests
 os.environ["UPLOAD_DIR"] = tempfile.mkdtemp(prefix="gravel-test-uploads-")
+os.environ["PROJECTS_DIR"] = tempfile.mkdtemp(prefix="gravel-test-projects-")  # never ~/Gravel from tests
 
 import pytest
 import pytest_asyncio

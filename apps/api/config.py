@@ -54,6 +54,9 @@ class Settings(BaseSettings):
     # Keep a `gravel work` process running for the chosen AI CLI (services/local_runner.py)
     BUILTIN_RUNNER: bool = True
     RUNTIME_PATH: str = ""  # apps/runtime; empty = next to apps/api
+    # Where a project that has no code yet gets its folder the first time an
+    # engineer works on it (services/local_repo.py create). Empty = ~/Gravel
+    PROJECTS_DIR: str = ""
     WEB_DIR: str = ""  # the web UI's static export; empty = apps/web/out next to apps/api
 
     # ── Runners ───────────────────────────────────────────────────────────────

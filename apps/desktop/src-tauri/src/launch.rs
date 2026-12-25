@@ -61,10 +61,40 @@ pub fn api_env(data_dir: &Path, cache_dir: &Path, token: &str, origin: &str, lay
     ]
 }
 
+/// The scheme of the requests the page makes to the shell itself. They never load:
+/// `on_navigation` reads them and cancels the navigation.
+pub const SHELL_SCHEME: &str = "gravel";
+
+/// What the page may ask the shell to do.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ShellRequest {
+    /// Start the system's dictation in the text box that has the focus.
+    Dictate,
+}
+
+/// Reads a `gravel://…` request. Anything unknown is nothing: the navigation is
+/// still cancelled, and nothing happens.
+pub fn shell_request(scheme: &str, host: Option<&str>) -> Option<ShellRequest> {
+    match (scheme, host) {
+        (SHELL_SCHEME, Some("dictate")) => Some(ShellRequest::Dictate),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn the_page_can_ask_for_dictation_and_nothing_else() {
+        assert_eq!(shell_request("gravel", Some("dictate")), Some(ShellRequest::Dictate));
+        assert_eq!(shell_request("gravel", Some("quit")), None);
+        assert_eq!(shell_request("gravel", None), None);
+        assert_eq!(shell_request("https", Some("dictate")), None);
+        // A request to the shell is never a page that loads in the window
+        assert!(!is_internal("gravel", Some("dictate"), None, 47810));
+    }
 
     #[test]
     fn only_gravels_own_pages_load_in_the_window() {

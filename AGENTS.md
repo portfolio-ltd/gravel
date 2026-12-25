@@ -40,8 +40,9 @@ site/          The landing page: static HTML and CSS, no build step. Screenshots
 
 ## Conventions
 
-- **Nothing is invented.** If a requirement is unclear, say so in the PR
-  instead of guessing. The product itself is built on that rule.
+- **Say what you assumed.** If a requirement is unclear, take the sensible
+  reading and state it in the PR, or ask when a wrong guess would be costly.
+  The product's own engineers work by that rule (`services/sdlc.py`).
 - **Schema changes** need an Alembic migration in `apps/api/alembic/versions/`
   (next number, `down_revision` set, `downgrade()` written, SQLite-safe via
   `batch_alter_table`) and the model, Pydantic schema and `apps/web/types/index.ts`
@@ -71,7 +72,9 @@ site/          The landing page: static HTML and CSS, no build step. Screenshots
   panel (`confirm` answers "Cancel"), cancels `<a download>` and has no second
   tab for `window.open`. Ask with the in-app confirmation dialog, save files
   through `/api/downloads/…`, and open stored files with
-  `/api/artifacts/{id}/open`.
+  `/api/artifacts/{id}/open`. What only the shell can do (macOS Dictation) the
+  page asks for with a `gravel://…` request that `on_navigation` reads and
+  cancels (`launch::shell_request`); there are no Tauri commands.
 - **No new dependencies** without a reason stated in the PR; every one ships
   inside the installer. The graph renderers (`components/graph/`) are
   hand-written SVG on purpose.

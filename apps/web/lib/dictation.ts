@@ -1,9 +1,10 @@
-// Voice input (speech → text) through the Web Speech API of the window Gravel runs in.
-// Gravel records nothing and has no speech service of its own: the recogniser
-// that comes with the window turns speech into text (macOS in the desktop app,
-// the browser when the UI runs in one). What that recogniser does with the audio
-// is its own business, so the wording here never promises more than that.
-// English only for now: see the "Voice input: more languages" issue for adding locales.
+// Voice input (speech → text). Gravel records nothing and has no speech service of
+// its own. In the desktop app on macOS the microphone buttons start the system's
+// own Dictation in the text box next to them (the shell does it, see
+// `startSystemDictation`): macOS listens and types the words. Elsewhere the Web
+// Speech API of the window does the work. What either does with the audio is its
+// own business, so the wording here never promises more than that.
+// The language list below is for the Web Speech path; macOS uses its own setting.
 
 import { isDesktop } from "./connection"
 
@@ -89,6 +90,43 @@ export function appendTranscript(existing: string, transcript: string): string {
   return `${existing} ${spoken}`
 }
 
+/** True where the shell starts the system's dictation for the page (the desktop app on macOS). */
+export function hasSystemDictation(): boolean {
+  return typeof window !== "undefined" && window.gravel?.dictation === "system"
+}
+
+const TEXT_BOXES = "textarea:not([disabled]):not([readonly]), input:not([disabled]):not([readonly])"
+const NOT_TEXT = new Set(["checkbox", "radio", "button", "submit", "reset", "file", "range", "color", "hidden", "image"])
+
+/**
+ * The text box a microphone button belongs to: the nearest one around it, looking
+ * outwards from the button. Null when there is none.
+ */
+export function dictationField(button: Element): HTMLInputElement | HTMLTextAreaElement | null {
+  for (let around = button.parentElement; around; around = around.parentElement) {
+    const boxes = Array.from(around.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(TEXT_BOXES))
+      .filter((box) => box.tagName === "TEXTAREA" || !NOT_TEXT.has((box as HTMLInputElement).type))
+    // A big box for prose beats a one-line field that happens to share the container
+    if (boxes.length > 0) return boxes.find((box) => box.tagName === "TEXTAREA") ?? boxes[0]
+  }
+  return null
+}
+
+/**
+ * Puts the cursor at the end of `field` and asks the shell to start the system's
+ * dictation there. The words arrive as ordinary typing, so the field's own change
+ * handling picks them up.
+ */
+export function startSystemDictation(field: HTMLInputElement | HTMLTextAreaElement): void {
+  field.focus()
+  try {
+    const end = field.value.length
+    field.setSelectionRange(end, end)
+  } catch { /* some input types have no selection */ }
+  // Not a page: the shell reads this and cancels the navigation (apps/desktop/src-tauri/src/lib.rs)
+  window.location.href = "gravel://dictate"
+}
+
 /** How long the recogniser gets to signal start, error or end before the attempt is given up. */
 export const DICTATION_START_TIMEOUT_MS = 4000
 
@@ -104,6 +142,12 @@ export function dictationNote(desktop: boolean = isDesktop()): string {
     ? "macOS turns your speech into text; Gravel records nothing."
     : "Your browser turns your speech into text; Gravel records nothing."
 }
+
+/** What Settings says where the microphone buttons start macOS Dictation. */
+export const SYSTEM_DICTATION_NOTE =
+  "A microphone button starts macOS Dictation in the text box next to it, the same as Edit → Start Dictation. " +
+  "Speak, then press Esc or Done. The first time, macOS asks to switch Dictation on; its language and shortcut " +
+  "are under System Settings → Keyboard → Dictation."
 
 /** Where the permission for the microphone is given. */
 export function dictationPermissionHint(desktop: boolean = isDesktop()): string {

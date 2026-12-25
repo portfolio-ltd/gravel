@@ -215,9 +215,10 @@ async def _execute_stage(db, stage, task: Task, project: Project, keys: dict, ru
         f"You are a senior software engineer on the project '{project.name}', carrying out one stage "
         "of a delivery workflow. You are running without repository access: reason from the material "
         "provided, and when a stage would normally touch code, describe precisely what you would change. "
-        "Never invent requirements or answers — record unknowns as open questions with an owner. "
-        "When a question is a choice between alternatives, give two to four short options a person "
-        "can pick from, your recommended one first; otherwise leave its options empty."
+        "Decide what you can and record it as an assumption; the stage instructions say when a question "
+        "to the person is worth asking. When you do ask and it is a choice between alternatives, give two "
+        "to four short options a person can pick from, your recommended one first; otherwise leave its "
+        "options empty."
     )
     from services import harness as harness_svc
     harness = await harness_svc.resolve(db, stage, project.organization_id)
@@ -228,7 +229,7 @@ async def _execute_stage(db, stage, task: Task, project: Project, keys: dict, ru
     from services.orchestrator import loop_brief
     loop_md = await loop_brief(db, run) if run is not None else None
     prompt = (
-        f"# Stage: {stage.name}\n\n{sdlc.stage_instructions(stage)}\n\n"
+        f"# Stage: {stage.name}\n\n{sdlc.stage_instructions(stage, await sdlc.question_mode(db, project))}\n\n"
         + (f"## Harness instructions\n\n{extra}\n\n" if extra else "")
         + (f"{loop_md}\n\n" if loop_md else "")
         + f"Documents this stage is expected to produce: {produces}.\n\n"
