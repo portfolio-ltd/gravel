@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest"
-import { assignLanes, layoutCanvas, loopsOfStage, unreachableStages } from "./workflowCanvas"
+import { assignLanes, layoutCanvas, loopRouteText, loopsOfStage, unreachableStages } from "./workflowCanvas"
 import type { WorkflowLoop, WorkflowStage } from "@/types"
 
 function stage(id: string, order: number, extra: Partial<WorkflowStage> = {}): WorkflowStage {
   return {
     id, workflow_id: "w", name: id, stage_order: order, role: "custom", block_on_open_questions: false,
     assigned_engineer_id: null, requires_human_approval: false, is_ai_executable: true, stage_instructions: null,
-    model: null, max_rework_attempts: 3, rework_target_stage_id: null, next_stage_id: null, harness_id: null,
+    model: null, next_stage_id: null, harness_id: null,
     created_at: "", updated_at: "", ...extra,
   }
 }
@@ -34,19 +34,16 @@ describe("layoutCanvas", () => {
     expect(edges.filter((e) => e.kind === "flow").map((e) => [e.source, e.target])).toEqual([["a", "b"], ["b", "c"]])
   })
 
-  it("routes skip edges and rework edges on the left", () => {
-    const { edges } = layoutCanvas([
-      stage("a", 0, { next_stage_id: "c" }), stage("b", 1), stage("c", 2, { rework_target_stage_id: "a" }),
-    ])
+  it("routes skip edges on the left", () => {
+    const { edges } = layoutCanvas([stage("a", 0, { next_stage_id: "c" }), stage("b", 1), stage("c", 2)])
     expect(edges.find((e) => e.kind === "success")).toMatchObject({ source: "a", target: "c", label: "on success" })
-    expect(edges.find((e) => e.kind === "rework")).toMatchObject({ source: "c", target: "a", label: "rework ≤3" })
     expect(edges.some((e) => e.kind === "flow" && e.source === "a")).toBe(false)
   })
 
-  it("a loop replaces its check stage's rework edge and gets a band", () => {
-    const stages = [stage("build", 0), stage("test", 1, { rework_target_stage_id: "build" })]
+  it("draws a cycle only as a loop, from the check back to the start, with a band", () => {
+    const stages = [stage("build", 0), stage("test", 1)]
     const { edges, bands, width } = layoutCanvas(stages, [loop("green", "build", "test")])
-    expect(edges.some((e) => e.kind === "rework")).toBe(false)
+    expect(edges.map((e) => e.kind).sort()).toEqual(["flow", "loop"])
     expect(edges.find((e) => e.kind === "loop")).toMatchObject({ source: "test", target: "build", loopId: "green" })
     expect(bands).toHaveLength(1)
     expect(width).toBeGreaterThan(layoutCanvas(stages).width - 1)
@@ -62,6 +59,11 @@ describe("helpers", () => {
   it("finds stages nothing reaches", () => {
     const stages = [stage("a", 0, { next_stage_id: "c" }), stage("b", 1), stage("c", 2)]
     expect(unreachableStages(stages).map((s) => s.id)).toEqual(["b"])
+  })
+
+  it("says a loop in a few words", () => {
+    expect(loopRouteText("Build", "Review", 3)).toBe("Build → Review, at most 3 passes")
+    expect(loopRouteText("Polish", "Polish", 1)).toBe("Polish, at most 1 pass")
   })
 
   it("names a stage's part in each loop", () => {

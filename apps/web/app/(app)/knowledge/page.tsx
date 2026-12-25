@@ -369,7 +369,7 @@ function Knowledge() {
             <EmptyState
               icon={<Library className="h-5 w-5" />}
               title="Your knowledge base is empty"
-              description={<>Everything accepted here is handed to every engineer run, so plans honour your decisions and code follows your patterns. AI stages may <b>propose</b> entries as they work — only a person can accept them. Already keep notes in Obsidian? Import the folder.</>}
+              description={<>Everything accepted here is handed to every engineer run, so plans honour your decisions and code follows your patterns. Engineers may <b>propose</b> entries as they work, and only you can accept them. Already keep notes in Obsidian? Import the folder.</>}
               action={
                 <div className="flex gap-2">
                   <Button size="sm" onClick={() => setEditor({ entry: null, acceptOnSave: false, kind: "decision" })}>

@@ -1,8 +1,9 @@
 "use client"
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { apiFetch } from "@/lib/api"
-import type { PRD, PRDChatResponse, PRDListItem, PRDStatus } from "@/types"
+import { apiFetch, apiUpload } from "@/lib/api"
+import { invalidateTaskLists } from "@/hooks/useTasks"
+import type { PRD, PRDChatResponse, PRDListItem, PRDStatus, TaskDraft } from "@/types"
 
 export function usePRDs(status?: PRDStatus | "") {
   return useQuery<PRDListItem[]>({
@@ -62,26 +63,37 @@ export function usePRDChat() {
   })
 }
 
-export function usePRDSplit() {
+/** A PRD from a file (.pdf, .md, .txt): the file's text becomes the body, its name the title. */
+export function useImportPRD() {
+  const invalidate = useInvalidatePRDs()
   return useMutation({
-    mutationFn: (prdId: string) =>
-      apiFetch<{ task_titles: string[] }>(`/api/prds/${prdId}/split`, { method: "POST" }),
+    mutationFn: (file: File) => {
+      const form = new FormData()
+      form.append("file", file)
+      return apiUpload<PRD>("/api/prds/import", form)
+    },
+    onSuccess: () => invalidate(),
   })
 }
 
+/** Ask the AI engine for task drafts from the PRD. Nothing is saved; 400 when no AI engine is chosen. */
+export function usePRDSplit() {
+  return useMutation({
+    mutationFn: ({ prdId, model }: { prdId: string; model?: string }) =>
+      apiFetch<{ tasks: TaskDraft[] }>(`/api/prds/${prdId}/split`, { method: "POST", body: JSON.stringify({ model }) }),
+  })
+}
+
+/** Create the kept drafts as tasks in each chosen project. */
 export function useConvertPRD() {
   const qc = useQueryClient()
   const invalidate = useInvalidatePRDs()
   return useMutation({
-    mutationFn: ({ prdId, projectIds, taskTitles }: { prdId: string; projectIds: string[]; taskTitles: string[] }) =>
-      apiFetch<{ created_count: number }>(`/api/prds/${prdId}/convert`, {
-        method: "POST",
-        body: JSON.stringify({ project_ids: projectIds, task_titles: taskTitles }),
-      }),
-    onSuccess: (_, { prdId }) => {
+    mutationFn: ({ prdId, ...body }: { prdId: string; project_ids: string[]; tasks: TaskDraft[] }) =>
+      apiFetch<{ created_count: number }>(`/api/prds/${prdId}/convert`, { method: "POST", body: JSON.stringify(body) }),
+    onSuccess: (_, { prdId, project_ids }) => {
       invalidate(prdId)
-      qc.invalidateQueries({ queryKey: ["board"] })
-      qc.invalidateQueries({ queryKey: ["projects"] })
+      for (const projectId of project_ids) invalidateTaskLists(qc, projectId)
     },
   })
 }

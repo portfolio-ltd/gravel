@@ -5,7 +5,7 @@
 export const GLOSSARY = {
   workflow: {
     term: "Workflow",
-    body: "The route a task takes from idea to done: an ordered set of stages, who runs each one, where people sign off, and where work loops.",
+    body: "The route a task takes from idea to done: an ordered set of stages, who runs each one, where you sign off, and where work loops.",
   },
   stage: {
     term: "Stage",
@@ -17,11 +17,11 @@ export const GLOSSARY = {
   },
   aiStage: {
     term: "Run by AI",
-    body: "An AI engineer does this stage. Turn it off for a manual checkpoint that a person completes and approves.",
+    body: "An engineer does this stage. Turn it off for a manual checkpoint that you complete and approve.",
   },
   gate: {
     term: "Approval gate",
-    body: "After the stage finishes, the task waits in Attention until a person approves it. Engineers never approve their own work.",
+    body: "After the stage finishes, the task waits in Attention until you approve it. Engineers never approve their own work.",
   },
   waitQuestions: {
     term: "Wait for open questions",
@@ -29,31 +29,23 @@ export const GLOSSARY = {
   },
   engineer: {
     term: "Engineer",
-    body: "An AI worker that picks up stage runs on this computer: Claude Code or Codex through the built-in runner, or a model called with your API key.",
+    body: "An engineer does the work of a stage with your AI engine: Claude Code or Codex on this computer, or a model called with your API key.",
   },
   model: {
     term: "Model",
-    body: "The LLM a stage uses. The stage's choice wins over the engineer's, which wins over the project default.",
+    body: "The model a stage's run uses. A stage can set its own model. Otherwise the project's model is used.",
   },
   harness: {
     term: "Harness",
-    body: "The rig around an agent run: which subagents it may call, how it routes work, its test gate and turn limits.",
+    body: "The rig around an engineer's run: which subagents it may call, how it routes work, its test gate and turn limits.",
   },
   successEdge: {
     term: "On success",
     body: "Where the task goes when this stage succeeds. By default, the next stage in order; pick another to skip ahead or branch back.",
   },
-  reworkEdge: {
-    term: "On failure (rework)",
-    body: "Where a failed stage sends the task to be fixed, up to its max attempts. If the stage checks a loop, the loop decides instead.",
-  },
-  maxAttempts: {
-    term: "Max attempts",
-    body: "How many times the rework edge may send the task back before a person has to look at it.",
-  },
   stopRule: {
     term: "Stop rule",
-    body: "A safety net: a task that enters the same stage 10 times without a human approval is parked for a person. Loop passes are counted by their loop instead.",
+    body: "A safety net: a task that enters the same stage 10 times without your approval is parked for you. Loop passes are counted by their loop instead.",
   },
   instructions: {
     term: "Stage instructions",
@@ -65,7 +57,7 @@ export const GLOSSARY = {
   },
   loopEngineering: {
     term: "Loop engineering",
-    body: "Designing the feedback loops agents work in: what “done” means, who checks it, how findings flow back, and when to stop and ask a person.",
+    body: "Designing the feedback loops engineers work in: what “done” means, who checks it, how findings flow back, and when to stop and ask you.",
   },
   loopEntry: {
     term: "Loop start",
@@ -93,7 +85,7 @@ export const GLOSSARY = {
   },
   onExhausted: {
     term: "When the loop runs out",
-    body: "Ask a person (the task waits in Attention; approving starts a fresh round), or proceed down the success path with the open findings noted.",
+    body: "Ask you (the task waits in Attention; approving starts a fresh round), or proceed down the success path with the open findings noted.",
   },
   carryFeedback: {
     term: "Carry feedback",
@@ -109,19 +101,15 @@ export const GLOSSARY = {
   },
   attention: {
     term: "Attention",
-    body: "Everything waiting on a person: approvals, manual checkpoints, blocked runs and open questions.",
+    body: "Everything waiting on you: approvals, manual checkpoints, blocked runs and open questions.",
   },
   prd: {
     term: "PRD",
-    body: "A product requirements document. Gravel can turn one into tasks with acceptance criteria.",
+    body: "A product requirements document. Write one or add a file under PRDs, then press Turn into tasks: your AI engine drafts the tasks and you choose which to keep.",
   },
   knowledge: {
     term: "Knowledge",
     body: "Decisions, patterns, conventions and runbooks your engineers read before they work.",
-  },
-  runner: {
-    term: "Local runner",
-    body: "Your own machine doing stage runs with the gravel CLI and the AI tools you already use.",
   },
   integration: {
     term: "Integration",

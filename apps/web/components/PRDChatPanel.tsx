@@ -62,7 +62,7 @@ export default function PRDChatPanel({ prd }: { prd: PRD }) {
       <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-3">
         {prd.comments.length === 0 && (
           <p className="text-xs text-muted-foreground text-center py-8">
-            Ask the assistant to critique, expand, or rewrite this PRD.
+            Ask Gravel to critique, expand or rewrite this PRD.
             Proposed edits show up with an Apply button.
           </p>
         )}
@@ -85,7 +85,7 @@ export default function PRDChatPanel({ prd }: { prd: PRD }) {
 
       {proposal && (
         <div className="mx-3 mb-2 p-3 rounded-lg bg-amber-50 border border-amber-200">
-          <p className="text-xs font-semibold text-amber-800 mb-1">Assistant proposed changes to the PRD body</p>
+          <p className="text-xs font-semibold text-amber-800 mb-1">Gravel proposed changes to the PRD body</p>
           <p className="text-[11px] text-amber-900/70 line-clamp-2 font-mono mb-2">{proposal.slice(0, 160)}…</p>
           <div className="flex gap-2">
             <Button size="sm" className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700"

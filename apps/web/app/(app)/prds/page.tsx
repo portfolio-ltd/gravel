@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { FileText, Plus, MessageSquare } from "lucide-react"
 import { usePRDs } from "@/hooks/usePRDs"
+import PRDImportButton from "@/components/PRDImportButton"
 import TagChip from "@/components/TagChip"
 import { Button } from "@/components/ui/button"
 import { PRD_STATUSES, PRD_STATUS_LABELS } from "@/lib/labels"
@@ -35,9 +36,12 @@ export default function PRDsPage() {
             <FileText className="w-5 h-5 text-primary" />
             <h1 className="text-xl font-bold inline-flex items-center gap-1.5">PRDs<HelpHint term="prd" side="bottom" /></h1>
           </div>
-          <Button size="sm" onClick={() => router.push("/prds/new")}>
-            <Plus className="w-3.5 h-3.5" /> New PRD
-          </Button>
+          <div className="flex items-center gap-2">
+            <PRDImportButton size="sm" variant="outline" onImported={(prd) => router.push(`/prds/view?id=${prd.id}`)}>Add a file</PRDImportButton>
+            <Button size="sm" onClick={() => router.push("/prds/new")}>
+              <Plus className="w-3.5 h-3.5" /> New PRD
+            </Button>
+          </div>
         </div>
 
         <div className="flex items-center gap-1.5 mb-5 flex-wrap">
@@ -91,7 +95,7 @@ export default function PRDsPage() {
             </div>
             <h2 className="font-semibold mb-1">No PRDs yet</h2>
             <p className="text-sm text-muted-foreground mb-4">
-              Draft requirements, refine them with AI chat, then convert them into tasks.
+              Write requirements or add a file (PDF, Markdown or plain text), refine them in the chat, then turn them into tasks.
             </p>
             <Button size="sm" onClick={() => router.push("/prds/new")}>
               <Plus className="w-3.5 h-3.5" /> Create PRD

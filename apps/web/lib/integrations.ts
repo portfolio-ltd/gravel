@@ -30,14 +30,14 @@ export const PROVIDERS: ProviderInfo[] = [
   {
     id: "github", label: "GitHub", color: "bg-[#24292e] text-white", monogram: "GH",
     blurb: "Repositories, branches and pull requests for your engineers.",
-    usage: "Gravel uses the token to import issues as tasks, post stage results back, and map private repositories. The runner clones, pushes and opens pull requests with the git and gh sign-in on this computer.",
+    usage: "Gravel uses the token to import issues as tasks, post stage results back, and map private repositories. Engineers clone, push and open pull requests with the git and gh sign-in on this computer.",
     tokenPlaceholder: "ghp_…",
     capabilities: [
       { key: "repo:read", label: "Clone and read repositories", risk: "low" },
       { key: "issues:read", label: "Import issues as tasks", risk: "low" },
       { key: "branch:write", label: "Push a branch per task", risk: "medium" },
       { key: "pull_requests:write", label: "Open pull requests", risk: "medium" },
-      { key: "merge", label: "Merge to the default branch", risk: "never", note: "People merge" },
+      { key: "merge", label: "Merge to the default branch", risk: "never", note: "You merge" },
     ],
   },
 ]

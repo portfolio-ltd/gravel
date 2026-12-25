@@ -1,36 +1,29 @@
 "use client"
 
 import { useEffect, useState, useRef } from "react"
-import { Loader2, Upload, FileText, X, CheckCircle2, ChevronRight, Zap, FolderGit2, Sparkles } from "lucide-react"
+import { Loader2, Upload, FileText, X, ChevronRight, Zap, FolderGit2, Sparkles } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
-import { Progress } from "@/components/ui/progress"
 import { Field, Input, Select, Switch } from "@/components/ui/form"
 import { cn } from "@/lib/utils"
 import { useCreateProject } from "@/hooks/useProjects"
 import { useWorkflows } from "@/hooks/useWorkflows"
-import { useUploadFile, useParseAgent } from "@/hooks/useAgent"
+import { useImportPRD } from "@/hooks/usePRDs"
 import { useMeta } from "@/hooks/useSdlc"
 import { usePreferences } from "@/contexts/PreferencesContext"
 import { toast } from "sonner"
 import { isDesktop } from "@/lib/connection"
 import { errorText } from "@/lib/labels"
-import { isPrdFile, PRD_FILE_ACCEPT, PRD_FILE_EXTENSIONS, PRD_FILE_TYPES_TEXT } from "@/lib/projectPage"
-import { isFolderPath, repoUrlOf } from "@/lib/quickStart"
+import { isPrdFile, notPrdFileText, PRD_FILE_ACCEPT, PRD_FILE_EXTENSIONS, PRD_FILE_TYPES_TEXT } from "@/lib/projectPage"
+import { formatBytes, isFolderPath, repoUrlOf } from "@/lib/quickStart"
 import { FolderStatus, useFolderCheck } from "@/components/projects/FolderStatus"
-import type { Project } from "@/types"
+import PRDConvertDialog from "@/components/PRDConvertDialog"
+import type { PRD, Project } from "@/types"
 
 /** "tpl:<template key>" | "wf:<workflow id>" | "default" */
 type WorkflowChoice = string
 
-type Step = "name" | "upload" | "parsing" | "preview"
-
-interface ParsedTask {
-  title: string
-  description: string
-  priority: string
-  type: string
-}
+type Step = "name" | "upload"
 
 interface CreateProjectDialogProps {
   open: boolean
@@ -57,23 +50,14 @@ export default function CreateProjectDialog({ open, onOpenChange, onCreated }: C
   const issuesSource = fromFolder ? (folder.data?.github_repo ?? "") : issuesRepo.trim()
   const [postComments, setPostComments] = useState(false)
   const [syncIssues, setSyncIssues] = useState(true)
-  const [project, setProject] = useState<Project | null>(null)
-  const [parsedTasks, setParsedTasks] = useState<ParsedTask[]>([])
   const [prdFile, setPrdFile] = useState<File | null>(null)
-  const [parseProgress, setParseProgress] = useState(0)
   const [dragging, setDragging] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  // The made-up progress while the PRD is parsed; stopped when parsing ends either way, and on unmount
-  const parseTimer = useRef<ReturnType<typeof setInterval> | null>(null)
-  function stopParseTimer() {
-    if (parseTimer.current !== null) clearInterval(parseTimer.current)
-    parseTimer.current = null
-  }
-  useEffect(() => stopParseTimer, [])
+  // The new project and the PRD made from its file, while "Turn into tasks" is open for them
+  const [tasksFor, setTasksFor] = useState<{ prd: PRD; project: Project } | null>(null)
 
   const createProject = useCreateProject()
-  const uploadFile = useUploadFile()
-  const parseAgent = useParseAgent()
+  const importPRD = useImportPRD()
 
   // Defaults arrive asynchronously (meta + preferences); fill them once
   useEffect(() => { if (!model && preferredModel) setModel(preferredModel) }, [model, preferredModel])
@@ -91,10 +75,7 @@ export default function CreateProjectDialog({ open, onOpenChange, onCreated }: C
     setIssuesRepo("")
     setPostComments(false)
     setSyncIssues(true)
-    setProject(null)
-    setParsedTasks([])
     setPrdFile(null)
-    setParseProgress(0)
     setDragging(false)
   }
 
@@ -102,7 +83,7 @@ export default function CreateProjectDialog({ open, onOpenChange, onCreated }: C
   function chooseFile(file: File | null | undefined) {
     if (!file) return
     if (!isPrdFile(file.name)) {
-      toast.error(`“${file.name}” is not a ${PRD_FILE_TYPES_TEXT} file (${PRD_FILE_EXTENSIONS.join(", ")}).`)
+      toast.error(notPrdFileText(file.name))
       return
     }
     setPrdFile(file)
@@ -113,12 +94,17 @@ export default function CreateProjectDialog({ open, onOpenChange, onCreated }: C
     setTimeout(reset, 300)
   }
 
-  async function handleCreateAndUpload(skipPrd = false) {
+  /**
+   * Creates the project. With a PRD file: saves the file under PRDs, then opens
+   * "Turn into tasks" for it with the new project chosen. The project is made
+   * first, so a file that cannot be read never costs the project.
+   */
+  async function handleCreate(skipPrd = false) {
     if (!name.trim()) return
     const file = skipPrd ? null : prdFile
-    let created: Project | null = null
+    let proj: Project
     try {
-      const proj = await createProject.mutateAsync({
+      proj = await createProject.mutateAsync({
         name: name.trim(),
         default_model: model || undefined,
         workflow_id: workflowChoice.startsWith("wf:") ? workflowChoice.slice(3) : undefined,
@@ -128,55 +114,35 @@ export default function CreateProjectDialog({ open, onOpenChange, onCreated }: C
         issues_repo: issuesSource && syncIssues ? issuesSource : undefined,
         post_issue_comments: issuesSource && syncIssues ? postComments : undefined,
       })
-      created = proj
-      setProject(proj)
-      if (!file) {
-        // Nothing to parse — the project is ready for manual tasks or an issue import
-        toast.success(`Created ${proj.name}`)
-        onCreated?.(proj)
-        handleClose()
-        return
-      }
-      await uploadFile.mutateAsync({ projectId: proj.id, file, fileType: "prd" })
-      // Start parsing with progress animation
-      setStep("parsing")
-      let prog = 0
-      stopParseTimer()
-      parseTimer.current = setInterval(() => {
-        prog = Math.min(prog + Math.random() * 15, 90)
-        setParseProgress(Math.round(prog))
-      }, 400)
-
-      const result = await parseAgent.mutateAsync({ project_id: proj.id, model }) as { tasks: Array<{ title: string; description: string; priority: string; type: string }> }
-      stopParseTimer()
-      setParseProgress(100)
-      setParsedTasks(result.tasks)
-      setTimeout(() => setStep("preview"), 400)
     } catch (err: unknown) {
-      stopParseTimer()
-      toast.error(errorText(err, "Failed to create project"))
-      // If the project already exists, don't strand the user on a form that would create a duplicate
-      if (created) {
-        onCreated?.(created)
-        handleClose()
-      } else {
-        setStep("name")
-      }
+      toast.error(errorText(err, "Could not create the project"))
+      setStep("name")
+      return
     }
-  }
-
-  function handleDone() {
-    if (project) onCreated?.(project)
+    onCreated?.(proj)
+    if (!file) {
+      toast.success(`Created ${proj.name}`)
+      handleClose()
+      return
+    }
+    try {
+      const prd = await importPRD.mutateAsync(file)
+      setTasksFor({ prd, project: proj })
+    } catch (err: unknown) {
+      // The project exists: say what did not work instead of leaving a form that would create it twice
+      toast.error(`“${proj.name}” was created, but the PRD file was not added. ${errorText(err, "The file could not be read.")}`)
+    }
     handleClose()
   }
 
-  const isCreating = createProject.isPending || uploadFile.isPending || parseAgent.isPending
+  const isCreating = createProject.isPending || importPRD.isPending
   // The desktop window takes file drops itself (Tauri's drag-and-drop handler is on in
   // apps/desktop) and the page never sees them, so a drop is only offered in a browser.
   // The handlers below stay attached: they work as soon as the window passes drops on.
   const dropOffered = !isDesktop()
 
   return (
+    <>
     <Dialog open={open} onOpenChange={(v) => { if (!v && !isCreating) handleClose() }}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
@@ -184,10 +150,8 @@ export default function CreateProjectDialog({ open, onOpenChange, onCreated }: C
             <div className="w-7 h-7 rounded-lg bg-primary flex items-center justify-center">
               <Zap className="w-3.5 h-3.5 text-primary-foreground" />
             </div>
-            {step === "name"    && "New project"}
-            {step === "upload"  && "Upload a PRD (optional)"}
-            {step === "parsing" && "Parsing PRD…"}
-            {step === "preview" && "Tasks ready"}
+            {step === "name"   && "New project"}
+            {step === "upload" && "Add a PRD (optional)"}
           </DialogTitle>
         </DialogHeader>
 
@@ -296,7 +260,8 @@ export default function CreateProjectDialog({ open, onOpenChange, onCreated }: C
           // A file dropped beside the box must not make the window open it
           <div className="space-y-4" onDragOver={(e) => e.preventDefault()} onDrop={(e) => e.preventDefault()}>
             <p className="text-sm text-muted-foreground">
-              Attach a PRD and the agent will generate tasks automatically. You can skip this and add tasks manually later.
+              Add a PRD file and your AI engine drafts tasks from it. You choose which ones to keep. The PRD is saved under PRDs.
+              You can skip this and add tasks by hand later.
             </p>
 
             <input
@@ -312,7 +277,7 @@ export default function CreateProjectDialog({ open, onOpenChange, onCreated }: C
                 <FileText className="w-5 h-5 text-primary shrink-0" />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium truncate">{prdFile.name}</p>
-                  <p className="text-xs text-muted-foreground">{(prdFile.size / 1024).toFixed(1)} KB</p>
+                  <p className="text-xs text-muted-foreground">{formatBytes(prdFile.size)}</p>
                 </div>
                 <button type="button" onClick={() => setPrdFile(null)} aria-label={`Remove ${prdFile.name}`} className="p-1 rounded hover:bg-muted">
                   <X className="w-4 h-4 text-muted-foreground" />
@@ -342,66 +307,22 @@ export default function CreateProjectDialog({ open, onOpenChange, onCreated }: C
             <div className="flex justify-between pt-1">
               <Button variant="outline" onClick={() => setStep("name")}>Back</Button>
               <div className="flex gap-2">
-                <Button variant="outline" onClick={() => { setPrdFile(null); void handleCreateAndUpload(true) }} disabled={isCreating}>
-                  {isCreating ? <Loader2 className="w-4 h-4 animate-spin" /> : "Skip & create"}
+                <Button variant="outline" onClick={() => { setPrdFile(null); void handleCreate(true) }} disabled={isCreating}>
+                  {isCreating && !prdFile ? <Loader2 className="w-4 h-4 animate-spin" /> : "Skip and create"}
                 </Button>
-                <Button onClick={() => handleCreateAndUpload()} disabled={isCreating || !prdFile}>
-                  {isCreating ? <Loader2 className="w-4 h-4 animate-spin" /> : <>Parse PRD <Zap className="w-4 h-4" /></>}
+                <Button onClick={() => void handleCreate()} disabled={isCreating || !prdFile}>
+                  {isCreating && prdFile ? <Loader2 className="w-4 h-4 animate-spin" /> : <>Create and draft tasks <ChevronRight className="w-4 h-4" /></>}
                 </Button>
               </div>
             </div>
           </div>
         )}
-
-        {/* Step: parsing animation */}
-        {step === "parsing" && (
-          <div className="py-8 flex flex-col items-center gap-5">
-            <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center">
-              <Zap className="w-8 h-8 text-primary animate-pulse" />
-            </div>
-            <div className="text-center">
-              <p className="font-semibold mb-1">Analyzing your PRD…</p>
-              <p className="text-sm text-muted-foreground">The agent is generating tasks from your document.</p>
-            </div>
-            <div className="w-full max-w-xs">
-              <Progress value={parseProgress} className="h-2" />
-              <p className="text-xs text-muted-foreground text-center mt-2">{parseProgress}%</p>
-            </div>
-          </div>
-        )}
-
-        {/* Step: preview */}
-        {step === "preview" && (
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 rounded-lg bg-success/10 px-3 py-2 text-success">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <p className="text-sm font-medium">{parsedTasks.length} tasks generated successfully</p>
-            </div>
-            <div className="space-y-2 max-h-64 overflow-y-auto no-scrollbar pr-1">
-              {parsedTasks.map((t, i) => (
-                <div key={i} className="rounded-xl border bg-muted/30 px-3 py-2.5">
-                  <div className="flex items-center gap-2 mb-0.5">
-                    <span className={cn(
-                      "text-[10px] font-semibold px-1.5 py-0.5 rounded",
-                      t.priority === "high" ? "bg-rose-100 text-rose-700"
-                        : t.priority === "medium" ? "bg-amber-100 text-amber-700"
-                        : "bg-slate-100 text-slate-600"
-                    )}>{t.priority}</span>
-                    <span className="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded">{t.type}</span>
-                  </div>
-                  <p className="text-sm font-medium">{t.title}</p>
-                  {t.description && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{t.description}</p>}
-                </div>
-              ))}
-            </div>
-            <div className="flex justify-end pt-1">
-              <Button onClick={handleDone}>
-                Open project <ChevronRight className="w-4 h-4" />
-              </Button>
-            </div>
-          </div>
-        )}
       </DialogContent>
     </Dialog>
+    {tasksFor && (
+      <PRDConvertDialog prd={tasksFor.prd} projectIds={[tasksFor.project.id]} model={tasksFor.project.default_model}
+        draftOnOpen justImported onClose={() => setTasksFor(null)} />
+    )}
+    </>
   )
 }

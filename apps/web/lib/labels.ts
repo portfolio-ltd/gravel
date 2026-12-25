@@ -4,7 +4,7 @@
  */
 import { ApiError } from "@/types"
 import type {
-  ApiKeysMasked, KnowledgeKind, ModelOption, PRDStatus, ProjectStatus, StageRoleKey, TaskRunOutcome, TaskStatus,
+  ApiKeysMasked, KnowledgeKind, ModelOption, PRDStatus, ProjectState, StageRoleKey, TaskRunOutcome, TaskStatus,
 } from "@/types"
 
 // ── AI providers (API keys) ──────────────────────────────────────────────────
@@ -68,20 +68,22 @@ export function taskStatusLabel(status: string): string {
   return (TASK_STATUS_LABELS as Record<string, string>)[status] ?? status
 }
 
-// ── Project phases ───────────────────────────────────────────────────────────
+// ── Project state ────────────────────────────────────────────────────────────
 
-export const PROJECT_PHASES: readonly { status: ProjectStatus; label: string; hint: string }[] = [
-  { status: "setup", label: "Setup", hint: "Add tasks and connect your code. Needs at least one task to move on." },
-  { status: "running", label: "Building", hint: "Engineers work through the tasks. Needs at least one finished task to move on." },
-  { status: "qa", label: "QA", hint: "You try the result and send back what is not right." },
-  { status: "review", label: "Review", hint: "A last look at the whole change before you call it done." },
-  { status: "done", label: "Done", hint: "The work is accepted." },
-  { status: "deployed", label: "Deployed", hint: "The work is live." },
+/** Where a project stands, as the API reads it off the project's tasks. */
+export const PROJECT_STATES: readonly { state: ProjectState; label: string; hint: string; tone: string }[] = [
+  { state: "empty", label: "No tasks", hint: "This project has no tasks yet.", tone: "bg-slate-100 text-slate-600" },
+  { state: "ready", label: "Not started", hint: "It has tasks, and none of them has started.", tone: "bg-amber-100 text-amber-700" },
+  { state: "active", label: "In progress", hint: "At least one task has started and not every task is done.", tone: "bg-blue-100 text-blue-700" },
+  { state: "done", label: "Done", hint: "Every task is done.", tone: "bg-emerald-100 text-emerald-700" },
 ]
 
-export const PROJECT_PHASE_LABELS = Object.fromEntries(PROJECT_PHASES.map((p) => [p.status, p.label])) as Record<ProjectStatus, string>
-export const PROJECT_PHASE_HINTS = Object.fromEntries(PROJECT_PHASES.map((p) => [p.status, p.hint])) as Record<ProjectStatus, string>
-export const PROJECT_PHASE_ORDER = Object.fromEntries(PROJECT_PHASES.map((p, i) => [p.status, i])) as Record<ProjectStatus, number>
+export const PROJECT_STATE_LABELS = Object.fromEntries(PROJECT_STATES.map((p) => [p.state, p.label])) as Record<ProjectState, string>
+
+/** Label, hint and colour for a project's state; null for a value this build does not know. */
+export function projectStateMeta(state: string | null | undefined): (typeof PROJECT_STATES)[number] | null {
+  return PROJECT_STATES.find((p) => p.state === state) ?? null
+}
 
 // ── Run outcomes ─────────────────────────────────────────────────────────────
 

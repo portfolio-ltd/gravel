@@ -2,9 +2,9 @@
  * Layout for the workflow canvas (components/workflow/WorkflowCanvas.tsx).
  *
  * Stages sit in one column in stage order. The normal flow runs straight down
- * the middle; success edges that skip or branch back, and rework edges, run in
- * lanes on the left; loops run in lanes on the right, from the check stage back
- * up to the loop's start. Pure and deterministic so it can be unit-tested.
+ * the middle; success edges that skip or branch back run in lanes on the left;
+ * loops run in lanes on the right, from the check stage back up to the loop's
+ * start. Pure and deterministic so it can be unit-tested.
  */
 import type { WorkflowLoop, WorkflowStage } from "@/types"
 
@@ -18,7 +18,7 @@ export const PAD = 32
 const SIDE_LABEL_ROOM = 48 // half a lane label, so it never leaves the canvas
 const LOOP_LABEL_ROOM = 92
 
-export type EdgeKind = "flow" | "success" | "rework" | "loop"
+export type EdgeKind = "flow" | "success" | "loop"
 
 export interface CanvasNode {
   id: string
@@ -108,7 +108,6 @@ function lanePath(x1: number, y1: number, laneX: number, y2: number, x2: number)
 export function layoutCanvas(stages: WorkflowStage[], loops: WorkflowLoop[] = []): CanvasLayout {
   const ordered = orderedStages(stages)
   const index = new Map(ordered.map((s, i) => [s.id, i]))
-  const checks = new Set(loops.map((l) => l.check_stage_id))
 
   const flow: { source: string; target: string }[] = []
   const left: Omit<SideEdge, "lane">[] = []
@@ -116,12 +115,6 @@ export function layoutCanvas(stages: WorkflowStage[], loops: WorkflowLoop[] = []
     const next = s.next_stage_id && index.has(s.next_stage_id) ? s.next_stage_id : ordered[i + 1]?.id
     if (next && index.get(next) === i + 1) flow.push({ source: s.id, target: next })
     else if (next) left.push({ id: `success:${s.id}`, kind: "success", source: s.id, target: next, from: i, to: index.get(next)!, label: "on success" })
-    if (s.rework_target_stage_id && index.has(s.rework_target_stage_id) && !checks.has(s.id)) {
-      left.push({
-        id: `rework:${s.id}`, kind: "rework", source: s.id, target: s.rework_target_stage_id,
-        from: i, to: index.get(s.rework_target_stage_id)!, label: `rework ≤${s.max_rework_attempts}`,
-      })
-    }
   })
   const right: Omit<SideEdge, "lane">[] = loops
     .filter((l) => index.has(l.entry_stage_id) && index.has(l.check_stage_id))
@@ -190,7 +183,7 @@ function truncate(s: string, n: number): string {
   return s.length > n ? `${s.slice(0, n - 1)}…` : s
 }
 
-/** Stages no success or rework edge reaches from the first stage. */
+/** Stages no success edge or loop reaches from the first stage. */
 export function unreachableStages(stages: WorkflowStage[], loops: WorkflowLoop[] = []): WorkflowStage[] {
   const ordered = orderedStages(stages)
   if (!ordered.length) return []
@@ -219,4 +212,10 @@ export function loopsOfStage(stageId: string, stages: WorkflowStage[], loops: Wo
     if (at !== undefined && a !== undefined && b !== undefined && a < at && at < b) return [{ loop, part: "inside" }]
     return []
   })
+}
+
+/** A loop in a few words: "Build → Review, at most 3 passes" (one stage that repeats is named once). */
+export function loopRouteText(entry: string, check: string, maxIterations: number): string {
+  const route = entry === check ? entry : `${entry} → ${check}`
+  return `${route}, at most ${maxIterations} ${maxIterations === 1 ? "pass" : "passes"}`
 }

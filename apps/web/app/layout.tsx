@@ -16,7 +16,7 @@ const jetbrains = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrai
 
 const description =
   "Open-source, spec-driven AI engineering. Turn a PRD or GitHub issues into analyzed specs, " +
-  "reviewed plans and verified code — with a human approving every gate."
+  "reviewed plans and verified code, with you approving every gate."
 
 export const metadata: Metadata = {
   title: { default: "Gravel — spec-driven AI engineering", template: "%s · Gravel" },

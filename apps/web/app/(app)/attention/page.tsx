@@ -69,7 +69,7 @@ export default function AttentionPage() {
         description={
           items && items.length > 0
             ? `${items.length} decision${items.length === 1 ? "" : "s"} waiting — approve to move work forward, or send it back with feedback.`
-            : "Gates, questions and blocked work that need a person."
+            : "Gates, questions and blocked work that need you."
         }
       />
 

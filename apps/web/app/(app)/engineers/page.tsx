@@ -5,12 +5,11 @@ import { useRouter } from "next/navigation"
 import { Bot, Loader2, X } from "lucide-react"
 import { toast } from "sonner"
 import { useEngineers, useUpdateEngineer } from "@/hooks/useEngineers"
-import { useMeta } from "@/hooks/useSdlc"
 import EngineerCard from "@/components/EngineerCard"
 import { Button } from "@/components/ui/button"
 import type { Engineer, EngineerUpdate } from "@/types"
 import { HelpHint } from "@/components/ui/tooltip"
-import { errorText, PROVIDERS } from "@/lib/labels"
+import { errorText } from "@/lib/labels"
 
 const TEMPLATES = [
   { value: "frontend", label: "Frontend" },
@@ -32,11 +31,6 @@ function EngineerDialog({
   const [name, setName] = useState(initial.name)
   const [template, setTemplate] = useState(initial.template)
   const [skills, setSkills] = useState(initial.skills_markdown ?? "")
-  const { data: meta } = useMeta()
-  const [provider, setProvider] = useState(initial.model_provider)
-  const [modelName, setModelName] = useState(initial.model_name)
-  const providerModels = (meta?.models ?? []).filter((m) => m.provider === provider)
-
 
   return (
     <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
@@ -73,35 +67,6 @@ function EngineerDialog({
               ))}
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-medium text-muted-foreground block mb-1.5">Model provider</label>
-              <select
-                value={provider}
-                onChange={(e) => {
-                  setProvider(e.target.value)
-                  setModelName("")  // a model of the old provider makes no sense for the new one
-                }}
-                className="w-full text-sm px-3 py-2 rounded-lg border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
-              >
-                {PROVIDERS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground block mb-1.5">Model</label>
-              <input
-                value={modelName}
-                onChange={(e) => setModelName(e.target.value)}
-                list="engineer-models"
-                aria-label="Model"
-                placeholder="The project's model"
-                className="w-full text-sm px-3 py-2 rounded-lg border bg-background focus:outline-none focus:ring-1 focus:ring-primary font-mono"
-              />
-              <datalist id="engineer-models">
-                {providerModels.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-              </datalist>
-            </div>
-          </div>
           <div>
             <label className="text-xs font-medium text-muted-foreground block mb-1.5">Skills (markdown)</label>
             <textarea
@@ -116,7 +81,7 @@ function EngineerDialog({
           <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
           <Button
             size="sm"
-            onClick={() => onSave({ name, template, skills_markdown: skills, model_provider: provider, model_name: modelName.trim() })}
+            onClick={() => onSave({ name, template, skills_markdown: skills })}
             disabled={saving || !name.trim()}
           >
             {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Save changes

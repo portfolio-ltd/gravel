@@ -20,7 +20,7 @@ const PRINCIPLES: { icon: React.ReactNode; title: string; body: string; term: Gl
   { icon: <ShieldCheck className="h-4 w-4" />, title: "Pick the checker", body: "A test, verify or review stage judges each pass.", term: "loopCheck" },
   { icon: <MessageSquareReply className="h-4 w-4" />, title: "Feed findings back", body: "The next pass starts from what failed.", term: "carryFeedback" },
   { icon: <Coins className="h-4 w-4" />, title: "Bound it", body: "Cap passes and, if you like, spend.", term: "loopBudget" },
-  { icon: <UserCheck className="h-4 w-4" />, title: "Decide the way out", body: "Ask a person, or proceed with notes.", term: "onExhausted" },
+  { icon: <UserCheck className="h-4 w-4" />, title: "Decide the way out", body: "Ask you, or proceed with notes.", term: "onExhausted" },
 ]
 
 function LoopDiagram() {
@@ -46,7 +46,7 @@ function LoopDiagram() {
       <text x="333" y="52" textAnchor="middle" className="fill-success text-[11px]">pass</text>
       <path d="M245 80 V104 Q245 110 239 110 H71 Q65 110 65 104 V84" fill="none" className="stroke-primary" strokeWidth="1.75" markerEnd="url(#lp-arrow)" />
       <text x="155" y="104" textAnchor="middle" className="fill-primary text-[11px]">fail → next pass, with findings</text>
-      <text x="155" y="26" textAnchor="middle" className="fill-muted-foreground text-[11px]">at most N passes or $ budget, then ask a person</text>
+      <text x="155" y="26" textAnchor="middle" className="fill-muted-foreground text-[11px]">at most N passes or $ budget, then ask you</text>
     </svg>
   )
 }
@@ -74,7 +74,7 @@ function LoopRow({ wf, loop, onEdit }: { wf: Workflow; loop: WorkflowLoop; onEdi
             <span tabIndex={0} className="rounded-full bg-muted px-2 py-0.5">{loop.max_cost_usd ? `$${loop.max_cost_usd.toFixed(2)} budget` : "no budget cap"}</span>
           </Tooltip>
           <Tooltip content={<GlossaryContent term="onExhausted" />}>
-            <span tabIndex={0} className="rounded-full bg-muted px-2 py-0.5">then {loop.on_exhausted === "ask_human" ? "ask a person" : "proceed"}</span>
+            <span tabIndex={0} className="rounded-full bg-muted px-2 py-0.5">then {loop.on_exhausted === "ask_human" ? "ask you" : "proceed"}</span>
           </Tooltip>
           {loop.carry_feedback && (
             <Tooltip content={<GlossaryContent term="carryFeedback" />}>
@@ -130,7 +130,7 @@ export default function LoopsPage() {
           <p className="mt-1 max-w-xl text-sm text-muted-foreground">
             One pass runs from the loop’s <b>start</b> stage to its <b>check</b> stage. If the check confirms the exit condition, the task
             leaves the loop. If not, the check’s findings go on the task and the next pass begins — until the pass limit or budget
-            runs out. Then the loop asks a person, or proceeds with the findings noted. Every pass is recorded on the task’s activity.
+            runs out. Then the loop asks you, or proceeds with the findings noted. Every pass is recorded on the task’s activity.
           </p>
           <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
             {PRINCIPLES.map((p) => (

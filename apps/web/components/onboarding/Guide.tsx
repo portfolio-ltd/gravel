@@ -33,13 +33,13 @@ export const GUIDE_STEPS: GuideStep[] = [
   {
     icon: Play,
     title: "Engineers take each task through stages",
-    body: "Press Run engineers. The AI you chose in Settings works one stage at a time: it analyzes the task, writes a spec, plans the change, builds it, reviews it and verifies it. Each stage leaves a document you can read.",
+    body: "Press Run engineers. An engineer works one stage at a time with the AI engine you chose in Settings: it analyzes the task, writes a spec, plans the change, builds it, reviews it and verifies it. Each stage leaves a document you can read.",
     where: "Click a task to see its stages and documents. The Board shows every task under the stage it is in.",
   },
   {
     icon: CircleHelp,
     title: "They ask instead of guessing",
-    body: "When a decision is missing, the AI raises an open question. Pick one of the suggested answers or write your own. A blocking question holds the plan until you answer, defer or dismiss it.",
+    body: "When a decision is missing, the engineer raises an open question. Pick one of the suggested answers or write your own. A blocking question holds the plan until you answer, defer or dismiss it.",
     where: "Inside the task, under Open questions.",
   },
   {
@@ -51,7 +51,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   {
     icon: BookOpen,
     title: "Gravel learns your project",
-    body: "It maps your code and hands each run the part its task touches. Decisions, patterns and conventions live under Knowledge: the AI reads the accepted ones before it works, and proposes new ones for you to accept.",
+    body: "It maps your code and hands each run the part its task touches. Decisions, patterns and conventions live under Knowledge: engineers read the accepted ones before they work, and propose new ones for you to accept.",
     where: "Project → Code for the map. Knowledge for decisions and conventions.",
   },
   {

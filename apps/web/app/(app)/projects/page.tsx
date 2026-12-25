@@ -4,8 +4,8 @@ import { Suspense, useEffect, useRef, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import {
-  Check, ChevronRight, Cpu, Download, ExternalLink, FileText, FolderOpen, GitBranch, Lightbulb, List, Loader2,
-  MoreHorizontal, Network, Pencil, Play, Plus, RefreshCw, Trash2, Upload, Wifi, WifiOff, X, Zap,
+  Check, Cpu, Download, ExternalLink, FileText, FolderOpen, GitBranch, Lightbulb, List, Loader2,
+  MoreHorizontal, Network, Pencil, Play, Plus, RefreshCw, Trash2, Wifi, WifiOff, X, Zap,
 } from "lucide-react"
 import { toast } from "sonner"
 import { GithubIcon } from "@/components/icons/Brand"
@@ -18,50 +18,37 @@ import { FolderStatus, useFolderCheck } from "@/components/projects/FolderStatus
 import { EmptyState, SectionCard } from "@/components/ui/page"
 import { useConfirm } from "@/components/ui/confirm"
 import DictationButton from "@/components/ui/dictation-button"
-import WorkflowStepper from "@/components/WorkflowStepper"
 import TaskCard from "@/components/TaskCard"
 import TaskDetailPanel from "@/components/TaskDetailPanel"
 import ChangelogItem from "@/components/ChangelogItem"
 import CreateProjectDialog from "@/components/CreateProjectDialog"
-import { Pipeline, stagesFromWorkflow } from "@/components/workflow/Pipeline"
+import PRDConvertDialog from "@/components/PRDConvertDialog"
+import PRDImportButton from "@/components/PRDImportButton"
+import { LoopChips, loopsFromWorkflow, Pipeline, stagesFromWorkflow } from "@/components/workflow/Pipeline"
 import CodeGraphPanel from "@/components/graph/CodeGraphPanel"
 import TaskGraph from "@/components/graph/TaskGraph"
 import LinksPanel from "@/components/LinksPanel"
-import { useProjects, useProject, useDeleteProject, useAdvanceProject, useUpdateProject } from "@/hooks/useProjects"
+import { useProjects, useProject, useDeleteProject, useUpdateProject } from "@/hooks/useProjects"
 import { useWorkflows } from "@/hooks/useWorkflows"
 import { useTasks, useUpdateTask, useDeleteTask, useCreateTask } from "@/hooks/useTasks"
 import { useProjectSocket } from "@/hooks/useProjectSocket"
-import { useRunAgent, useUploadFile, useParseAgent } from "@/hooks/useAgent"
+import { useRunAgent } from "@/hooks/useAgent"
 import { useImportIssues, useMeta } from "@/hooks/useSdlc"
 import { appendTranscript } from "@/lib/dictation"
-import { errorText, PROJECT_PHASE_HINTS, PROJECT_PHASE_LABELS, PROJECT_PHASES } from "@/lib/labels"
-import { PRD_FILE_ACCEPT, projectTab, type ProjectTab } from "@/lib/projectPage"
+import { errorText, projectStateMeta } from "@/lib/labels"
+import { hasStarted, nextStep, PRD_FILE_TYPES_TEXT, projectTab, startableTasks, type ProjectTab } from "@/lib/projectPage"
 import { rememberProject } from "@/lib/recentProjects"
 import { cn, formatRelativeTime } from "@/lib/utils"
-import type { Project, ProjectDetail as ProjectDetailData, Task, TaskStatus } from "@/types"
+import type { PRD, Project, Task, TaskStatus } from "@/types"
 import { HelpHint, Tooltip } from "@/components/ui/tooltip"
 import { useAttentionTasks } from "@/hooks/useBoard"
 
-const STATUS_BADGE: Record<string, string> = {
-  setup:    "bg-slate-100 text-slate-600",
-  running:  "bg-blue-100 text-blue-700",
-  qa:       "bg-amber-100 text-amber-700",
-  review:   "bg-purple-100 text-purple-700",
-  done:     "bg-emerald-100 text-emerald-700",
-  deployed: "bg-green-100 text-green-800",
+/** The project's state, read off its tasks: No tasks, Not started, In progress or Done. */
+function StateBadge({ project, className }: { project: Project; className?: string }) {
+  const meta = projectStateMeta(project.state)
+  if (!meta) return null
+  return <span className={cn("shrink-0 font-semibold", meta.tone, className)}>{meta.label}</span>
 }
-
-/** What "Advance" does from each phase. */
-const ADVANCE_HINT: Record<string, string> = {
-  setup: "Moves the project to Building. Needs at least one task.",
-  running: "Moves the project to QA. Needs at least one finished task.",
-  qa: "Moves the project to Review.",
-  review: "Marks the project Done.",
-  done: "Marks the project Deployed.",
-}
-
-const CAN_RUN: Record<string, boolean> = { setup: true, running: true, qa: true, review: true }
-const CAN_ADVANCE: Record<string, boolean> = { setup: true, running: true, qa: true, review: true, done: true }
 
 // ── Settings cards ────────────────────────────────────────────────────────────
 
@@ -90,6 +77,7 @@ function WorkflowSettings({ project }: { project: Project }) {
         {(workflows ?? []).map((wf) => <option key={wf.id} value={wf.id}>{wf.name}</option>)}
       </Select>
       {attached && <Pipeline stages={stagesFromWorkflow(attached.stages)} size="sm" className="mt-3" />}
+      {attached && <LoopChips loops={loopsFromWorkflow(attached.stages, attached.loops)} className="mt-2" />}
     </SectionCard>
   )
 }
@@ -151,7 +139,7 @@ function ModelSettings({ project }: { project: Project }) {
   return (
     <SectionCard
       title={<span className="inline-flex items-center gap-2"><Cpu className="h-4 w-4 text-muted-foreground" /> Model</span>}
-      description="Used when Gravel runs stages with your API key, and by the PRD parser."
+      description="Used when Gravel runs stages with your API key. A stage can set its own model. Otherwise the project's model is used."
     >
       <Select value={project.default_model} onChange={(e) => handleChange(e.target.value)} disabled={updateProject.isPending} aria-label="Default model">
         {!known && <option value={project.default_model}>{project.default_model}</option>}
@@ -247,62 +235,24 @@ function GithubIssuesCard({ project }: { project: Project }) {
   )
 }
 
-function PrdCard({ project }: { project: ProjectDetailData }) {
-  const uploadFile = useUploadFile()
-  const parseAgent = useParseAgent()
-  const prdInputRef = useRef<HTMLInputElement>(null)
-  const confirm = useConfirm()
-
-  async function handlePrdFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    if (!file) return
-    e.target.value = ""
-    try {
-      await uploadFile.mutateAsync({ projectId: project.id, file, fileType: "prd" })
-      toast.success("PRD uploaded")
-    } catch (err) {
-      toast.error(errorText(err, "Failed to upload PRD"))
-    }
-  }
-
-  async function handleParsePrd() {
-    const yes = await confirm({
-      title: "Replace this project's pending tasks?",
-      description: "Parsing puts the tasks found in the PRD in place of the pending tasks of this project. Tasks that are already under way are kept.",
-      confirmLabel: "Replace tasks",
-      destructive: true,
-    })
-    if (!yes) return
-    try {
-      const result = await parseAgent.mutateAsync({ project_id: project.id, model: project.default_model }) as { tasks: unknown[] }
-      toast.success(`${result.tasks.length} tasks generated`)
-    } catch (err) {
-      toast.error(errorText(err, "Failed to parse PRD"))
-    }
-  }
+function PrdCard({ project }: { project: Project }) {
+  // The PRD that was just added from a file, while its "Turn into tasks" dialog is open
+  const [imported, setImported] = useState<PRD | null>(null)
 
   return (
     <SectionCard
       title={<span className="inline-flex items-center gap-2"><FileText className="h-4 w-4 text-muted-foreground" /> Product requirements</span>}
-      description="Upload a PRD and let AI split it into tasks with acceptance criteria."
+      description={`Add a PRD file (${PRD_FILE_TYPES_TEXT}). It is saved under PRDs, your AI engine drafts tasks from it, and you choose which ones this project gets.`}
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="min-w-0 truncate text-xs text-muted-foreground">
-          {project.prd_file_path ? project.prd_file_path.split("/").pop() : "No PRD attached"}
+        <p className="min-w-0 text-xs text-muted-foreground">
+          A PRD you already have under <Link href="/prds" className="font-medium text-primary hover:underline">PRDs</Link> works the same way: open it and press Turn into tasks.
         </p>
-        <div className="flex shrink-0 gap-2">
-          {project.prd_file_path && (
-            <Button size="sm" variant="outline" onClick={handleParsePrd} disabled={parseAgent.isPending}>
-              {parseAgent.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />} Parse into tasks
-            </Button>
-          )}
-          <Button size="sm" variant="outline" onClick={() => prdInputRef.current?.click()} disabled={uploadFile.isPending}>
-            {uploadFile.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
-            {project.prd_file_path ? "Replace" : "Upload PRD"}
-          </Button>
-        </div>
+        <PRDImportButton size="sm" variant="outline" className="shrink-0" onImported={setImported}>Add a PRD file</PRDImportButton>
       </div>
-      <input ref={prdInputRef} type="file" className="hidden" accept={PRD_FILE_ACCEPT} onChange={handlePrdFileChange} />
+      {imported && (
+        <PRDConvertDialog prd={imported} projectIds={[project.id]} model={project.default_model} draftOnOpen justImported onClose={() => setImported(null)} />
+      )}
     </SectionCard>
   )
 }
@@ -364,9 +314,7 @@ function ProjectRow({ project, selected, onSelect, onRename }: {
       <button onClick={onSelect} aria-current={selected} className="w-full px-4 py-3 text-left">
         <div className="mb-1.5 flex items-center gap-2 pr-6">
           <p className="truncate text-sm font-semibold">{project.name}</p>
-          <span className={cn("shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold", STATUS_BADGE[project.status])}>
-            {PROJECT_PHASE_LABELS[project.status]}
-          </span>
+          <StateBadge project={project} className="rounded px-1.5 py-0.5 text-[10px]" />
         </div>
         <Progress value={project.progress} className="mb-1.5 h-1" />
         <p className="text-[10px] text-muted-foreground">
@@ -452,27 +400,21 @@ function ProjectName({ project, editing, onEditing }: { project: Project; editin
 }
 
 /** One line under the header: what to do next in this project, from where its tasks stand. */
-function NextStep({ total, started, done, waiting, canRun, canAdvance }: {
-  total: number; started: number; done: number; waiting: number; canRun: boolean; canAdvance: boolean
+function NextStep({ total, started, done, waiting, unstarted }: {
+  total: number; started: number; done: number; waiting: number; unstarted: number
 }) {
-  let text: React.ReactNode
-  if (total === 0) {
-    text = <>Start by adding a task below: one sentence on what you want built. Then press <b>Run engineers</b>.</>
-  } else if (waiting > 0) {
-    text = <>{waiting} {waiting === 1 ? "task waits" : "tasks wait"} for you. Open {waiting === 1 ? "it" : "one"} below to answer its questions or approve its stage, or see everything under <Link href="/attention" className="font-medium text-primary hover:underline">Attention</Link>.</>
-  } else if (done === total) {
-    text = canAdvance
-      ? <>Every task is done. Add another task, or press <b>Advance</b> to move the project on.</>
-      : <>Every task is done. Add another task when there is more to build.</>
-  } else if (started === 0 && canRun) {
-    text = <>Press <b>Run engineers</b> to start. Each task goes through analysis, a plan you approve, the build and a review.</>
-  } else {
-    text = <>Engineers are working. This page updates by itself; click a task to follow its stages, documents and questions.</>
+  const text: Record<ReturnType<typeof nextStep>, React.ReactNode> = {
+    "add-task": <>Start by adding a task below: one sentence on what you want built. Then press <b>Run engineers</b>.</>,
+    answer: <>{waiting} {waiting === 1 ? "task waits" : "tasks wait"} for you. Open {waiting === 1 ? "it" : "one"} below to answer its questions or approve its stage, or see everything under <Link href="/attention" className="font-medium text-primary hover:underline">Attention</Link>.</>,
+    "all-done": <>Every task is done. Add another task to keep going.</>,
+    start: <>Press <b>Run engineers</b> to start. Each task goes through analysis, a plan you approve, the build and a review.</>,
+    "start-more": <>{unstarted} {unstarted === 1 ? "task has" : "tasks have"} not started. Press <b>Run engineers</b> to start {unstarted === 1 ? "it" : "them"}.</>,
+    working: <>Engineers are working. This page updates by itself; click a task to follow its stages, documents and questions.</>,
   }
   return (
     <p className="mb-4 flex items-start gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-xs leading-relaxed" aria-live="polite">
       <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
-      <span className="min-w-0"><span className="font-semibold">Next: </span>{text}</span>
+      <span className="min-w-0"><span className="font-semibold">Next: </span>{text[nextStep({ total, started, done, waiting, unstarted })]}</span>
     </p>
   )
 }
@@ -489,7 +431,6 @@ function ProjectDetail({ projectId, tabParam, renaming, onRenaming }: {
   const { data: tasks = [] } = useTasks(projectId)
   const updateTask = useUpdateTask(projectId)
   const deleteTask = useDeleteTask(projectId)
-  const advanceProject = useAdvanceProject(projectId)
   const runAgent = useRunAgent()
   const { connected } = useProjectSocket(projectId)
   const [taskView, setTaskView] = useState<"list" | "graph">("list")
@@ -532,21 +473,12 @@ function ProjectDetail({ projectId, tabParam, renaming, onRenaming }: {
   const done = tasks.filter((t) => t.status === "done").length
   const total = tasks.length
 
-  async function handleAdvance() {
-    try {
-      await advanceProject.mutateAsync()
-      toast.success("Project status advanced")
-    } catch (err) {
-      toast.error(errorText(err, "Cannot advance"))
-    }
-  }
-
   async function handleRun() {
     try {
       await runAgent.mutateAsync(projectId)
       toast.success("Engineers started — watch the board for progress")
     } catch (err) {
-      toast.error(errorText(err, "Failed to start agent"))
+      toast.error(errorText(err, "Could not start the engineers"))
     }
   }
 
@@ -567,8 +499,10 @@ function ProjectDetail({ projectId, tabParam, renaming, onRenaming }: {
     })
   }
 
-  const canRun = CAN_RUN[project.status]
-  const canAdvance = CAN_ADVANCE[project.status]
+  // "Run engineers" starts the pending tasks that wait for no other task
+  const canStart = startableTasks(tasks)
+  const startable = canStart.length
+  const stateMeta = projectStateMeta(project.state)
   const waiting = (attention ?? []).filter((item) => item.project_id === projectId).length
   const statusById = new Map(tasks.map((t) => [t.id, t.status]))
   const sortedTasks = [...tasks].sort((a, b) => a.position - b.position).map((t) => ({
@@ -583,11 +517,13 @@ function ProjectDetail({ projectId, tabParam, renaming, onRenaming }: {
         <div className="min-w-0">
           <div className="mb-1 flex flex-wrap items-center gap-2">
             <ProjectName project={project} editing={renaming} onEditing={onRenaming} />
-            <Tooltip side="bottom" content={PROJECT_PHASE_HINTS[project.status]}>
-              <span tabIndex={0} className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", STATUS_BADGE[project.status])}>
-                {PROJECT_PHASE_LABELS[project.status]}
-              </span>
-            </Tooltip>
+            {stateMeta && (
+              <Tooltip side="bottom" content={stateMeta.hint}>
+                <span tabIndex={0} className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <StateBadge project={project} className="rounded-full px-2 py-0.5 text-xs" />
+                </span>
+              </Tooltip>
+            )}
             <Tooltip side="bottom" content={connected ? "This page updates by itself while engineers work." : "Not connected right now. Gravel keeps trying to reconnect; until then this page may be behind."}>
               <span tabIndex={0} className={cn("flex items-center gap-1 text-[10px] font-medium", connected ? "text-success" : "text-muted-foreground")}>
                 {connected ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
@@ -603,52 +539,32 @@ function ProjectDetail({ projectId, tabParam, renaming, onRenaming }: {
               Open board
             </Link>
           </Tooltip>
-          {canRun && (
-            <Tooltip side="bottom" content={total === 0
-              ? "Add a task first. Then this starts the AI on it."
-              : "Starts the AI on every task that is ready. Each task moves one stage at a time and stops where it needs your answer or approval."}>
-              {/* The span keeps the hint working while the button is disabled */}
-              <span tabIndex={total === 0 ? 0 : -1} className="inline-flex">
-                <Button size="sm" variant="outline" onClick={handleRun} disabled={runAgent.isPending || total === 0}>
-                  {runAgent.isPending ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />} Run engineers
-                </Button>
-              </span>
-            </Tooltip>
-          )}
-          {canAdvance && (
-            <Tooltip side="bottom" align="end" content={`${ADVANCE_HINT[project.status]} It marks where the project stands; it does not start or approve any work.`}>
-              <Button size="sm" onClick={handleAdvance} disabled={advanceProject.isPending}>
-                {advanceProject.isPending ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <ChevronRight className="h-3.5 w-3.5" />} Advance
+          <Tooltip side="bottom" align="end" content={total === 0
+            ? "Add a task first. Then this starts the engineers on it."
+            : startable === 0
+              ? "No task can start right now: each one is under way, done, or waits for another task."
+              : "Starts the engineers on every task that can start. Each task moves one stage at a time and stops where it needs your answer or approval."}>
+            {/* The span keeps the hint working while the button is disabled */}
+            <span tabIndex={startable === 0 ? 0 : -1} className="inline-flex">
+              <Button size="sm" onClick={handleRun} disabled={runAgent.isPending || startable === 0}>
+                {runAgent.isPending ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />} Run engineers
               </Button>
-            </Tooltip>
-          )}
-        </div>
-      </div>
-
-      <NextStep total={total} started={tasks.filter((t) => t.status !== "pending").length} done={done} waiting={waiting}
-        canRun={!!canRun} canAdvance={!!canAdvance} />
-
-      <div className="surface mb-6 overflow-x-auto p-4">
-        <div className="mb-3 flex items-center gap-1 text-xs font-medium text-muted-foreground">
-          Where the project stands
-          <HelpHint label="the project's phase" content={<>
-            <span className="block font-semibold">Project phase</span>
-            <span className="mt-0.5 block text-muted-foreground">
-              A label you move with Advance: {PROJECT_PHASES.map((phase) => phase.label).join(", ")}. The bar below shows how many tasks are finished.
-              Each task has its own stages (analysis, plan, build, review), which you see on the board and inside the task.
             </span>
-          </>} />
+          </Tooltip>
         </div>
-        <WorkflowStepper status={project.status} />
-        <Progress value={project.progress} className="mt-4 h-1.5" />
       </div>
+
+      <NextStep total={total} started={tasks.filter(hasStarted).length} done={done} waiting={waiting}
+        unstarted={canStart.filter((t) => !hasStarted(t)).length} />
+
+      <Progress value={project.progress} className="mb-6 h-1.5" aria-label={`Progress: ${project.progress}%`} />
 
       <Tabs value={tab} onValueChange={(value) => setTab(projectTab(value))}>
         <TabsList className="mb-4">
           {([
             ["tasks", `Tasks (${total})`, "What you want built. Add a task, then open it to follow its stages, documents and questions."],
             ["code", "Code", "The map Gravel makes of your code: modules, how they depend on each other, the stack and its commands. Every run is given the part its task touches."],
-            ["sources", "Sources", "Where tasks and context come from: a PRD to split into tasks, GitHub issues to import, and links to designs and specs."],
+            ["sources", "Sources", "Where tasks and context come from: a PRD to turn into tasks, GitHub issues to import, and links to designs and specs."],
             ["changelog", "Changelog", "A record of what was finished in this project, newest first."],
             ["settings", "Settings", "This project's workflow, AI model, and the folder or repository its code is in."],
           ] as const).map(([value, label, hint]) => (
@@ -680,7 +596,7 @@ function ProjectDetail({ projectId, tabParam, renaming, onRenaming }: {
             <EmptyState
               icon={<FolderOpen className="h-5 w-5" />}
               title="No tasks yet"
-              description="Add one above, parse a PRD, or import GitHub issues from the Sources tab."
+              description="Add one above, or turn a PRD into tasks or import GitHub issues from the Sources tab."
             />
           ) : (
             <div className="space-y-2">

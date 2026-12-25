@@ -47,8 +47,8 @@ export default function TaskGraph({ tasks, onOpen }: {
         {hasEdges
           ? "Arrows run from a task to the tasks that depend on it. Tasks start once everything they depend on is done; independent tasks run in parallel."
           : onOpen
-            ? "No dependencies yet: every task can start at once. Select a task and open it to add them under “Depends on”, or parse a PRD."
-            : "No dependencies yet — every task can start at once. Add them from a task's panel on the board, or parse a PRD."}
+            ? "No dependencies yet: every task can start at once. Select a task and open it to add them under “Depends on”. Tasks drafted from a PRD come with theirs."
+            : "No dependencies yet — every task can start at once. Add them from a task's panel on the board. Tasks drafted from a PRD come with theirs."}
       </p>
       {current && (
         <div className="mt-3 rounded-lg border bg-background p-3 text-xs">

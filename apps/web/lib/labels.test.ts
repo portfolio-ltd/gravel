@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest"
 import { ApiError } from "@/types"
 import {
   apiKeyChanges, errorText, hasAnyApiKey, isMaskedKey, KNOWLEDGE_KIND_KEYS, KNOWLEDGE_KIND_LABEL, OUTCOME_META,
-  PRD_STATUS_LABELS, PRD_STATUSES, PROJECT_PHASE_LABELS, PROJECT_PHASE_ORDER, PROJECT_PHASES, PROVIDER_LABELS, PROVIDERS,
+  PRD_STATUS_LABELS, PRD_STATUSES, PROJECT_STATE_LABELS, PROJECT_STATES, projectStateMeta, PROVIDER_LABELS, PROVIDERS,
   providerLabel, ROLE_LABELS, roleLabel, STAGE_ROLE_KEYS, TASK_STATUS_LABELS, TASK_STATUSES, taskStatusLabel, waitingMeta,
 } from "./labels"
 
@@ -41,12 +41,13 @@ describe("labels", () => {
     expect(taskStatusLabel("in_progress")).toBe("In progress")
     expect(taskStatusLabel("archived")).toBe("archived")
   })
-  it("orders the project phases and labels each", () => {
-    expect(PROJECT_PHASES.map((p) => p.status)).toEqual(["setup", "running", "qa", "review", "done", "deployed"])
-    expect(PROJECT_PHASE_LABELS.running).toBe("Building")
-    expect(PROJECT_PHASE_ORDER.setup).toBe(0)
-    expect(PROJECT_PHASE_ORDER.deployed).toBe(5)
-    expect(PROJECT_PHASES.every((p) => p.hint.length > 0)).toBe(true)
+  it("labels each project state, and has nothing for a state it does not know", () => {
+    expect(PROJECT_STATES.map((p) => p.state)).toEqual(["empty", "ready", "active", "done"])
+    expect(PROJECT_STATES.map((p) => PROJECT_STATE_LABELS[p.state])).toEqual(["No tasks", "Not started", "In progress", "Done"])
+    expect(PROJECT_STATES.every((p) => p.hint.length > 0 && p.tone.length > 0)).toBe(true)
+    expect(projectStateMeta("active")?.label).toBe("In progress")
+    expect(projectStateMeta("running")).toBeNull()
+    expect(projectStateMeta(undefined)).toBeNull()
   })
   it("labels run outcomes, and anything else that waits as awaiting approval", () => {
     expect(OUTCOME_META.needs_human_input.label).toBe("Needs your input")
