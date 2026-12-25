@@ -1,9 +1,9 @@
 "use client"
 
-import { Suspense, useEffect, useMemo, useState } from "react"
+import { Suspense, useEffect, useMemo, useState, type ComponentProps } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
-import { ArrowLeft, Eye, Loader2, Plus, Save, Star, Trash2 } from "lucide-react"
+import { AlertTriangle, ArrowLeft, Eye, Loader2, Plus, Save, Star, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Field, Input, Select, Switch, Textarea } from "@/components/ui/form"
@@ -11,32 +11,44 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { EmptyState, Page, PageHeader, SectionCard } from "@/components/ui/page"
 import { useHarnessPreview, useHarnesses, useUpdateHarness } from "@/hooks/useHarnesses"
 import { useMeta } from "@/hooks/useSdlc"
+import { formatList, listFieldText, parseList, renameSubagent, subagentName } from "@/lib/harnessForm"
+import { errorText, ROLE_LABELS, roleLabel, STAGE_ROLE_KEYS } from "@/lib/labels"
 import { cn } from "@/lib/utils"
 import type { AgentHarness, HarnessAgent, HarnessExecutor, HarnessInput } from "@/types"
 import { EXECUTOR_LABEL } from "@/components/harness/meta"
 
-const ROLE_KEYS = ["analyze", "refine", "plan", "build", "review", "verify", "deploy", "custom"]
 const CLAUDE_TOOLS = ["Read", "Grep", "Glob", "Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "WebFetch", "WebSearch"]
 
-function listToText(list: string[] | null | undefined) {
-  return (list ?? []).join(", ")
-}
-function textToList(text: string): string[] | null {
-  const items = text.split(/[,\n]/).map((s) => s.trim()).filter(Boolean)
-  return items.length ? items : null
+/**
+ * A comma-separated list in one field. The field holds its own text, so a
+ * trailing comma or a space survives while typing; the parsed list goes to
+ * `onChange`. The text follows `value` only when the list changes from outside.
+ */
+function ListInput({ value, onChange, ...props }: Omit<ComponentProps<typeof Input>, "value" | "onChange"> & {
+  value: string[] | null | undefined
+  onChange: (list: string[] | null) => void
+}) {
+  const [text, setText] = useState(() => formatList(value))
+  useEffect(() => setText((current) => listFieldText(current, value)), [value])
+  return (
+    <Input {...props} value={text}
+      onChange={(e) => { setText(e.target.value); onChange(parseList(e.target.value)) }}
+      // Leaving the field tidies it to what is stored ("Read,Grep," becomes "Read, Grep")
+      onBlur={() => setText(formatList(parseList(text)))} />
+  )
 }
 
 function RoleChips({ value, onChange, label }: { value: string[]; onChange: (v: string[]) => void; label: string }) {
   return (
     <div role="group" aria-label={label} className="flex flex-wrap gap-1">
-      {ROLE_KEYS.map((r) => {
+      {STAGE_ROLE_KEYS.map((r) => {
         const on = value.includes(r)
         return (
           <button key={r} type="button" aria-pressed={on}
             onClick={() => onChange(on ? value.filter((x) => x !== r) : [...value, r])}
-            className={cn("rounded-full border px-2 py-0.5 text-[11px] capitalize transition-colors",
+            className={cn("rounded-full border px-2 py-0.5 text-[11px] transition-colors",
               on ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted")}>
-            {r}
+            {ROLE_LABELS[r]}
           </button>
         )
       })}
@@ -48,7 +60,8 @@ function AgentEditor({ name, agent, onChange, onRename, onRemove }: {
   name: string
   agent: HarnessAgent
   onChange: (a: HarnessAgent) => void
-  onRename: (n: string) => void
+  /** Answers false when the name is refused (another subagent has it) */
+  onRename: (n: string) => boolean
   onRemove: () => void
 }) {
   const [draftName, setDraftName] = useState(name)
@@ -57,7 +70,11 @@ function AgentEditor({ name, agent, onChange, onRename, onRemove }: {
     <div className="rounded-xl border bg-background p-4">
       <div className="mb-3 flex items-center gap-2">
         <Input value={draftName} onChange={(e) => setDraftName(e.target.value)}
-          onBlur={() => { const n = draftName.trim().replace(/[^a-zA-Z0-9_-]/g, "-"); if (n && n !== name) onRename(n); else setDraftName(name) }}
+          onBlur={() => {
+            const n = subagentName(draftName)
+            // Empty, unchanged or refused: the field goes back to the name the subagent has
+            if (!n || n === name || !onRename(n)) setDraftName(name)
+          }}
           aria-label="Subagent name" className="h-8 max-w-[220px] font-mono text-xs font-semibold" />
         <span className="text-[11px] text-muted-foreground">name the main agent uses to delegate</span>
         <button onClick={onRemove} aria-label={`Remove subagent ${name}`} className="ml-auto rounded-lg p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"><Trash2 className="h-3.5 w-3.5" /></button>
@@ -71,7 +88,7 @@ function AgentEditor({ name, agent, onChange, onRename, onRemove }: {
         </Field>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Tools" hint={`Comma-separated; empty = all tools. Claude Code names: ${CLAUDE_TOOLS.slice(0, 6).join(", ")}…`}>
-            <Input value={listToText(agent.tools)} onChange={(e) => onChange({ ...agent, tools: textToList(e.target.value) })} placeholder="Read, Grep, Glob, Bash" />
+            <ListInput value={agent.tools} onChange={(tools) => onChange({ ...agent, tools })} placeholder="Read, Grep, Glob, Bash" />
           </Field>
           <Field label="Model" hint="Optional override for this subagent (e.g. a cheaper model for scouting).">
             <Input value={agent.model ?? ""} onChange={(e) => onChange({ ...agent, model: e.target.value || null })} placeholder="inherit" />
@@ -94,7 +111,7 @@ function Preview({ harnessId }: { harnessId: string }) {
   return (
     <SectionCard title="Preview the bundle" description="What a run of this role receives under .gravel/. Save first — the preview reads the saved harness."
       actions={<Select value={role} onChange={(e) => setRole(e.target.value)} aria-label="Preview role" className="h-8 w-36 text-xs">
-        {ROLE_KEYS.map((r) => <option key={r} value={r} className="capitalize">{r}</option>)}
+        {STAGE_ROLE_KEYS.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
       </Select>}>
       {isFetching && !data ? <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /> : files.length === 0 ? (
         <p className="text-xs text-muted-foreground">Nothing for this role.</p>
@@ -116,7 +133,7 @@ function Preview({ harnessId }: { harnessId: string }) {
 
 function HarnessEditorPageInner() {
   const id = useSearchParams().get("id") ?? ""
-  const { data: harnesses, isLoading } = useHarnesses()
+  const { data: harnesses, isLoading, isError, error, isFetching, refetch } = useHarnesses()
   const { data: meta } = useMeta()
   const update = useUpdateHarness()
   const saved = useMemo(() => harnesses?.find((h) => h.id === id) ?? null, [harnesses, id])
@@ -143,15 +160,35 @@ function HarnessEditorPageInner() {
       await update.mutateAsync({ id, ...draft })
       toast.success("Harness saved")
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to save")
+      toast.error(errorText(e, "Failed to save"))
     }
   }
 
   if (isLoading || (saved && !draft)) {
     return <Page><div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div></Page>
   }
+  const back = <Link href="/harnesses" className="text-sm font-medium text-primary hover:underline">Back to harnesses</Link>
+  if (!harnesses && isError) {
+    return (
+      <Page>
+        <EmptyState
+          icon={<AlertTriangle className="h-5 w-5" />}
+          title="Could not load this harness"
+          description={errorText(error, "The request failed.")}
+          action={
+            <div className="flex flex-col items-center gap-3">
+              <Button size="sm" variant="outline" onClick={() => refetch()} disabled={isFetching}>
+                {isFetching && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Try again
+              </Button>
+              {back}
+            </div>
+          }
+        />
+      </Page>
+    )
+  }
   if (!saved || !draft) {
-    return <Page><EmptyState title="Harness not found" action={<Link href="/harnesses" className="text-sm font-medium text-primary hover:underline">Back to harnesses</Link>} /></Page>
+    return <Page><EmptyState title="Harness not found" description="It may have been deleted." action={back} /></Page>
   }
 
   const set = <K extends keyof HarnessInput>(key: K, value: HarnessInput[K]) => setDraft((d) => (d ? { ...d, [key]: value } : d))
@@ -209,15 +246,15 @@ function HarnessEditorPageInner() {
               <Field label="Review rounds" hint="Stop rule for the in-run reviewer loop (0 = no reviewer loop).">
                 <Input type="number" min={0} max={10} value={draft.max_review_rounds} onChange={(e) => set("max_review_rounds", Math.max(0, Number(e.target.value) || 0))} />
               </Field>
-              <Field label="Turn limit" hint="0 = none. The runtime's own GRAVEL_CLAUDE_MAX_TURNS, when set, is the ceiling.">
+              <Field label="Turn limit" hint="0 = no limit. A Claude Code run still ends after 60 minutes.">
                 <Input type="number" min={0} max={10000} value={draft.max_turns} onChange={(e) => set("max_turns", Math.max(0, Number(e.target.value) || 0))} />
               </Field>
               <div />
               <Field label="Allowed tools" hint="Comma-separated; empty = the executor's default set.">
-                <Input value={listToText(draft.allowed_tools)} onChange={(e) => set("allowed_tools", textToList(e.target.value))} placeholder="Read, Grep, Glob, Bash, Edit, Write" />
+                <ListInput value={draft.allowed_tools} onChange={(v) => set("allowed_tools", v)} placeholder="Read, Grep, Glob, Bash, Edit, Write" />
               </Field>
               <Field label="Disallowed tools" hint="Blocked for the whole run, e.g. Edit, Write for analysis-only stages.">
-                <Input value={listToText(draft.disallowed_tools)} onChange={(e) => set("disallowed_tools", textToList(e.target.value))} placeholder="Edit, Write" />
+                <ListInput value={draft.disallowed_tools} onChange={(v) => set("disallowed_tools", v)} placeholder="Edit, Write" />
               </Field>
             </div>
           </SectionCard>
@@ -231,7 +268,15 @@ function HarnessEditorPageInner() {
           {agentNames.map((name) => (
             <AgentEditor key={name} name={name} agent={draft.agents[name]}
               onChange={(a) => set("agents", { ...draft.agents, [name]: a })}
-              onRename={(n) => { const next: Record<string, HarnessAgent> = {}; for (const k of agentNames) next[k === name ? n : k] = draft.agents[k]; set("agents", next) }}
+              onRename={(n) => {
+                const next = renameSubagent(draft.agents, name, n)
+                if (!next) {
+                  toast.error(`Another subagent is already called “${n}”. Pick a different name.`)
+                  return false
+                }
+                set("agents", next)
+                return true
+              }}
               onRemove={() => { const next = { ...draft.agents }; delete next[name]; set("agents", next) }} />
           ))}
           {agentNames.length > 0 && <Button size="sm" variant="outline" onClick={addAgent}><Plus className="h-3.5 w-3.5" /> Add a subagent</Button>}
@@ -240,8 +285,8 @@ function HarnessEditorPageInner() {
         <TabsContent value="routing" className="space-y-4">
           <SectionCard title="Routing" description="Per role: how the main agent should split work between its subagents. The “*” entry covers roles without their own. Leave a role empty to use Gravel's default routing.">
             <div className="space-y-3">
-              {["*", ...ROLE_KEYS].map((role) => (
-                <Field key={role} label={role === "*" ? "Any other role (*)" : role[0].toUpperCase() + role.slice(1)} hint={role !== "*" ? roleHints[role] : undefined}>
+              {["*", ...STAGE_ROLE_KEYS].map((role) => (
+                <Field key={role} label={role === "*" ? "Any other role (*)" : roleLabel(role)} hint={role !== "*" ? roleHints[role] : undefined}>
                   <Textarea rows={role === "*" || draft.routing[role] ? 3 : 1} className="font-mono text-xs" value={draft.routing[role] ?? ""}
                     onChange={(e) => { const next = { ...draft.routing }; if (e.target.value) next[role] = e.target.value; else delete next[role]; set("routing", next) }}
                     placeholder={role === "build" ? "1. `explorer` maps what the plan touches.\n2. One `implementer` per independent piece, in parallel.\n3. `test-runner` runs the checks.\n4. `reviewer` reviews the diff." : "Default routing"} />

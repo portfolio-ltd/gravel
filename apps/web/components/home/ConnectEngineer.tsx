@@ -5,6 +5,7 @@ import { Laptop, Loader2 } from "lucide-react"
 import { usePreferences } from "@/contexts/PreferencesContext"
 import { useApiKeys, useEngine } from "@/hooks/useUsers"
 import { engineFromPrefs } from "@/components/settings/EngineSettings"
+import { hasAnyApiKey } from "@/lib/labels"
 import { cn } from "@/lib/utils"
 
 /**
@@ -36,7 +37,7 @@ export default function ConnectEngineer({ className }: { className?: string }) {
       </section>
     )
   }
-  if (keys.anthropic || keys.openai || keys.grok) return null
+  if (hasAnyApiKey(keys)) return null
   return (
     <section className={cn("surface flex flex-wrap items-center gap-x-3 gap-y-2 p-4 text-sm", className)} aria-label="AI engine">
       <Laptop className="h-4 w-4 text-muted-foreground" />

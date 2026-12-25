@@ -8,7 +8,7 @@ import type { OpenQuestion, QuestionStatus } from "@/types"
 import {
   useAddQuestion, useDeleteQuestion, useSuggestQuestionOptions, useTaskQuestions, useUpdateQuestion,
 } from "@/hooks/useSdlc"
-import { errorDetail } from "@/hooks/useTaskExtras"
+import { errorText } from "@/lib/labels"
 import { Input, Textarea } from "@/components/ui/form"
 import DictationButton from "@/components/ui/dictation-button"
 import { appendTranscript } from "@/lib/dictation"
@@ -59,7 +59,7 @@ function QuestionItem({ q, taskId }: { q: OpenQuestion; taskId: string }) {
       onSuccess: (updated) => {
         if (!(updated.options ?? []).length) toast.message("No clear alternatives for this one. Write the answer instead.")
       },
-      onError: (e) => toast.error(errorDetail(e, "Could not suggest options")),
+      onError: (e) => toast.error(errorText(e, "Could not suggest options")),
     })
   }
 
@@ -74,7 +74,7 @@ function QuestionItem({ q, taskId }: { q: OpenQuestion; taskId: string }) {
   function patch(p: Parameters<typeof update.mutate>[0], success?: string) {
     update.mutate(p, {
       onSuccess: () => success && toast.success(success),
-      onError: (e) => toast.error(errorDetail(e, "Could not update question")),
+      onError: (e) => toast.error(errorText(e, "Could not update question")),
     })
   }
 
@@ -93,6 +93,7 @@ function QuestionItem({ q, taskId }: { q: OpenQuestion; taskId: string }) {
                 <Lock className="h-2.5 w-2.5" /> Blocking
               </span>
             )}
+            {/* Who could answer (the API's `owner`, usually named by the engineer that raised the question); hidden when empty */}
             {editingOwner ? (
               <form className="inline-flex" onSubmit={(e) => {
                 e.preventDefault()
@@ -100,12 +101,17 @@ function QuestionItem({ q, taskId }: { q: OpenQuestion; taskId: string }) {
                 setEditingOwner(false)
               }}>
                 <Input autoFocus value={owner} onChange={(e) => setOwner(e.target.value)} onBlur={() => setEditingOwner(false)}
-                  className="h-6 w-32 px-1.5 text-[11px]" aria-label="Question owner" placeholder="Owner" />
+                  onKeyDown={(e) => {
+                    // Escape leaves the edit, not the task panel
+                    if (e.key === "Escape") { e.stopPropagation(); setEditingOwner(false) }
+                  }}
+                  className="h-6 w-32 px-1.5 text-[11px]" aria-label="Who to ask" placeholder="Who to ask" />
               </form>
-            ) : (
+            ) : q.owner && (
               <button className="inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-muted-foreground hover:text-foreground"
-                onClick={() => setEditingOwner(true)} aria-label="Change owner">
-                <UserRound className="h-2.5 w-2.5" /> {q.owner || "No owner"}
+                onClick={() => { setOwner(q.owner ?? ""); setEditingOwner(true) }}
+                aria-label={`Who to ask: ${q.owner}. Change`} title="Who could answer this. Click to change or clear.">
+                <UserRound className="h-2.5 w-2.5" /> Ask: {q.owner}
               </button>
             )}
             {q.author_type === "ai" && (
@@ -138,7 +144,7 @@ function QuestionItem({ q, taskId }: { q: OpenQuestion; taskId: string }) {
                 <OptionList options={options} picked={pickedOption(answer, options)} onPick={setAnswer} />
               )}
               <Textarea autoFocus value={answer} onChange={(e) => setAnswer(e.target.value)} className="min-h-[60px] text-xs"
-                placeholder={options.length > 0 ? "Pick one above or write your own, and who decided" : "The decision, and who made it"}
+                placeholder={options.length > 0 ? "Pick one above or write your own" : "Your answer"}
                 aria-label="Answer" />
               <div className="flex flex-wrap items-center gap-2">
                 <Button type="submit" size="sm" className="h-7 text-xs" disabled={!answer.trim() || update.isPending}>Save answer</Button>
@@ -179,7 +185,8 @@ function QuestionItem({ q, taskId }: { q: OpenQuestion; taskId: string }) {
                 </>
               )}
               <Button size="sm" variant="ghost" className="ml-auto h-6 px-2 text-[11px] text-muted-foreground hover:text-destructive"
-                aria-label="Delete question" onClick={() => del.mutate(q.id)}>
+                aria-label="Delete question"
+                onClick={() => del.mutate(q.id, { onError: (e) => toast.error(errorText(e, "Could not delete the question")) })}>
                 <Trash2 className="h-3 w-3" />
               </Button>
             </div>
@@ -194,7 +201,6 @@ export default function QuestionsPanel({ taskId }: { taskId: string }) {
   const { data: questions } = useTaskQuestions(taskId)
   const add = useAddQuestion(taskId)
   const [text, setText] = useState("")
-  const [owner, setOwner] = useState("")
   const [showResolved, setShowResolved] = useState(false)
 
   const open = (questions ?? []).filter((q) => q.status === "open")
@@ -209,7 +215,7 @@ export default function QuestionsPanel({ taskId }: { taskId: string }) {
         )}
       </div>
       {open.length === 0 && (
-        <p className="mb-2 text-xs text-muted-foreground">Nothing open. Unknowns found by any stage land here with an owner.</p>
+        <p className="mb-2 text-xs text-muted-foreground">Nothing open. Unknowns found by any stage land here for you to answer.</p>
       )}
       <ul className="space-y-2">
         {open.map((q) => <QuestionItem key={q.id} q={q} taskId={taskId} />)}
@@ -232,16 +238,14 @@ export default function QuestionsPanel({ taskId }: { taskId: string }) {
         onSubmit={(e) => {
           e.preventDefault()
           if (!text.trim()) return
-          add.mutate({ question: text.trim(), owner: owner.trim() || null }, {
-            onSuccess: () => { setText(""); setOwner("") },
-            onError: (err) => toast.error(errorDetail(err, "Could not add question")),
+          add.mutate({ question: text.trim() }, {
+            onSuccess: () => setText(""),
+            onError: (err) => toast.error(errorText(err, "Could not add question")),
           })
         }}
       >
         <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask a question…" className="h-8 flex-1 text-xs"
           aria-label="New question" />
-        <Input value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="Owner" className="h-8 text-xs sm:w-32"
-          aria-label="Owner of the new question" />
         <Button type="submit" size="sm" variant="outline" className="h-8" disabled={!text.trim() || add.isPending}>
           <Plus className="h-3.5 w-3.5" /> Add
         </Button>

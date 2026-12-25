@@ -1,9 +1,11 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { Send, Loader2, Sparkles } from "lucide-react"
 import { usePRDChat, useUpdatePRD } from "@/hooks/usePRDs"
 import { Button } from "@/components/ui/button"
+import { errorText } from "@/lib/labels"
 import { cn } from "@/lib/utils"
 import DictationButton from "@/components/ui/dictation-button"
 import { appendTranscript } from "@/lib/dictation"
@@ -13,6 +15,7 @@ import type { PRD } from "@/types"
 export default function PRDChatPanel({ prd }: { prd: PRD }) {
   const chat = usePRDChat()
   const updatePRD = useUpdatePRD()
+  const qc = useQueryClient()
   const [message, setMessage] = useState("")
   const [proposal, setProposal] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -29,7 +32,11 @@ export default function PRDChatPanel({ prd }: { prd: PRD }) {
       const res = await chat.mutateAsync({ prdId: prd.id, message: text })
       if (res.updated_body) setProposal(res.updated_body)
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Chat failed")
+      // Nothing typed is lost: the text goes back into the box, ahead of anything typed since
+      setMessage((now) => (now.trim() ? `${text} ${now}` : text))
+      // The service may have stored the message before the model failed; show what it holds
+      qc.invalidateQueries({ queryKey: ["prds", prd.id] })
+      toast.error(errorText(e, "Chat failed"))
     }
   }
 
@@ -40,7 +47,7 @@ export default function PRDChatPanel({ prd }: { prd: PRD }) {
       setProposal(null)
       toast.success("PRD body updated")
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to apply changes")
+      toast.error(errorText(e, "Failed to apply changes"))
     }
   }
 
@@ -49,7 +56,7 @@ export default function PRDChatPanel({ prd }: { prd: PRD }) {
       <div className="px-4 py-3 border-b flex items-center gap-2">
         <Sparkles className="w-4 h-4 text-primary" />
         <h2 className="text-sm font-semibold">AI chat</h2>
-        <span className="text-[10px] text-muted-foreground ml-auto">uses your BYOK key</span>
+        <span className="text-[10px] text-muted-foreground ml-auto">answered by your AI engine</span>
       </div>
 
       <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-3">

@@ -5,6 +5,7 @@ import { AuthProvider } from "@/contexts/AuthContext"
 import { PreferencesProvider } from "@/contexts/PreferencesContext"
 import { QueryProvider } from "@/contexts/QueryProvider"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { ConfirmProvider } from "@/components/ui/confirm"
 import ThemedToaster from "@/components/ThemedToaster"
 import { THEME_BOOT_SCRIPT } from "@/lib/theme"
 
@@ -46,7 +47,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <AuthProvider>
             <PreferencesProvider>
               <TooltipProvider delayDuration={250} skipDelayDuration={150}>
-                {children}
+                <ConfirmProvider>{children}</ConfirmProvider>
               </TooltipProvider>
               <ThemedToaster />
             </PreferencesProvider>

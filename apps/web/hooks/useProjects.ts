@@ -60,7 +60,12 @@ export function useDeleteProject() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => apiFetch(`/api/projects/${id}`, { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["projects"] }),
+    // The project's tasks go with it: the board and the Home lists must drop them too
+    onSuccess: () => {
+      for (const key of ["projects", "board", "metrics", "attention-tasks", "running"]) {
+        qc.invalidateQueries({ queryKey: [key] })
+      }
+    },
   })
 }
 

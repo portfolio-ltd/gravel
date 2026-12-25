@@ -2,10 +2,8 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
 import { ArrowRight, CheckCircle2, Coins, GitBranch, MessageSquareReply, Plus, Repeat, ShieldCheck, UserCheck } from "lucide-react"
-import { toast } from "sonner"
-import { useCreateWorkflowFromTemplate, useWorkflows } from "@/hooks/useWorkflows"
+import { useStartFromTemplate, useWorkflows } from "@/hooks/useWorkflows"
 import { useMeta } from "@/hooks/useSdlc"
 import { Button } from "@/components/ui/button"
 import { Select } from "@/components/ui/form"
@@ -96,31 +94,16 @@ function LoopRow({ wf, loop, onEdit }: { wf: Workflow; loop: WorkflowLoop; onEdi
 }
 
 export default function LoopsPage() {
-  const router = useRouter()
   const { data: workflows, isLoading } = useWorkflows()
   const { data: meta } = useMeta()
-  const fromTemplate = useCreateWorkflowFromTemplate()
+  const template = useStartFromTemplate()
   const [editing, setEditing] = useState<{ wf: Workflow; loop: WorkflowLoop | null } | null>(null)
   const [target, setTarget] = useState("")
-  const [pendingKey, setPendingKey] = useState<string | null>(null)
 
   const rows = (workflows ?? []).flatMap((wf) => (wf.loops ?? []).map((loop) => ({ wf, loop })))
   const withStages = (workflows ?? []).filter((w) => w.stages.length > 0)
   const loopTemplates = (meta?.workflow_templates ?? []).filter((t) => (t.loops ?? []).length > 0)
   const targetWf = withStages.find((w) => w.id === target) ?? withStages[0]
-
-  async function startFromTemplate(key: string) {
-    setPendingKey(key)
-    try {
-      const wf = await fromTemplate.mutateAsync({ template_key: key })
-      toast.success(`Created “${wf.name}”`)
-      router.push(`/workflows/edit?id=${wf.id}`)
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to create workflow")
-    } finally {
-      setPendingKey(null)
-    }
-  }
 
   return (
     <Page>
@@ -188,7 +171,7 @@ export default function LoopsPage() {
           <h2 className="mb-3 text-sm font-semibold">Templates with loops</h2>
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {loopTemplates.map((tpl) => (
-              <TemplateCard key={tpl.key} template={tpl} pending={pendingKey === tpl.key} onUse={() => startFromTemplate(tpl.key)} />
+              <TemplateCard key={tpl.key} template={tpl} pending={template.pendingKey === tpl.key} onUse={() => template.start(tpl.key)} />
             ))}
           </div>
         </section>

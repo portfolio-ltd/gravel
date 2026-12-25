@@ -2,9 +2,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiFetch } from "@/lib/api"
-import { apiBase, authHeaders } from "@/lib/connection"
-import { ApiError, type TaskRun } from "@/types"
-
+import type { TaskRun } from "@/types"
 
 function useInvalidateGates() {
   const qc = useQueryClient()
@@ -46,28 +44,4 @@ export function useRejectGate() {
       }),
     onSuccess: (_, { taskId }) => invalidate(taskId),
   })
-}
-
-export function errorDetail(err: unknown, fallback = "Something went wrong"): string {
-  return err instanceof ApiError ? err.detail : err instanceof Error ? err.message : fallback
-}
-
-/**
- * Evidence files are only served to authenticated org members, so links can't
- * be plain hrefs: fetch with the bearer token and open the blob.
- */
-export async function openArtifact(artifactId: string): Promise<void> {
-  // Open the tab synchronously so popup blockers allow it, then fill it in
-  const win = window.open("", "_blank")
-  try {
-    const res = await fetch(`${apiBase()}/api/artifacts/${artifactId}/download`, { headers: authHeaders() })
-    if (!res.ok) throw new ApiError(res.status, res.status === 404 ? "File not found" : res.statusText)
-    const url = URL.createObjectURL(await res.blob())
-    if (win) win.location.href = url
-    else window.location.assign(url)
-    setTimeout(() => URL.revokeObjectURL(url), 60_000)
-  } catch (err) {
-    win?.close()
-    throw err
-  }
 }

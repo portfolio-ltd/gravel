@@ -1,17 +1,18 @@
 "use client"
 
 import { useState } from "react"
-import { AlertTriangle, ArrowUpRight, Eye, EyeOff, Info, Link2, Loader2, Lock, Plug, Plus, ShieldCheck, Unplug } from "lucide-react"
+import { AlertTriangle, ArrowUpRight, Info, Link2, Loader2, Lock, Plug, Plus, ShieldCheck, Unplug } from "lucide-react"
 import { toast } from "sonner"
 import { useCreateGitIntegration, useDeleteGitIntegration, useGitIntegrations, useUpdateGitIntegration } from "@/hooks/useIntegrations"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Field, Input, Switch } from "@/components/ui/form"
+import { Field, Input, SecretInput, Switch } from "@/components/ui/form"
 import { Page, PageHeader } from "@/components/ui/page"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { HelpHint, Tooltip } from "@/components/ui/tooltip"
 import { apiFetch } from "@/lib/api"
+import { errorText } from "@/lib/labels"
 import {
   PROVIDERS, RISK_LABEL, buildItems, healthOf,
   type Capability, type Health, type IntegrationItem, type ProviderInfo, type Risk,
@@ -82,20 +83,6 @@ function CapabilityList({ capabilities }: { capabilities: Capability[] }) {
   )
 }
 
-function SecretInput({ value, onChange, placeholder, label }: { value: string; onChange: (v: string) => void; placeholder: string; label: string }) {
-  const [show, setShow] = useState(false)
-  return (
-    <div className="relative">
-      <Input type={show ? "text" : "password"} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
-        autoComplete="off" aria-label={label} className="pr-9 font-mono" />
-      <button type="button" onClick={() => setShow((v) => !v)} aria-label={show ? "Hide" : "Show"}
-        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-        {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-      </button>
-    </div>
-  )
-}
-
 // ── Connect dialog ───────────────────────────────────────────────────────────
 
 function ConnectDialog({ provider, onClose }: { provider: ProviderInfo | null; onClose: () => void }) {
@@ -122,7 +109,7 @@ function ConnectDialog({ provider, onClose }: { provider: ProviderInfo | null; o
       toast.success(`${provider.label} connected`)
       close()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to connect")
+      toast.error(errorText(err, "Could not connect"))
     }
   }
 
@@ -192,7 +179,7 @@ function DisconnectDialog({ item, onClose, onDone }: { item: Connected | null; o
       setTyped("")
       onDone()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to disconnect")
+      toast.error(errorText(e, "Could not disconnect"))
     }
   }
 
@@ -249,7 +236,7 @@ function TestConnection({ item }: { item: Extract<IntegrationItem, { type: "git"
         `/api/integrations/git/${item.row.id}/verify?repo_url=${encodeURIComponent(url.trim())}`)
       setState(res.ok ? { ok: true, text: `Reached ${res.full_name}` } : { ok: false, text: res.error?.slice(0, 160) ?? "Failed" })
     } catch (e) {
-      setState({ ok: false, text: e instanceof Error ? e.message : "Connection test failed" })
+      setState({ ok: false, text: errorText(e, "Connection test failed") })
     } finally {
       setBusy(false)
     }
@@ -292,7 +279,7 @@ function DetailSheet({ item, onClose, onDisconnect }: { item: Connected | null; 
       setSecret("")
       toast.success("Changes saved")
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to save")
+      toast.error(errorText(e, "Could not save the changes"))
     }
   }
 
@@ -301,7 +288,7 @@ function DetailSheet({ item, onClose, onDisconnect }: { item: Connected | null; 
     try {
       await update.mutateAsync({ id: item.row.id, is_active: active })
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to update")
+      toast.error(errorText(e, "Could not update the connection"))
     }
   }
 
@@ -333,7 +320,7 @@ function DetailSheet({ item, onClose, onDisconnect }: { item: Connected | null; 
                 <TabsContent value="overview" className="mt-4 space-y-4">
                   <div className="grid grid-cols-3 gap-2">
                     <Stat label="Status" value={HEALTH[healthOf(item)!].label} />
-                    <Stat label="Default branch" value={item.row.default_branch} hint="Engineers branch from and open pull requests against this branch." />
+                    <Stat label="Default branch" value={item.row.default_branch} hint="Each project sets its own branch under Projects → Settings." />
                     <Stat label="Token" value={item.row.has_token ? "Stored" : "Missing"}
                       hint="Encrypted in your data folder. The app never shows it again; replace it in Settings." />
                   </div>
@@ -437,9 +424,9 @@ export default function IntegrationsPage() {
     <Page>
       <PageHeader
         icon={<Plug className="h-4 w-4" />}
-        title="Integrations"
+        title="GitHub"
         help="integration"
-        description="Connect GitHub to import issues and work on private repositories, and see exactly what engineers may do with it."
+        description="Connect GitHub to import issues and map private repositories. Cloning, pushing and pull requests use this computer's own git and GitHub CLI sign-in."
         actions={<Button size="sm" onClick={() => setConnecting(PROVIDERS[0])}><Plus className="h-3.5 w-3.5" /> Connect GitHub</Button>}
       />
 

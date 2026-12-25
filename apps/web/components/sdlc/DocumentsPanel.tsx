@@ -6,7 +6,7 @@ import { formatDistanceToNow } from "date-fns"
 import { toast } from "sonner"
 import type { DocumentKind, TaskDocument } from "@/types"
 import { useDocumentHistory, useSaveDocument, useTaskDocuments } from "@/hooks/useSdlc"
-import { errorDetail } from "@/hooks/useTaskExtras"
+import { errorText } from "@/lib/labels"
 import Markdown, { Gherkin } from "@/components/Markdown"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/form"
@@ -22,14 +22,17 @@ function DocumentCard({ taskId, latest, versions }: { taskId: string; latest: Ta
   const save = useSaveDocument(taskId)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(latest.body_markdown)
+  // The newest version when the edit began: a higher one now means an engineer wrote meanwhile
+  const [editBase, setEditBase] = useState(latest.version)
   const [showHistory, setShowHistory] = useState(false)
   const [viewing, setViewing] = useState<TaskDocument | null>(null)
   const shown = viewing ?? latest
+  const overtaken = editing && latest.version > editBase
 
   function onSave() {
     save.mutate({ kind: latest.kind, title: latest.title, body_markdown: draft }, {
-      onSuccess: () => { setEditing(false); setViewing(null); toast.success(`Saved as version ${latest.version + 1}`) },
-      onError: (e) => toast.error(errorDetail(e, "Could not save document")),
+      onSuccess: (saved) => { setEditing(false); setViewing(null); toast.success(`Saved as version ${saved.version}`) },
+      onError: (e) => toast.error(errorText(e, "Could not save document")),
     })
   }
 
@@ -41,7 +44,7 @@ function DocumentCard({ taskId, latest, versions }: { taskId: string; latest: Ta
         <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">v{shown.version}</span>
         <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
           {shown.author_type === "ai" ? <Sparkles className="h-3 w-3 text-primary" /> : <UserRound className="h-3 w-3" />}
-          {shown.author_type === "ai" ? "AI" : "Edited by a person"} · {formatDistanceToNow(new Date(shown.created_at), { addSuffix: true })}
+          {shown.author_type === "ai" ? "AI" : "Edited by you"} · {formatDistanceToNow(new Date(shown.created_at), { addSuffix: true })}
         </span>
         <div className="ml-auto flex gap-1">
           {versions.length > 1 && (
@@ -51,7 +54,7 @@ function DocumentCard({ taskId, latest, versions }: { taskId: string; latest: Ta
             </Button>
           )}
           {!editing && (
-            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => { setDraft(shown.body_markdown); setEditing(true) }}>
+            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => { setDraft(shown.body_markdown); setEditBase(latest.version); setEditing(true) }}>
               <Pencil className="h-3.5 w-3.5" /> Edit
             </Button>
           )}
@@ -67,7 +70,7 @@ function DocumentCard({ taskId, latest, versions }: { taskId: string; latest: Ta
                 className={cn("rounded-md border px-2 py-1 text-[11px] transition-colors",
                   shown.id === v.id ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted")}
               >
-                v{v.version} · {v.author_type === "ai" ? "AI" : "human"} · {formatDistanceToNow(new Date(v.created_at), { addSuffix: true })}
+                v{v.version} · {v.author_type === "ai" ? "AI" : "you"} · {formatDistanceToNow(new Date(v.created_at), { addSuffix: true })}
               </button>
             </li>
           ))}
@@ -82,6 +85,11 @@ function DocumentCard({ taskId, latest, versions }: { taskId: string; latest: Ta
         )}
         {editing ? (
           <div className="space-y-2">
+            {overtaken && (
+              <p className="rounded-md bg-warning/10 px-2 py-1 text-[11px] text-warning" role="status">
+                Version {latest.version} was written while you were editing. Your text is kept; saving makes it the newest version.
+              </p>
+            )}
             <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} className="min-h-[280px] font-mono text-xs"
               aria-label={`Edit ${DOC_LABELS[latest.kind]}`} />
             <div className="flex gap-2">
@@ -135,8 +143,9 @@ export default function DocumentsPanel({ taskId }: { taskId: string }) {
         </nav>
       )}
       {present.map((kind) => (
+        // Keyed by kind, not by version: a new version must not throw away an edit in progress
         <DocumentCard
-          key={`${kind}-${byKind.get(kind)!.id}`}
+          key={kind}
           taskId={taskId}
           latest={byKind.get(kind)!}
           versions={(history ?? []).filter((d) => d.kind === kind)}

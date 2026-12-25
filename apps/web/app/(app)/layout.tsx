@@ -14,7 +14,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         {error ? (
           <>
             <p className="text-sm font-semibold">Gravel could not start its local service</p>
-            <p className="max-w-md text-xs text-muted-foreground">{error}. Quit and reopen the app; if it keeps happening, the log is in the app\u2019s data folder.</p>
+            <p className="max-w-md text-xs text-muted-foreground">{error}. Quit and reopen the app; if it keeps happening, the log is in the app’s data folder.</p>
           </>
         ) : (
           <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-label="Starting" />

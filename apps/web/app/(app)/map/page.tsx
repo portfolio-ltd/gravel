@@ -9,16 +9,17 @@ import ForceGraph from "@/components/graph/ForceGraph"
 import { Button } from "@/components/ui/button"
 import { Input, Segmented, Select, Switch } from "@/components/ui/form"
 import { EmptyState, Page, PageHeader } from "@/components/ui/page"
-import { downloadVault, useKnowledgeMap } from "@/hooks/useKnowledgeMap"
+import { useKnowledgeMap } from "@/hooks/useKnowledgeMap"
 import { useProjects } from "@/hooks/useProjects"
+import { exportAndTell, openExternal } from "@/lib/downloads"
+import { errorText, KNOWLEDGE_KIND_KEYS, KNOWLEDGE_KIND_LABEL } from "@/lib/labels"
 import {
-  EDGE_LABEL, KIND_LABEL, KNOWLEDGE_TONE, TYPE_LABEL, TYPE_TONE, matchesQuery, neighbourhood, toForceEdge, toForceNode,
+  EDGE_LABEL, KNOWLEDGE_TONE, TYPE_LABEL, TYPE_TONE, matchesQuery, neighbourhood, toForceEdge, toForceNode,
 } from "@/lib/mapView"
 import { cn } from "@/lib/utils"
 import type { KnowledgeKind, MapNode, MapNodeType } from "@/types"
 
 const TYPES: MapNodeType[] = ["knowledge", "task", "prd", "project", "link", "module"]
-const KINDS: KnowledgeKind[] = ["decision", "pattern", "glossary", "runbook", "convention", "wiki"]
 const DOT: Record<string, string> = {
   primary: "bg-primary", info: "bg-info", warning: "bg-warning", danger: "bg-destructive", success: "bg-success",
   foreground: "bg-foreground/70", muted: "border border-muted-foreground/60 bg-background", accent: "bg-fuchsia-500",
@@ -38,7 +39,7 @@ function KnowledgeMapPage() {
   const { data: projects } = useProjects()
   const [projectId, setProjectId] = useState(searchParams.get("project") ?? "")
   const [types, setTypes] = useState<Set<MapNodeType>>(new Set(TYPES))
-  const [kinds, setKinds] = useState<Set<KnowledgeKind>>(new Set(KINDS))
+  const [kinds, setKinds] = useState<Set<KnowledgeKind>>(new Set(KNOWLEDGE_KIND_KEYS))
   const [query, setQuery] = useState("")
   const [mode, setMode] = useState<"global" | "local">("global")
   const [depth, setDepth] = useState(1)
@@ -97,16 +98,16 @@ function KnowledgeMapPage() {
   function open(id: string) {
     const n = nodeById.get(id)
     if (!n?.href) return
-    if (n.type === "link") window.open(n.href, "_blank", "noopener,noreferrer")
-    else router.push(n.href)
+    if (n.type !== "link") router.push(n.href)
+    else if (!openExternal(n.href)) toast.error("Only web links (http or https) can be opened from here.")
   }
 
   async function exportVault() {
     setExporting(true)
     try {
-      await downloadVault(projectId || undefined)
+      await exportAndTell("vault", projectId || undefined)
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Export failed")
+      toast.error(errorText(e, "Export failed"))
     } finally {
       setExporting(false)
     }
@@ -177,12 +178,12 @@ function KnowledgeMapPage() {
           <div>
             <p className="mb-1.5 font-semibold uppercase tracking-wide text-muted-foreground">Knowledge kinds</p>
             <ul className="space-y-1">
-              {KINDS.map((k) => (
+              {KNOWLEDGE_KIND_KEYS.map((k) => (
                 <li key={k}>
                   <label className="flex cursor-pointer items-center gap-2">
                     <input type="checkbox" className="accent-[hsl(var(--primary))]" checked={kinds.has(k)} onChange={() => setKinds(toggle(kinds, k))} />
                     <span className={cn("h-2.5 w-2.5 rounded-full", DOT[KNOWLEDGE_TONE[k]])} />
-                    <span>{KIND_LABEL[k]}</span>
+                    <span>{KNOWLEDGE_KIND_LABEL[k]}</span>
                   </label>
                 </li>
               ))}
@@ -231,7 +232,7 @@ function KnowledgeMapPage() {
               <div className="flex items-center gap-2">
                 <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", DOT[toForceNode(current).tone])} />
                 <span className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                  {current.type === "knowledge" ? KIND_LABEL[current.kind as KnowledgeKind] : TYPE_LABEL[current.type].replace(/s$/, "")}
+                  {current.type === "knowledge" ? KNOWLEDGE_KIND_LABEL[current.kind as KnowledgeKind] : TYPE_LABEL[current.type].replace(/s$/, "")}
                   {current.status ? ` · ${current.status.replace("_", " ")}` : ""}
                 </span>
               </div>
@@ -272,8 +273,8 @@ function KnowledgeMapPage() {
             <>
               <p className="font-semibold">Legend</p>
               <ul className="mt-2 space-y-1">
-                {KINDS.map((k) => (
-                  <li key={k} className="flex items-center gap-2"><span className={cn("h-2.5 w-2.5 rounded-full", DOT[KNOWLEDGE_TONE[k]])} /> {KIND_LABEL[k]}</li>
+                {KNOWLEDGE_KIND_KEYS.map((k) => (
+                  <li key={k} className="flex items-center gap-2"><span className={cn("h-2.5 w-2.5 rounded-full", DOT[KNOWLEDGE_TONE[k]])} /> {KNOWLEDGE_KIND_LABEL[k]}</li>
                 ))}
                 {(["task", "prd", "project", "link", "module"] as MapNodeType[]).map((t) => (
                   <li key={t} className="flex items-center gap-2"><span className={cn("h-2.5 w-2.5 rounded-full", DOT[TYPE_TONE[t]])} /> {TYPE_LABEL[t]}</li>

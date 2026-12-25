@@ -1,13 +1,15 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Loader2, Repeat, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { useAddLoop, useDeleteLoop, useUpdateLoop } from "@/hooks/useWorkflows"
 import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/ui/confirm"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, Input, Segmented, Select, Switch, Textarea } from "@/components/ui/form"
 import { HelpHint } from "@/components/ui/tooltip"
+import { errorText } from "@/lib/labels"
 import { orderedStages } from "@/lib/workflowCanvas"
 import type { LoopOnExhausted, WorkflowLoop, WorkflowStage } from "@/types"
 
@@ -55,6 +57,9 @@ export default function LoopEditor({ open, onOpenChange, workflowId, stages, loo
   const add = useAddLoop()
   const update = useUpdateLoop()
   const del = useDeleteLoop()
+  const confirm = useConfirm()
+  // True while the delete question is on top of this dialog: nothing done there may close the editor
+  const asking = useRef(false)
   const [d, setD] = useState<Draft>(() => draftFrom(loop, stages, preset))
   useEffect(() => { if (open) setD(draftFrom(loop, stages, preset)) }, [open, loop, stages, preset])
 
@@ -85,23 +90,35 @@ export default function LoopEditor({ open, onOpenChange, workflowId, stages, loo
       toast.success(loop ? "Loop saved" : `Loop “${body.name}” added`)
       onOpenChange(false)
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not save the loop")
+      toast.error(errorText(e, "Could not save the loop"))
     }
   }
 
   async function remove() {
-    if (!loop || !confirm(`Delete the loop “${loop.name}”? The check stage falls back to its rework edge.`)) return
+    if (!loop || asking.current) return
+    asking.current = true
+    let ok = false
+    try {
+      ok = await confirm({
+        title: `Delete the loop “${loop.name}”?`,
+        description: "The check stage falls back to its rework edge.",
+        destructive: true,
+      })
+    } finally {
+      asking.current = false
+    }
+    if (!ok) return
     try {
       await del.mutateAsync({ workflowId, loopId: loop.id })
       toast.success("Loop deleted")
       onOpenChange(false)
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not delete the loop")
+      toast.error(errorText(e, "Could not delete the loop"))
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={(v) => !pending && onOpenChange(v)}>
+    <Dialog open={open} onOpenChange={(v) => { if (!pending && !asking.current) onOpenChange(v) }}>
       <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">

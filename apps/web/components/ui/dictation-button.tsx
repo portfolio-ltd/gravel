@@ -3,6 +3,7 @@
 import { Mic, Square } from "lucide-react"
 import { toast } from "sonner"
 import { useDictation } from "@/hooks/useDictation"
+import { dictationNote } from "@/lib/dictation"
 import { cn } from "@/lib/utils"
 
 interface Props {
@@ -15,8 +16,8 @@ interface Props {
 }
 
 /**
- * Microphone toggle for a text field. Renders nothing in browsers without
- * speech recognition so layouts stay unchanged there.
+ * Microphone toggle for a text field. Renders nothing where the window has no
+ * speech recognition, so layouts stay unchanged there (Settings → Profile says why).
  */
 export default function DictationButton({ onText, showInterim = true, size = "default", className }: Props) {
   const { supported, listening, interim, toggle } = useDictation(onText, (m) => toast.error(m))
@@ -35,7 +36,7 @@ export default function DictationButton({ onText, showInterim = true, size = "de
         onClick={(e) => { e.stopPropagation(); toggle() }}
         aria-pressed={listening}
         aria-label={listening ? "Stop dictation" : "Dictate"}
-        title={listening ? "Stop dictation" : "Dictate (English) — speech is turned into text in your browser"}
+        title={listening ? "Stop dictation" : `Dictate (English). ${dictationNote()}`}
         className={cn(
           "relative inline-flex shrink-0 items-center justify-center rounded-md border transition-colors",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",

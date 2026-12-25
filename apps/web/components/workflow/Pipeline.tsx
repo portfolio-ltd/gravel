@@ -4,9 +4,11 @@ import { ArrowRight, CornerUpLeft, FileSearch, FileText, Hammer, HelpCircle, Loa
 import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { GlossaryContent, Tooltip } from "@/components/ui/tooltip"
+import { roleLabel } from "@/lib/labels"
 import { cn } from "@/lib/utils"
 import type { StageRoleKey, WorkflowLoop, WorkflowStage, WorkflowTemplate } from "@/types"
 
+/** Icon and colours per stage role. The role keys and their labels live in `@/lib/labels`. */
 export const ROLE_STYLE: Record<StageRoleKey, { icon: ReactNode; className: string }> = {
   analyze: { icon: <FileSearch className="h-3 w-3" />, className: "bg-sky-100 text-sky-700 border-sky-200" },
   refine: { icon: <FileText className="h-3 w-3" />, className: "bg-indigo-100 text-indigo-700 border-indigo-200" },
@@ -65,7 +67,7 @@ export function Pipeline({ stages, size = "default", className }: {
                 <span className="block">
                   <span className="block font-semibold">{s.name}</span>
                   <span className="block text-muted-foreground">
-                    {s.is_ai_executable ? `AI stage · ${s.role} role` : "Manual checkpoint — a person completes it"}
+                    {s.is_ai_executable ? `AI stage · ${roleLabel(s.role)} role` : "Manual checkpoint — a person completes it"}
                     {s.requires_human_approval && " · waits for approval"}
                     {s.block_on_open_questions && " · waits for open questions"}
                   </span>

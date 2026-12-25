@@ -7,12 +7,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { apiFetch } from "@/lib/api"
 import { useProjects } from "@/hooks/useProjects"
-import { errorDetail } from "@/hooks/useTaskExtras"
 import DictationButton from "@/components/ui/dictation-button"
 import { Button } from "@/components/ui/button"
 import { Select } from "@/components/ui/form"
 import { splitRequest } from "@/lib/askBox"
 import { appendTranscript } from "@/lib/dictation"
+import { errorText } from "@/lib/labels"
 import { orderRecent, readRecentIds, rememberProject } from "@/lib/recentProjects"
 import { cn } from "@/lib/utils"
 import type { Task } from "@/types"
@@ -48,7 +48,7 @@ export default function AskBox({ onOpenTask, className }: {
         try {
           await apiFetch(`/api/projects/${projectId}/tasks/${task.id}/start`, { method: "POST" })
         } catch (e) {
-          startError = errorDetail(e, "Could not start it")
+          startError = errorText(e, "Could not start it")
         }
       }
       return { task, start, startError }
@@ -63,7 +63,7 @@ export default function AskBox({ onOpenTask, className }: {
       if (startError) toast.warning(`Task added, but not started: ${startError}`, { action: open })
       else toast.success(start ? "Task added and queued" : "Task added to the backlog", { action: open })
     },
-    onError: (e) => toast.error(errorDetail(e, "Could not add the task")),
+    onError: (e) => toast.error(errorText(e, "Could not add the task")),
   })
 
   const ready = splitRequest(text).title.length > 0 && !!projectId && !submit.isPending

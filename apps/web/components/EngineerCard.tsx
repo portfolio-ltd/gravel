@@ -3,10 +3,13 @@
 import { useState } from "react"
 import { ChevronDown, ChevronUp, MoreHorizontal, Edit2, Trash2, Bot } from "lucide-react"
 import { formatDistanceToNow } from "date-fns"
+import { toast } from "sonner"
 import type { Engineer } from "@/types"
 import { useDeleteEngineer } from "@/hooks/useEngineers"
 import { Badge } from "@/components/ui/badge"
+import { useConfirm } from "@/components/ui/confirm"
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown"
+import { errorText } from "@/lib/labels"
 import { cn } from "@/lib/utils"
 
 const STATUS_CONFIG = {
@@ -30,12 +33,26 @@ interface Props {
 export default function EngineerCard({ engineer, onEdit }: Props) {
   const [showRuntimes, setShowRuntimes] = useState(false)
   const del = useDeleteEngineer()
+  const confirm = useConfirm()
   const cfg = STATUS_CONFIG[engineer.status] ?? STATUS_CONFIG.idle
 
   // The runner the app starts for the chosen AI engine; older rows are its earlier sessions
   const activeRuntime = engineer.runtimes.find((r) => r.is_active)
   const runner = activeRuntime ?? engineer.runtimes[0]
   const isStale = !!activeRuntime && !activeRuntime.online
+
+  async function remove() {
+    const ok = await confirm({
+      title: `Delete “${engineer.name}”?`,
+      description: "Its runner is stopped and the work it held goes back in the queue. Its name, model and skills text are deleted.",
+      destructive: true,
+    })
+    if (!ok) return
+    del.mutate(engineer.id, {
+      onSuccess: () => toast.success(`${engineer.name} deleted`),
+      onError: (e) => toast.error(errorText(e, "Could not delete the engineer")),
+    })
+  }
 
   return (
     <div className="bg-background rounded-xl border shadow-sm hover:shadow-md transition-all overflow-hidden">
@@ -53,7 +70,7 @@ export default function EngineerCard({ engineer, onEdit }: Props) {
                   {engineer.template}
                 </span>
                 <span className="text-[10px] text-muted-foreground font-mono truncate">
-                  {engineer.model_provider}/{engineer.model_name}
+                  {engineer.model_name ? `${engineer.model_provider}/${engineer.model_name}` : "the project's model"}
                 </span>
               </div>
             </div>
@@ -71,7 +88,7 @@ export default function EngineerCard({ engineer, onEdit }: Props) {
                 <DropdownMenuItem onClick={() => onEdit(engineer)}>
                   <Edit2 className="w-4 h-4" /> Edit
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => del.mutate(engineer.id)} className="text-destructive">
+                <DropdownMenuItem onClick={remove} className="text-destructive">
                   <Trash2 className="w-4 h-4" /> Delete
                 </DropdownMenuItem>
               </DropdownMenuContent>

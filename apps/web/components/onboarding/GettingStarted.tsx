@@ -11,6 +11,7 @@ import { openGuide } from "@/components/onboarding/Guide"
 import { engineFromPrefs } from "@/components/settings/EngineSettings"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { gettingStartedSteps } from "@/lib/gettingStarted"
+import { hasAnyApiKey } from "@/lib/labels"
 import { cn } from "@/lib/utils"
 
 /**
@@ -33,7 +34,7 @@ export default function GettingStarted({ className }: { className?: string }) {
 
   const engine = engineFromPrefs(prefs)
   const steps = gettingStartedSteps({
-    engineReady: engine === "key" ? !!(keys.anthropic || keys.openai || keys.grok) : engineStatus.installed[engine],
+    engineReady: engine === "key" ? hasAnyApiKey(keys) : engineStatus.installed[engine],
     engineName: engine === "key" ? "an API key" : engine === "codex" ? "Codex" : "Claude Code",
     projects: projects.length,
     projectsWithCode: projects.filter((p) => !!p.repo_url).length,

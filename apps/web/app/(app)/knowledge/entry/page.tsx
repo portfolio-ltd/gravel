@@ -16,6 +16,7 @@ import { EmptyState, Page } from "@/components/ui/page"
 import { useKnowledgeEntry, useKnowledgeLinks, useKnowledgeMap } from "@/hooks/useKnowledgeMap"
 import { useProjects } from "@/hooks/useProjects"
 import { useKnowledge, useUpdateKnowledge } from "@/hooks/useSdlc"
+import { errorText } from "@/lib/labels"
 import { neighbourhood, toForceEdge, toForceNode } from "@/lib/mapView"
 import { cn, formatRelativeTime } from "@/lib/utils"
 import type { KnowledgeRef, KnowledgeStatus } from "@/types"
@@ -66,7 +67,7 @@ function KnowledgeEntryPageInner() {
       await update.mutateAsync({ id: entry.id, status })
       toast.success(status === "accepted" ? "Accepted" : status === "deprecated" ? "Deprecated" : "Updated")
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to update")
+      toast.error(errorText(e, "Failed to update"))
     }
   }
 

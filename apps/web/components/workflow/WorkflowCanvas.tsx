@@ -3,6 +3,7 @@
 import { Bot, Hand, HelpCircle, Plus, Repeat, UserCheck } from "lucide-react"
 import { GlossaryContent, Tooltip } from "@/components/ui/tooltip"
 import { ROLE_STYLE } from "@/components/workflow/Pipeline"
+import { roleLabel } from "@/lib/labels"
 import { CARD_H, NODE_H, NODE_W, TAB_H, layoutCanvas, loopsOfStage, orderedStages, type CanvasEdge } from "@/lib/workflowCanvas"
 import { cn } from "@/lib/utils"
 import type { Engineer, StageRole, WorkflowLoop, WorkflowStage } from "@/types"
@@ -81,7 +82,7 @@ function StageNode({ stage, x, y, selected, role, engineer, stages, loops, onSel
         >
           {stage.is_ai_executable ? <><Bot className="h-3 w-3" /> AI stage</> : <><Hand className="h-3 w-3" /> Manual step</>}
           <span className="text-muted-foreground/60">·</span>
-          <span className="capitalize">{role?.label ?? stage.role}</span>
+          <span>{role?.label ?? roleLabel(stage.role)}</span>
         </span>
       </Tooltip>
       <button

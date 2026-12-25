@@ -25,17 +25,12 @@ import GateActions from "@/components/sdlc/GateActions"
 import { Button } from "@/components/ui/button"
 import { Page } from "@/components/ui/page"
 import { greeting, stageLabel, statusLine } from "@/lib/agentTime"
+import { STUCK_OUTCOMES, waitingMeta } from "@/lib/labels"
 import { HOME_WIDGETS } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 
 type WidgetId = (typeof HOME_WIDGETS)[number]["id"]
 type OpenTask = (projectId: string, taskId: string) => void
-
-const OUTCOME_LABEL: Record<string, string> = {
-  needs_human_input: "Needs your input",
-  blocked: "Blocked",
-  failed: "Failed",
-}
 
 function Widget({ title, icon, href, children, className }: {
   title: string; icon: React.ReactNode; href?: string; children: React.ReactNode; className?: string
@@ -78,7 +73,8 @@ function AttentionWidget({ onOpenTask }: { onOpenTask: OpenTask }) {
       ) : (
         <ul className="divide-y border-t">
           {items.slice(0, 5).map((a) => {
-            const label = OUTCOME_LABEL[a.outcome]
+            // A badge only for runs that are stuck; a plain approval needs none
+            const label = (STUCK_OUTCOMES as readonly string[]).includes(a.outcome) ? waitingMeta(a.outcome).label : null
             return (
               <li key={a.run_id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-4">
                 <button onClick={() => onOpenTask(a.project_id, a.task_id)} className="group min-w-0 flex-1 text-left">
@@ -176,7 +172,7 @@ function KnowledgeWidget() {
           {proposed.slice(0, 5).map((k) => (
             <li key={k.id} className="flex items-center gap-2 text-sm">
               <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-primary">{k.kind}</span>
-              <Link href="/knowledge" className="truncate hover:underline">{k.title}</Link>
+              <Link href={`/knowledge/entry?id=${k.id}`} className="truncate hover:underline">{k.title}</Link>
             </li>
           ))}
         </ul>
@@ -204,8 +200,10 @@ export default function HomePage() {
   const inFlight = running?.filter((r) => r.state === "running").length ?? 0
   const queued = (running?.length ?? 0) - inFlight
   const { data: projects } = useProjects()
+  // The first-run box created a project but its task has not started yet: keep the box until it has
+  const [unfinishedStart, setUnfinishedStart] = useState(false)
   // No projects yet: one box that takes a task and starts it, instead of the dashboard's tools
-  const firstRun = projects?.length === 0
+  const firstRun = projects?.length === 0 || unfinishedStart
   const now = new Date()
   const visible = prefs.home.widgets.filter((id): id is WidgetId => id in RENDER)
 
@@ -246,7 +244,7 @@ export default function HomePage() {
       <BackupPrompt className="mb-6" />
 
       {firstRun
-        ? <QuickStart onStarted={(projectId, taskId) => setOpenTask({ projectId, taskId })} />
+        ? <QuickStart onStarted={(projectId, taskId) => setOpenTask({ projectId, taskId })} onUnfinished={setUnfinishedStart} />
         : <ConnectEngineer className="mb-6" />}
 
       <GettingStarted className="mb-6" />

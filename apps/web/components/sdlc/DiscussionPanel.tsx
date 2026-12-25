@@ -6,7 +6,7 @@ import { formatDistanceToNow } from "date-fns"
 import { toast } from "sonner"
 import type { TaskComment } from "@/types"
 import { useAddComment, useDeleteComment, useTaskComments } from "@/hooks/useTaskRuns"
-import { errorDetail } from "@/hooks/useTaskExtras"
+import { errorText } from "@/lib/labels"
 import Markdown from "@/components/Markdown"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/form"
@@ -38,7 +38,8 @@ function CommentItem({ comment, taskId }: { comment: TaskComment; taskId: string
           <span className="text-muted-foreground">{formatDistanceToNow(new Date(comment.created_at), { addSuffix: true })}</span>
           <button
             aria-label="Delete comment"
-            onClick={() => del.mutate({ taskId, commentId: comment.id })}
+            onClick={() => del.mutate({ taskId, commentId: comment.id },
+              { onError: (e) => toast.error(errorText(e, "Could not delete the comment")) })}
             className="ml-auto rounded p-1 text-muted-foreground opacity-0 hover:text-destructive focus:opacity-100 group-hover:opacity-100"
           >
             <Trash2 className="h-3 w-3" />
@@ -62,7 +63,7 @@ export default function DiscussionPanel({ taskId }: { taskId: string }) {
     if (!body.trim()) return
     add.mutate({ taskId, body: body.trim() }, {
       onSuccess: () => setBody(""),
-      onError: (e) => toast.error(errorDetail(e, "Could not post comment")),
+      onError: (e) => toast.error(errorText(e, "Could not post comment")),
     })
   }
 

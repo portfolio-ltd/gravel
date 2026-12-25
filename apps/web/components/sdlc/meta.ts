@@ -1,27 +1,7 @@
-import type { DocumentKind, StageRoleKey, Task, TaskRun, TaskRunOutcome } from "@/types"
+import type { DocumentKind, Task, TaskRun } from "@/types"
 
 /** Board payload tasks carry a few extras beyond Task. */
 export type BoardTask = Task & { open_question_count?: number; stage_name?: string | null; waiting_on_count?: number }
-
-export const OUTCOME_META: Record<TaskRunOutcome, { label: string; tone: string }> = {
-  grooming_complete: { label: "Groomed", tone: "bg-info/10 text-info" },
-  build_complete: { label: "Completed", tone: "bg-success/10 text-success" },
-  testing_complete: { label: "Tested", tone: "bg-success/10 text-success" },
-  needs_human_input: { label: "Needs input", tone: "bg-warning/15 text-warning" },
-  blocked: { label: "Blocked", tone: "bg-destructive/10 text-destructive" },
-  failed: { label: "Failed", tone: "bg-destructive/10 text-destructive" },
-}
-
-export const ROLE_LABELS: Record<StageRoleKey, string> = {
-  analyze: "Analyze",
-  refine: "Refine",
-  plan: "Plan",
-  build: "Build",
-  review: "Review",
-  verify: "Verify",
-  deploy: "Deploy",
-  custom: "Custom",
-}
 
 export const DOC_ORDER: DocumentKind[] = ["analysis", "spec", "plan", "scenarios", "review", "verification", "notes"]
 
@@ -45,13 +25,6 @@ export const PRIORITY_DOT: Record<string, string> = {
   high: "bg-rose-500",
   medium: "bg-amber-400",
   low: "bg-slate-400",
-}
-
-export const STATUS_LABELS: Record<string, string> = {
-  pending: "Pending",
-  in_progress: "In progress",
-  qa: "QA",
-  done: "Done",
 }
 
 export function isGated(run: TaskRun | undefined | null): run is TaskRun {

@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Check, Loader2 } from "lucide-react"
+import { BookA, Check, LifeBuoy, ListChecks, Loader2, Puzzle, Scale, StickyNote } from "lucide-react"
 import { toast } from "sonner"
 import { useCreateKnowledge, useKnowledge, useUpdateKnowledge } from "@/hooks/useSdlc"
 import { useProjects } from "@/hooks/useProjects"
@@ -11,24 +11,21 @@ import { Field, Input, Segmented, Select, Textarea } from "@/components/ui/form"
 import Markdown from "@/components/Markdown"
 import DictationButton from "@/components/ui/dictation-button"
 import { appendTranscript } from "@/lib/dictation"
+import { errorText, KNOWLEDGE_KINDS } from "@/lib/labels"
 import { parseWikilinks } from "@/lib/wikilinks"
 import type { KnowledgeEntry, KnowledgeKind, KnowledgeStatus } from "@/types"
-import { BookA, LifeBuoy, ListChecks, Puzzle, Scale, StickyNote } from "lucide-react"
 
-export const KINDS: { key: KnowledgeKind; label: string; singular: string; icon: React.ReactNode; hint: string }[] = [
-  { key: "decision", label: "Decisions", singular: "Decision", icon: <Scale className="h-3.5 w-3.5" />,
-    hint: "Architecture decision records: what was decided, why, and what it rules out." },
-  { key: "pattern", label: "Patterns", singular: "Pattern", icon: <Puzzle className="h-3.5 w-3.5" />,
-    hint: "Reusable implementation idioms engineers should follow." },
-  { key: "glossary", label: "Glossary", singular: "Glossary term", icon: <BookA className="h-3.5 w-3.5" />,
-    hint: "Domain terms and their exact meaning." },
-  { key: "runbook", label: "Runbooks", singular: "Runbook", icon: <LifeBuoy className="h-3.5 w-3.5" />,
-    hint: "Operational procedures: deploys, incidents, backfills." },
-  { key: "convention", label: "Conventions", singular: "Convention", icon: <ListChecks className="h-3.5 w-3.5" />,
-    hint: "Coding, repository and review conventions." },
-  { key: "wiki", label: "Wiki", singular: "Wiki page", icon: <StickyNote className="h-3.5 w-3.5" />,
-    hint: "Free-form pages — overviews, how-things-fit-together, onboarding. Link entries with [[double brackets]]." },
-]
+const KIND_ICON: Record<KnowledgeKind, React.ReactNode> = {
+  decision: <Scale className="h-3.5 w-3.5" />,
+  pattern: <Puzzle className="h-3.5 w-3.5" />,
+  glossary: <BookA className="h-3.5 w-3.5" />,
+  runbook: <LifeBuoy className="h-3.5 w-3.5" />,
+  convention: <ListChecks className="h-3.5 w-3.5" />,
+  wiki: <StickyNote className="h-3.5 w-3.5" />,
+}
+
+/** The shared kinds (names and hints live in lib/labels) with their icons. */
+export const KINDS = KNOWLEDGE_KINDS.map((k) => ({ ...k, icon: KIND_ICON[k.key] }))
 export const KIND_BY_KEY = Object.fromEntries(KINDS.map((k) => [k.key, k])) as Record<KnowledgeKind, (typeof KINDS)[number]>
 
 export const KIND_STYLE: Record<KnowledgeKind, string> = {
@@ -94,7 +91,7 @@ export default function EntryEditor({ state, onClose, onSaved }: {
       onSaved?.(saved)
       onClose()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to save")
+      toast.error(errorText(e, "Failed to save"))
     }
   }
 

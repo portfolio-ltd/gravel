@@ -2,8 +2,8 @@
 
 import { Check, Hand } from "lucide-react"
 import type { WorkflowStage } from "@/types"
+import { roleLabel } from "@/lib/labels"
 import { cn } from "@/lib/utils"
-import { ROLE_LABELS } from "./meta"
 
 interface Props {
   stages: WorkflowStage[]
@@ -44,7 +44,7 @@ export default function StageStepper({ stages, currentStageId, done, waiting }: 
               {stage.name}
             </span>
             <span className="text-[10px] text-muted-foreground">
-              {ROLE_LABELS[stage.role] ?? stage.role}
+              {roleLabel(stage.role)}
               {stage.requires_human_approval && " · gate"}
             </span>
           </li>

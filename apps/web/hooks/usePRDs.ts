@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiFetch } from "@/lib/api"
-import type { PRD, PRDChatResponse, PRDComment, PRDListItem, PRDStatus } from "@/types"
+import type { PRD, PRDChatResponse, PRDListItem, PRDStatus } from "@/types"
 
 export function usePRDs(status?: PRDStatus | "") {
   return useQuery<PRDListItem[]>({
@@ -58,15 +58,6 @@ export function usePRDChat() {
   return useMutation({
     mutationFn: ({ prdId, message, model }: { prdId: string; message: string; model?: string }) =>
       apiFetch<PRDChatResponse>(`/api/prds/${prdId}/chat`, { method: "POST", body: JSON.stringify({ message, model }) }),
-    onSuccess: (_, { prdId }) => invalidate(prdId),
-  })
-}
-
-export function useAddPRDComment() {
-  const invalidate = useInvalidatePRDs()
-  return useMutation({
-    mutationFn: ({ prdId, body }: { prdId: string; body: string }) =>
-      apiFetch<PRDComment>(`/api/prds/${prdId}/comments`, { method: "POST", body: JSON.stringify({ body }) }),
     onSuccess: (_, { prdId }) => invalidate(prdId),
   })
 }

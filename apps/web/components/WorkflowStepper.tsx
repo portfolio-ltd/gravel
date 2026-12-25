@@ -3,20 +3,8 @@
 import { Check } from "lucide-react"
 import { Tooltip } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
+import { PROJECT_PHASES, PROJECT_PHASE_ORDER } from "@/lib/labels"
 import type { ProjectStatus } from "@/types"
-
-const STEPS: { status: ProjectStatus; label: string; hint: string }[] = [
-  { status: "setup",    label: "Setup",    hint: "Add tasks and connect your code. Needs at least one task to move on." },
-  { status: "running",  label: "Building", hint: "Engineers work through the tasks. Needs at least one finished task to move on." },
-  { status: "qa",       label: "QA",       hint: "You try the result and send back what is not right." },
-  { status: "review",   label: "Review",   hint: "A last look at the whole change before you call it done." },
-  { status: "done",     label: "Done",     hint: "The work is accepted." },
-  { status: "deployed", label: "Deployed", hint: "The work is live." },
-]
-
-const ORDER: Record<ProjectStatus, number> = {
-  setup: 0, running: 1, qa: 2, review: 3, done: 4, deployed: 5,
-}
 
 interface WorkflowStepperProps {
   status: ProjectStatus
@@ -24,12 +12,12 @@ interface WorkflowStepperProps {
 }
 
 export default function WorkflowStepper({ status, className }: WorkflowStepperProps) {
-  const current = ORDER[status]
+  const current = PROJECT_PHASE_ORDER[status]
 
   return (
     <div className={cn("flex items-center gap-0", className)}>
-      {STEPS.map((step, i) => {
-        const idx = ORDER[step.status]
+      {PROJECT_PHASES.map((step, i) => {
+        const idx = PROJECT_PHASE_ORDER[step.status]
         const done = idx < current
         const active = idx === current
 
@@ -50,7 +38,7 @@ export default function WorkflowStepper({ status, className }: WorkflowStepperPr
               )}>{step.label}</span>
             </div>
             </Tooltip>
-            {i < STEPS.length - 1 && (
+            {i < PROJECT_PHASES.length - 1 && (
               <div className={cn(
                 "h-0.5 w-8 mx-1 mb-4 transition-all",
                 idx < current ? "bg-success/60" : "bg-border"

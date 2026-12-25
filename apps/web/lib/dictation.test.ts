@@ -4,6 +4,11 @@ import {
   DEFAULT_DICTATION_LANGUAGE,
   describeDictationError,
   DICTATION_LANGUAGES,
+  DICTATION_NOT_STARTED,
+  DICTATION_START_TIMEOUT_MS,
+  dictationNote,
+  dictationPermissionHint,
+  dictationUnsupportedNote,
   getSpeechRecognition,
   isDictationLanguage,
   splitResults,
@@ -52,5 +57,57 @@ describe("environment", () => {
   it("explains blocked microphones and falls back to a generic message", () => {
     expect(describeDictationError("not-allowed")).toMatch(/Microphone access/)
     expect(describeDictationError("something-new")).toMatch(/Dictation failed/)
+  })
+  it("uses the browser wording outside the desktop app by default", () => {
+    // No window here, so this is not the desktop app
+    expect(describeDictationError("not-allowed")).toBe(describeDictationError("not-allowed", false))
+    expect(describeDictationError("not-allowed", false)).toMatch(/this site in your browser/)
+    expect(dictationNote()).toBe(dictationNote(false))
+  })
+})
+
+describe("wording in the desktop app", () => {
+  const CODES = ["not-allowed", "service-not-allowed", DICTATION_NOT_STARTED, "audio-capture", "network", "language-not-supported", "no-speech", "aborted", "anything"]
+
+  it("points at System Settings when access is refused", () => {
+    for (const code of ["not-allowed", "service-not-allowed"]) {
+      const text = describeDictationError(code, true)
+      expect(text).toContain("System Settings → Privacy & Security → Microphone")
+      expect(text).toContain("Speech Recognition")
+      expect(text).toContain("“Gravel”")
+    }
+  })
+  it("never talks about a browser or a site", () => {
+    for (const code of CODES) expect(describeDictationError(code, true)).not.toMatch(/browser|this site|Chrome|Safari|Edge|Firefox/i)
+    for (const text of [dictationNote(true), dictationPermissionHint(true), dictationUnsupportedNote(true)]) {
+      expect(text).not.toMatch(/browser|this site|Chrome|Safari|Edge|Firefox/i)
+    }
+  })
+  it("says who turns speech into text, and that Gravel records nothing", () => {
+    expect(dictationNote(true)).toBe("macOS turns your speech into text; Gravel records nothing.")
+    expect(dictationNote(false)).toBe("Your browser turns your speech into text; Gravel records nothing.")
+  })
+  it("does not promise that speech stays on the computer", () => {
+    for (const desktop of [true, false]) {
+      expect(dictationNote(desktop)).not.toMatch(/stays|never leaves|on this computer|on-device|offline/i)
+    }
+  })
+  it("explains hidden microphone buttons for each case", () => {
+    expect(dictationUnsupportedNote(true)).toMatch(/not available in the Gravel window/)
+    expect(dictationUnsupportedNote(false)).toMatch(/This browser has no speech recognition/)
+  })
+})
+
+describe("voice input that never starts", () => {
+  it("waits about four seconds", () => {
+    expect(DICTATION_START_TIMEOUT_MS).toBe(4000)
+  })
+  it("says so, with the permission hint for where the app runs", () => {
+    const desktop = describeDictationError(DICTATION_NOT_STARTED, true)
+    expect(desktop).toMatch(/^Voice input did not start\./)
+    expect(desktop).toContain(dictationPermissionHint(true))
+    const browser = describeDictationError(DICTATION_NOT_STARTED, false)
+    expect(browser).toMatch(/^Voice input did not start\./)
+    expect(browser).toContain(dictationPermissionHint(false))
   })
 })

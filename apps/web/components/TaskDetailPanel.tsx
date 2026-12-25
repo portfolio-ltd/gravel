@@ -1,15 +1,22 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import { ExternalLink, GitBranch, GitPullRequest, Globe, Hand, X } from "lucide-react"
+import { useQueryClient } from "@tanstack/react-query"
+import { Check, ExternalLink, GitBranch, GitPullRequest, Globe, Hand, Pencil, X } from "lucide-react"
+import { toast } from "sonner"
 import type { Task } from "@/types"
 import { useProject } from "@/hooks/useProjects"
+import { useProjectSocket } from "@/hooks/useProjectSocket"
 import { useWorkflow } from "@/hooks/useWorkflows"
 import { useTaskRuns } from "@/hooks/useTaskRuns"
 import { useTaskDocuments, useTaskQuestions } from "@/hooks/useSdlc"
 import { useSetTaskTags } from "@/hooks/useTags"
+import { useUpdateTask } from "@/hooks/useTasks"
 import TagPicker from "@/components/TagPicker"
 import Markdown from "@/components/Markdown"
+import { Button } from "@/components/ui/button"
+import DictationButton from "@/components/ui/dictation-button"
+import { Input, Textarea } from "@/components/ui/form"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import StageStepper from "@/components/sdlc/StageStepper"
 import GateActions from "@/components/sdlc/GateActions"
@@ -21,8 +28,14 @@ import ActivityPanel from "@/components/sdlc/ActivityPanel"
 import DiscussionPanel from "@/components/sdlc/DiscussionPanel"
 import LinksPanel from "@/components/LinksPanel"
 import { useLinks } from "@/hooks/useLinks"
-import { isGated, issueRef, OUTCOME_META, PRIORITY_TONE, STATUS_LABELS } from "@/components/sdlc/meta"
+import { isGated, issueRef, PRIORITY_TONE } from "@/components/sdlc/meta"
+import { appendTranscript } from "@/lib/dictation"
+import { errorText, OUTCOME_META, taskStatusLabel } from "@/lib/labels"
+import { runsSignature } from "@/lib/taskLive"
 import { cn } from "@/lib/utils"
+
+/** The API stores a task title in 300 characters. */
+const TITLE_MAX = 300
 
 interface Props {
   task: Task
@@ -57,9 +70,82 @@ export default function TaskDetailPanel({ task: initialTask, onClose }: Props) {
   const { data: documents } = useTaskDocuments(task.id)
   const { data: links } = useLinks("task", task.id)
   const setTaskTags = useSetTaskTags()
+  const updateTask = useUpdateTask(task.project_id)
+  const qc = useQueryClient()
   const [tab, setTab] = useState("overview")
+  // null = not editing; otherwise the text being typed
+  const [titleDraft, setTitleDraft] = useState<string | null>(null)
+  const [descriptionDraft, setDescriptionDraft] = useState<string | null>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLElement>(null)
+  const descriptionRef = useRef<HTMLDivElement>(null)
+  const editTitleRef = useRef<HTMLButtonElement>(null)
+  const editDescriptionRef = useRef<HTMLButtonElement>(null)
+
+  // Live updates wherever the panel is opened (Home, Attention and the all-projects
+  // board have no socket of their own). A page already listening shares this one.
+  useProjectSocket(task.project_id)
+
+  // useTaskRuns re-reads the runs while one is active. When a run was added, claimed,
+  // finished or approved since the last read, the task's stage, documents and questions
+  // may have moved too: refresh them, in case the socket message for it was missed.
+  const signature = runs ? runsSignature(runs) : null
+  const lastSignature = useRef<string | null>(null)
+  useEffect(() => {
+    if (signature === null) return
+    const previous = lastSignature.current
+    lastSignature.current = signature
+    if (previous === null || previous === signature) return
+    qc.invalidateQueries({ queryKey: ["project", task.project_id] })
+    qc.invalidateQueries({ queryKey: ["task-documents", task.id] })
+    qc.invalidateQueries({ queryKey: ["task-questions", task.id] })
+  }, [signature, qc, task.id, task.project_id])
+
+  function saveEdit(patch: { title: string } | { description: string }, done: () => void) {
+    updateTask.mutate({ taskId: task.id, ...patch }, {
+      onSuccess: () => {
+        done()
+        // The title also shows on Home and Attention, which the task hook does not refresh
+        qc.invalidateQueries({ queryKey: ["attention-tasks"] })
+        qc.invalidateQueries({ queryKey: ["running"] })
+      },
+      onError: (e) => toast.error(errorText(e, "title" in patch ? "Could not save the title" : "Could not save the description")),
+    })
+  }
+
+  function saveTitle() {
+    const title = (titleDraft ?? "").trim()
+    if (!title || updateTask.isPending) return
+    if (title === task.title) { setTitleDraft(null); return }
+    saveEdit({ title }, () => setTitleDraft(null))
+  }
+
+  function saveDescription() {
+    if (descriptionDraft === null || updateTask.isPending) return
+    const description = descriptionDraft.trim()
+    if (description === (task.description ?? "").trim()) { setDescriptionDraft(null); return }
+    saveEdit({ description }, () => setDescriptionDraft(null))
+  }
+
+  // Escape cancels an edit in progress before it closes the panel: the edit the
+  // focus is in, otherwise the title, otherwise the description.
+  const cancelEditRef = useRef<() => boolean>(() => false)
+  cancelEditRef.current = () => {
+    const inDescription = !!descriptionRef.current?.contains(document.activeElement)
+    if (titleDraft !== null && !(inDescription && descriptionDraft !== null)) { setTitleDraft(null); return true }
+    if (descriptionDraft !== null) { setDescriptionDraft(null); return true }
+    return false
+  }
+
+  // When an edit ends (saved or cancelled) the focus goes back to the button that began it
+  const editingTitle = titleDraft !== null
+  const editingDescription = descriptionDraft !== null
+  const wasEditing = useRef({ title: false, description: false })
+  useEffect(() => {
+    if (wasEditing.current.title && !editingTitle) editTitleRef.current?.focus()
+    if (wasEditing.current.description && !editingDescription) editDescriptionRef.current?.focus()
+    wasEditing.current = { title: editingTitle, description: editingDescription }
+  }, [editingTitle, editingDescription])
 
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
@@ -73,7 +159,12 @@ export default function TaskDetailPanel({ task: initialTask, onClose }: Props) {
       const active = document.activeElement
       // A nested dialog or menu (portalled outside the panel) handles its own keys
       if (panel && active?.closest('[role="dialog"], [role="menu"]') && !panel.contains(active)) return
-      if (e.key === "Escape") { onCloseRef.current(); return }
+      if (e.key === "Escape") {
+        // Something inside (a menu, a nested dialog) already used this Escape
+        if (e.defaultPrevented) return
+        if (!cancelEditRef.current()) onCloseRef.current()
+        return
+      }
       if (e.key !== "Tab" || !panel) return
       const focusable = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE))
         .filter((el) => el.offsetParent !== null)
@@ -115,7 +206,30 @@ export default function TaskDetailPanel({ task: initialTask, onClose }: Props) {
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
               {project && <p className="mb-1 truncate text-[11px] font-medium text-muted-foreground">{project.name}</p>}
-              <h2 id="task-panel-title" className="text-base font-semibold leading-snug">{task.title}</h2>
+              {titleDraft === null ? (
+                <div className="group flex items-start gap-1">
+                  <h2 id="task-panel-title" className="min-w-0 break-words text-base font-semibold leading-snug">{task.title}</h2>
+                  <button ref={editTitleRef} type="button" aria-label="Edit title" title="Edit title"
+                    onClick={() => setTitleDraft(task.title)}
+                    className="shrink-0 rounded-md p-1 text-muted-foreground opacity-60 transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100">
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <form className="flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); saveTitle() }}>
+                  <h2 id="task-panel-title" className="sr-only">{task.title}</h2>
+                  <Input autoFocus value={titleDraft} maxLength={TITLE_MAX} onChange={(e) => setTitleDraft(e.target.value)}
+                    onFocus={(e) => e.target.select()} aria-label="Task title" className="h-8 text-sm font-semibold" />
+                  <Button type="submit" size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="Save title"
+                    disabled={!titleDraft.trim() || updateTask.isPending}>
+                    <Check className="h-4 w-4" />
+                  </Button>
+                  <Button type="button" size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="Cancel editing the title"
+                    onClick={() => setTitleDraft(null)}>
+                    <X className="h-4 w-4" />
+                  </Button>
+                </form>
+              )}
             </div>
             <button ref={closeRef} onClick={onClose} aria-label="Close task"
               className="shrink-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
@@ -124,7 +238,7 @@ export default function TaskDetailPanel({ task: initialTask, onClose }: Props) {
           </div>
 
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-            <span className="rounded-full border px-2 py-0.5 font-medium">{STATUS_LABELS[task.status] ?? task.status}</span>
+            <span className="rounded-full border px-2 py-0.5 font-medium">{taskStatusLabel(task.status)}</span>
             <span className={cn("rounded-full px-2 py-0.5 font-medium capitalize", PRIORITY_TONE[task.priority])}>{task.priority}</span>
             <span className="rounded-full bg-muted px-2 py-0.5 font-medium capitalize text-muted-foreground">{task.type}</span>
             {task.rework_count > 0 && (
@@ -215,8 +329,29 @@ export default function TaskDetailPanel({ task: initialTask, onClose }: Props) {
 
             <TabsContent value="overview" className="space-y-6 pb-8 pt-3">
               <section>
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Description</h3>
-                {task.description
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Description</h3>
+                  {descriptionDraft === null && (
+                    <Button ref={editDescriptionRef} size="sm" variant="ghost" className="h-7 px-2 text-xs"
+                      onClick={() => setDescriptionDraft(task.description ?? "")}>
+                      <Pencil className="h-3 w-3" /> {task.description ? "Edit" : "Add"}
+                    </Button>
+                  )}
+                </div>
+                {descriptionDraft !== null ? (
+                  <div ref={descriptionRef} className="space-y-2">
+                    <Textarea autoFocus value={descriptionDraft} onChange={(e) => setDescriptionDraft(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) saveDescription() }}
+                      placeholder="What should be built, and anything an engineer needs to know…"
+                      className="min-h-[160px] text-sm" aria-label="Task description" />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button size="sm" className="h-7 text-xs" onClick={saveDescription} disabled={updateTask.isPending}>Save</Button>
+                      <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setDescriptionDraft(null)}>Cancel</Button>
+                      <DictationButton size="sm" className="ml-auto"
+                        onText={(t) => setDescriptionDraft((v) => (v === null ? v : appendTranscript(v, t)))} />
+                    </div>
+                  </div>
+                ) : task.description
                   ? <Markdown>{task.description}</Markdown>
                   : <p className="text-xs text-muted-foreground">No description.</p>}
               </section>

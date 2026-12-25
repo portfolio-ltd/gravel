@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation"
 import { Suspense, useEffect, useState } from "react"
 import Link from "next/link"
-import { AlertTriangle, ChevronRight, Copy, FolderKanban, HelpCircle, Loader2, Plus, Repeat } from "lucide-react"
+import { AlertTriangle, ChevronRight, Copy, FolderKanban, GitBranch, HelpCircle, Loader2, Plus, Repeat } from "lucide-react"
 import { toast } from "sonner"
 import { useAddStage, useUpdateWorkflow, useWorkflow } from "@/hooks/useWorkflows"
 import { useEngineers } from "@/hooks/useEngineers"
@@ -12,22 +12,27 @@ import { useProjects } from "@/hooks/useProjects"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, Input, Select } from "@/components/ui/form"
+import { EmptyState, Page } from "@/components/ui/page"
 import { HelpHint, Tooltip } from "@/components/ui/tooltip"
 import { PipelineLegend } from "@/components/workflow/Pipeline"
 import WorkflowCanvas from "@/components/workflow/WorkflowCanvas"
 import StageInspector from "@/components/workflow/StageInspector"
 import LoopEditor from "@/components/workflow/LoopEditor"
+import { errorText, ROLE_LABELS, STAGE_ROLE_KEYS } from "@/lib/labels"
 import { unreachableStages } from "@/lib/workflowCanvas"
 import { cn } from "@/lib/utils"
-import type { StageRoleKey, WorkflowLoop } from "@/types"
+import { ApiError } from "@/types"
+import type { StageRole, StageRoleKey, WorkflowLoop } from "@/types"
 
 function AddStageDialog({ open, onOpenChange, workflowId }: { open: boolean; onOpenChange: (v: boolean) => void; workflowId: string }) {
   const { data: meta } = useMeta()
   const addStage = useAddStage()
   const [name, setName] = useState("")
   const [role, setRole] = useState<StageRoleKey>("build")
-  const roles = meta?.stage_roles ?? []
-  const description = roles.find((r) => r.key === role)?.description
+  // Until the role list arrives, offer the roles this build knows by name (no descriptions)
+  const roles: Pick<StageRole, "key" | "label" | "description">[] =
+    meta?.stage_roles ?? STAGE_ROLE_KEYS.map((key) => ({ key, label: ROLE_LABELS[key], description: "" }))
+  const description = roles.find((r) => r.key === role)?.description || undefined
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -38,7 +43,7 @@ function AddStageDialog({ open, onOpenChange, workflowId }: { open: boolean; onO
       setName("")
       onOpenChange(false)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to add stage")
+      toast.error(errorText(err, "Failed to add stage"))
     }
   }
 
@@ -56,7 +61,6 @@ function AddStageDialog({ open, onOpenChange, workflowId }: { open: boolean; onO
           <Field label="Role" help="role" hint={description}>
             <Select value={role} onChange={(e) => setRole(e.target.value as StageRoleKey)}>
               {roles.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
-              {roles.length === 0 && <option value="custom">Custom</option>}
             </Select>
           </Field>
           <div className="flex justify-end gap-2 pt-1">
@@ -93,7 +97,7 @@ function HowItWorksDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
 
 function WorkflowEditorPageInner() {
   const id = useSearchParams().get("id") ?? ""
-  const { data: wf, isLoading } = useWorkflow(id)
+  const { data: wf, isError, error, isFetching, refetch } = useWorkflow(id)
   const { data: meta } = useMeta()
   const { data: engineers } = useEngineers()
   const { data: projects } = useProjects()
@@ -105,13 +109,47 @@ function WorkflowEditorPageInner() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !loopDialog && !addOpen && !helpOpen) setSelected(null)
+      // A dialog on top (add stage, loop editor, a delete confirmation) takes Escape for itself
+      if (e.key === "Escape" && !e.defaultPrevented && !loopDialog && !addOpen && !helpOpen) setSelected(null)
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
   }, [loopDialog, addOpen, helpOpen])
 
-  if (isLoading || !wf) {
+  if (!wf) {
+    const back = <Link href="/workflows" className="text-sm font-medium text-primary hover:underline">Back to Workflows</Link>
+    const missing = !id || (error instanceof ApiError && error.status === 404)
+    if (missing) {
+      return (
+        <Page>
+          <EmptyState
+            icon={<GitBranch className="h-5 w-5" />}
+            title="Workflow not found"
+            description="It may have been deleted. Your other workflows are on the Workflows page."
+            action={back}
+          />
+        </Page>
+      )
+    }
+    if (isError) {
+      return (
+        <Page>
+          <EmptyState
+            icon={<AlertTriangle className="h-5 w-5" />}
+            title="Could not load this workflow"
+            description={errorText(error, "The request failed.")}
+            action={
+              <div className="flex flex-col items-center gap-3">
+                <Button size="sm" variant="outline" onClick={() => refetch()} disabled={isFetching}>
+                  {isFetching && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Try again
+                </Button>
+                {back}
+              </div>
+            }
+          />
+        </Page>
+      )
+    }
     return (
       <div className="flex h-full items-center justify-center">
         <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-label="Loading workflow" />
@@ -146,7 +184,7 @@ function WorkflowEditorPageInner() {
             />
           </div>
           <div className="mt-0.5 flex min-w-0 items-center gap-2">
-            <Tooltip content="Copy the workflow id (for the API and the gravel CLI)">
+            <Tooltip content="Copy the workflow id (for Gravel’s local API)">
               <button
                 onClick={() => { navigator.clipboard?.writeText(wf.id).then(() => toast.success("Workflow id copied")).catch(() => {}) }}
                 className="inline-flex shrink-0 items-center gap-1 rounded px-1 font-mono text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"

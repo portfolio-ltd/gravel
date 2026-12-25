@@ -3,13 +3,14 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { GitBranch, Plus, X, Loader2 } from "lucide-react"
-import { useCreateWorkflow, useCreateWorkflowFromTemplate } from "@/hooks/useWorkflows"
+import { useCreateWorkflow, useStartFromTemplate } from "@/hooks/useWorkflows"
 import { useMeta } from "@/hooks/useSdlc"
 import { Button } from "@/components/ui/button"
 import { Field, Input, Select } from "@/components/ui/form"
 import { Page, PageHeader, SectionCard } from "@/components/ui/page"
 import { TemplateCard } from "@/components/workflow/Pipeline"
 import { toast } from "sonner"
+import { errorText, ROLE_LABELS, STAGE_ROLE_KEYS } from "@/lib/labels"
 import type { StageRoleKey } from "@/types"
 
 interface DraftStage {
@@ -21,7 +22,7 @@ export default function NewWorkflowPage() {
   const router = useRouter()
   const { data: meta } = useMeta()
   const createWorkflow = useCreateWorkflow()
-  const fromTemplate = useCreateWorkflowFromTemplate()
+  const template = useStartFromTemplate()
   const [name, setName] = useState("")
   const [description, setDescription] = useState("")
   const [stages, setStages] = useState<DraftStage[]>([
@@ -29,20 +30,8 @@ export default function NewWorkflowPage() {
     { name: "Build", role: "build" },
     { name: "Review", role: "review" },
   ])
-  const [pendingKey, setPendingKey] = useState<string | null>(null)
-
-  async function handleTemplate(key: string) {
-    setPendingKey(key)
-    try {
-      const wf = await fromTemplate.mutateAsync({ template_key: key, name: name.trim() || undefined })
-      toast.success(`Created “${wf.name}”`)
-      router.push(`/workflows/edit?id=${wf.id}`)
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to create workflow")
-    } finally {
-      setPendingKey(null)
-    }
-  }
+  // Until the role list arrives, offer the roles this build knows by name
+  const roles = meta?.stage_roles ?? STAGE_ROLE_KEYS.map((key) => ({ key, label: ROLE_LABELS[key] }))
 
   async function handleCreate() {
     try {
@@ -54,7 +43,7 @@ export default function NewWorkflowPage() {
       toast.success("Workflow created — configure the stages next")
       router.push(`/workflows/edit?id=${wf.id}`)
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to create workflow")
+      toast.error(errorText(e, "Failed to create workflow"))
     }
   }
 
@@ -78,8 +67,8 @@ export default function NewWorkflowPage() {
               <TemplateCard
                 key={tpl.key}
                 template={tpl}
-                pending={pendingKey === tpl.key}
-                onUse={() => handleTemplate(tpl.key)}
+                pending={template.pendingKey === tpl.key}
+                onUse={() => template.start(tpl.key, name)}
                 actionLabel="Create from template"
               />
             ))}
@@ -114,8 +103,7 @@ export default function NewWorkflowPage() {
                     aria-label={`Stage ${i + 1} role`}
                     className="w-28 text-xs"
                   >
-                    {(meta?.stage_roles ?? []).map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
-                    {!meta && <option value={s.role}>{s.role}</option>}
+                    {roles.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
                   </Select>
                   <button
                     onClick={() => setStages((prev) => prev.filter((_, j) => j !== i))}

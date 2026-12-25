@@ -13,6 +13,9 @@ import { useUploadFile, useParseAgent } from "@/hooks/useAgent"
 import { useMeta } from "@/hooks/useSdlc"
 import { usePreferences } from "@/contexts/PreferencesContext"
 import { toast } from "sonner"
+import { isDesktop } from "@/lib/connection"
+import { errorText } from "@/lib/labels"
+import { isPrdFile, PRD_FILE_ACCEPT, PRD_FILE_EXTENSIONS, PRD_FILE_TYPES_TEXT } from "@/lib/projectPage"
 import { isFolderPath, repoUrlOf } from "@/lib/quickStart"
 import { FolderStatus, useFolderCheck } from "@/components/projects/FolderStatus"
 import type { Project } from "@/types"
@@ -58,7 +61,15 @@ export default function CreateProjectDialog({ open, onOpenChange, onCreated }: C
   const [parsedTasks, setParsedTasks] = useState<ParsedTask[]>([])
   const [prdFile, setPrdFile] = useState<File | null>(null)
   const [parseProgress, setParseProgress] = useState(0)
+  const [dragging, setDragging] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  // The made-up progress while the PRD is parsed; stopped when parsing ends either way, and on unmount
+  const parseTimer = useRef<ReturnType<typeof setInterval> | null>(null)
+  function stopParseTimer() {
+    if (parseTimer.current !== null) clearInterval(parseTimer.current)
+    parseTimer.current = null
+  }
+  useEffect(() => stopParseTimer, [])
 
   const createProject = useCreateProject()
   const uploadFile = useUploadFile()
@@ -84,6 +95,17 @@ export default function CreateProjectDialog({ open, onOpenChange, onCreated }: C
     setParsedTasks([])
     setPrdFile(null)
     setParseProgress(0)
+    setDragging(false)
+  }
+
+  /** From the picker or a drop: the API only takes these types, so a refused file is said here. */
+  function chooseFile(file: File | null | undefined) {
+    if (!file) return
+    if (!isPrdFile(file.name)) {
+      toast.error(`“${file.name}” is not a ${PRD_FILE_TYPES_TEXT} file (${PRD_FILE_EXTENSIONS.join(", ")}).`)
+      return
+    }
+    setPrdFile(file)
   }
 
   function handleClose() {
@@ -119,19 +141,20 @@ export default function CreateProjectDialog({ open, onOpenChange, onCreated }: C
       // Start parsing with progress animation
       setStep("parsing")
       let prog = 0
-      const interval = setInterval(() => {
+      stopParseTimer()
+      parseTimer.current = setInterval(() => {
         prog = Math.min(prog + Math.random() * 15, 90)
         setParseProgress(Math.round(prog))
       }, 400)
 
       const result = await parseAgent.mutateAsync({ project_id: proj.id, model }) as { tasks: Array<{ title: string; description: string; priority: string; type: string }> }
-      clearInterval(interval)
+      stopParseTimer()
       setParseProgress(100)
       setParsedTasks(result.tasks)
       setTimeout(() => setStep("preview"), 400)
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Failed to create project"
-      toast.error(message)
+      stopParseTimer()
+      toast.error(errorText(err, "Failed to create project"))
       // If the project already exists, don't strand the user on a form that would create a duplicate
       if (created) {
         onCreated?.(created)
@@ -148,6 +171,10 @@ export default function CreateProjectDialog({ open, onOpenChange, onCreated }: C
   }
 
   const isCreating = createProject.isPending || uploadFile.isPending || parseAgent.isPending
+  // The desktop window takes file drops itself (Tauri's drag-and-drop handler is on in
+  // apps/desktop) and the page never sees them, so a drop is only offered in a browser.
+  // The handlers below stay attached: they work as soon as the window passes drops on.
+  const dropOffered = !isDesktop()
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v && !isCreating) handleClose() }}>
@@ -158,7 +185,7 @@ export default function CreateProjectDialog({ open, onOpenChange, onCreated }: C
               <Zap className="w-3.5 h-3.5 text-primary-foreground" />
             </div>
             {step === "name"    && "New project"}
-            {step === "upload"  && "Upload files (optional)"}
+            {step === "upload"  && "Upload a PRD (optional)"}
             {step === "parsing" && "Parsing PRD…"}
             {step === "preview" && "Tasks ready"}
           </DialogTitle>
@@ -266,17 +293,18 @@ export default function CreateProjectDialog({ open, onOpenChange, onCreated }: C
 
         {/* Step: upload */}
         {step === "upload" && (
-          <div className="space-y-4">
+          // A file dropped beside the box must not make the window open it
+          <div className="space-y-4" onDragOver={(e) => e.preventDefault()} onDrop={(e) => e.preventDefault()}>
             <p className="text-sm text-muted-foreground">
-              Attach a PRD or design file and the agent will generate tasks automatically. You can skip this and add tasks manually later.
+              Attach a PRD and the agent will generate tasks automatically. You can skip this and add tasks manually later.
             </p>
 
             <input
               ref={fileInputRef}
               type="file"
               className="hidden"
-              accept=".pdf,.md,.txt,.png,.jpg,.jpeg,.fig"
-              onChange={(e) => setPrdFile(e.target.files?.[0] ?? null)}
+              accept={PRD_FILE_ACCEPT}
+              onChange={(e) => { chooseFile(e.target.files?.[0]); e.target.value = "" }}
             />
 
             {prdFile ? (
@@ -286,18 +314,28 @@ export default function CreateProjectDialog({ open, onOpenChange, onCreated }: C
                   <p className="text-sm font-medium truncate">{prdFile.name}</p>
                   <p className="text-xs text-muted-foreground">{(prdFile.size / 1024).toFixed(1)} KB</p>
                 </div>
-                <button onClick={() => setPrdFile(null)} className="p-1 rounded hover:bg-muted">
+                <button type="button" onClick={() => setPrdFile(null)} aria-label={`Remove ${prdFile.name}`} className="p-1 rounded hover:bg-muted">
                   <X className="w-4 h-4 text-muted-foreground" />
                 </button>
               </div>
             ) : (
               <button
+                type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full rounded-xl border-2 border-dashed border-border hover:border-primary/50 hover:bg-primary/5 transition-all px-6 py-8 flex flex-col items-center gap-2 text-center"
+                onDragEnter={(e) => { e.preventDefault(); setDragging(true) }}
+                onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; setDragging(true) }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setDragging(false); chooseFile(e.dataTransfer.files?.[0]) }}
+                className={cn(
+                  "w-full rounded-xl border-2 border-dashed transition-all px-6 py-8 flex flex-col items-center gap-2 text-center [&>*]:pointer-events-none",
+                  dragging ? "border-primary bg-primary/5" : "border-border hover:border-primary/50 hover:bg-primary/5",
+                )}
               >
-                <Upload className="w-7 h-7 text-muted-foreground" />
-                <p className="text-sm font-medium">Drop a file or click to browse</p>
-                <p className="text-xs text-muted-foreground">PDF, Markdown, TXT, PNG, JPG, Figma</p>
+                <Upload className={cn("w-7 h-7", dragging ? "text-primary" : "text-muted-foreground")} />
+                <p className="text-sm font-medium">
+                  {dragging ? "Drop the file here" : dropOffered ? "Drop a file or click to browse" : "Click to choose a file"}
+                </p>
+                <p className="text-xs text-muted-foreground">{PRD_FILE_TYPES_TEXT} ({PRD_FILE_EXTENSIONS.join(", ")})</p>
               </button>
             )}
 

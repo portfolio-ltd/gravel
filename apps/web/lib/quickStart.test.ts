@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { formatBytes, isFolderPath, projectNameFor, repoUrlOf } from "./quickStart"
+import { formatBytes, isFolderPath, projectNameFor, repoUrlOf, startFirstTask, type StartProgress } from "./quickStart"
 
 describe("quickStart helpers", () => {
   it("normalizes repository input", () => {
@@ -34,5 +34,68 @@ describe("quickStart helpers", () => {
     expect(formatBytes(1536)).toBe("1.5 KB")
     expect(formatBytes(480 * 1024)).toBe("480 KB")
     expect(formatBytes(3 * 1024 * 1024)).toBe("3.0 MB")
+  })
+})
+
+describe("startFirstTask", () => {
+  type P = { id: string }
+  type T = { id: string }
+
+  function harness(fail: { project?: number; task?: number; start?: number } = {}) {
+    const calls = { project: 0, task: 0, start: 0 }
+    let progress: StartProgress<P, T> = {}
+    const step = <R,>(name: keyof typeof calls, value: () => R) => async () => {
+      calls[name]++
+      if ((fail[name] ?? 0) >= calls[name]) throw new Error(`${name} failed`)
+      return value()
+    }
+    const press = () => startFirstTask<P, T>(progress, {
+      createProject: step("project", () => ({ id: `p${calls.project}` })),
+      createTask: step("task", () => ({ id: `t${calls.task}` })),
+      startTask: step("start", () => undefined),
+    }, (next) => { progress = next })
+    return { calls, press, progress: () => progress }
+  }
+
+  it("creates the project, adds the task and starts it", async () => {
+    const h = harness()
+    await expect(h.press()).resolves.toEqual({ project: { id: "p1" }, task: { id: "t1" } })
+    expect(h.calls).toEqual({ project: 1, task: 1, start: 1 })
+  })
+
+  it("creates nothing twice when the project call itself fails", async () => {
+    const h = harness({ project: 1 })
+    await expect(h.press()).rejects.toThrow("project failed")
+    expect(h.progress()).toEqual({})
+    await expect(h.press()).resolves.toEqual({ project: { id: "p2" }, task: { id: "t1" } })
+  })
+
+  it("reuses the project when adding the task failed", async () => {
+    const h = harness({ task: 1 })
+    await expect(h.press()).rejects.toThrow("task failed")
+    expect(h.progress()).toEqual({ project: { id: "p1" } })
+    await expect(h.press()).resolves.toEqual({ project: { id: "p1" }, task: { id: "t2" } })
+    expect(h.calls.project).toBe(1)
+  })
+
+  it("reuses the project and the task when starting failed", async () => {
+    const h = harness({ start: 2 })
+    await expect(h.press()).rejects.toThrow("start failed")
+    await expect(h.press()).rejects.toThrow("start failed")
+    expect(h.progress()).toEqual({ project: { id: "p1" }, task: { id: "t1" } })
+    await expect(h.press()).resolves.toEqual({ project: { id: "p1" }, task: { id: "t1" } })
+    expect(h.calls).toEqual({ project: 1, task: 1, start: 3 })
+  })
+
+  it("takes “already started” as started on a retry, but not on the first try", async () => {
+    const steps = {
+      createProject: async () => ({ id: "p1" }),
+      createTask: async () => ({ id: "t1" }),
+      startTask: async () => { throw new Error("already started") },
+      alreadyStarted: () => true,
+    }
+    await expect(startFirstTask<P, T>({}, steps, () => {})).rejects.toThrow("already started")
+    await expect(startFirstTask<P, T>({ project: { id: "p1" }, task: { id: "t1" } }, steps, () => {}))
+      .resolves.toEqual({ project: { id: "p1" }, task: { id: "t1" } })
   })
 })

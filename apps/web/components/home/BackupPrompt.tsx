@@ -9,6 +9,7 @@ import { usePreferences } from "@/contexts/PreferencesContext"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/form"
 import { apiFetch } from "@/lib/api"
+import { errorText } from "@/lib/labels"
 import { cn } from "@/lib/utils"
 
 interface BackupInfo {
@@ -39,7 +40,7 @@ export default function BackupPrompt({ className }: { className?: string }) {
       return checked.path
     },
     onSuccess: (path) => { qc.invalidateQueries({ queryKey: ["backups"] }); toast.success(`Backups go to ${path}`) },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not use that folder"),
+    onError: (e) => toast.error(errorText(e, "Could not use that folder")),
   })
 
   // Saved preferences arrive a moment after the page: read them from the account too, so an answered question never flashes

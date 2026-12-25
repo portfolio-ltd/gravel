@@ -2,15 +2,19 @@
 
 import { Suspense, useEffect, useMemo, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { Kanban, Loader2 } from "lucide-react"
+import { Kanban, Loader2, RefreshCw } from "lucide-react"
 import { useBoard, useAttentionTasks } from "@/hooks/useBoard"
 import { useProjects } from "@/hooks/useProjects"
 import { useTags } from "@/hooks/useTags"
 import { useProjectSocket } from "@/hooks/useProjectSocket"
 import KanbanBoard from "@/components/KanbanBoard"
+import TaskDetailPanel from "@/components/TaskDetailPanel"
+import TaskOpener from "@/components/TaskOpener"
 import BoardCustomize from "@/components/sdlc/BoardCustomize"
-import { PageHeader } from "@/components/ui/page"
+import { Button } from "@/components/ui/button"
+import { EmptyState, PageHeader } from "@/components/ui/page"
 import { Select } from "@/components/ui/form"
+import { errorText } from "@/lib/labels"
 import { rememberProject } from "@/lib/recentProjects"
 import { cn } from "@/lib/utils"
 
@@ -28,15 +32,26 @@ function Board() {
   const router = useRouter()
   const pathname = usePathname()
   const selectedProjectId = searchParams.get("project") ?? ""
-  function setSelectedProjectId(id: string) {
+  // ?task=<id> opens that task's panel (links from the map); closing it drops the parameter
+  const taskParam = searchParams.get("task") ?? ""
+  function replaceParams(change: (params: URLSearchParams) => void) {
     const params = new URLSearchParams(searchParams.toString())
-    if (id) params.set("project", id)
-    else params.delete("project")
+    change(params)
     router.replace(params.size ? `${pathname}?${params}` : pathname, { scroll: false })
+  }
+  function setSelectedProjectId(id: string) {
+    replaceParams((params) => {
+      if (id) params.set("project", id)
+      else params.delete("project")
+      params.delete("task")
+    })
+  }
+  function closeLinkedTask() {
+    replaceParams((params) => params.delete("task"))
   }
   useEffect(() => { if (selectedProjectId) rememberProject(selectedProjectId) }, [selectedProjectId])
   const [tagFilter, setTagFilter] = useState<string>("")
-  const { data: board, isLoading } = useBoard(selectedProjectId || undefined)
+  const { data: board, isLoading, isError, error, refetch, isFetching } = useBoard(selectedProjectId || undefined)
   // Live updates: stage changes, gate outcomes and new documents refresh the
   // board and any open task panel without waiting for the next poll
   useProjectSocket(selectedProjectId || null)
@@ -55,6 +70,13 @@ function Board() {
   }, [board, tagFilter])
 
   const total = columns.reduce((n, c) => n + c.tasks.length, 0)
+  // Without a project in the link, the task is opened only if the board holds it
+  const linkedTask = useMemo(
+    () => (taskParam && !selectedProjectId && board
+      ? board.columns.flatMap((c) => c.tasks).find((t) => t.id === taskParam) ?? null
+      : null),
+    [board, taskParam, selectedProjectId],
+  )
   const waiting = attentionTasks?.length ?? 0
 
   return (
@@ -107,8 +129,30 @@ function Board() {
         </div>
       ) : board ? (
         <div className="min-h-0 flex-1">
-          <KanbanBoard columns={columns} attentionTasks={attentionTasks} />
+          <KanbanBoard columns={columns} allColumns={board.columns} attentionTasks={attentionTasks} />
         </div>
+      ) : isError ? (
+        <EmptyState
+          icon={<Kanban className="h-5 w-5" />}
+          title="The board could not be loaded"
+          description={errorText(error, "The board did not load.")}
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              {selectedProjectId && (
+                <Button size="sm" variant="outline" onClick={() => setSelectedProjectId("")}>Show all projects</Button>
+              )}
+              <Button size="sm" variant="outline" onClick={() => void refetch()} disabled={isFetching}>
+                <RefreshCw className={cn("h-3.5 w-3.5", isFetching && "animate-spin")} /> Try again
+              </Button>
+            </div>
+          }
+        />
+      ) : null}
+
+      {taskParam && selectedProjectId ? (
+        <TaskOpener key={taskParam} projectId={selectedProjectId} taskId={taskParam} onClose={closeLinkedTask} />
+      ) : linkedTask ? (
+        <TaskDetailPanel key={linkedTask.id} task={linkedTask} onClose={closeLinkedTask} />
       ) : null}
     </div>
   )

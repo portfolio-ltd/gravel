@@ -110,7 +110,7 @@ export default function RunningNow({ onOpenTask }: { onOpenTask: (projectId: str
       </header>
       {isLoading ? null : runs.length === 0 ? (
         <p className="border-t px-4 py-4 text-sm text-muted-foreground">
-          No engineer is working right now. Start a project run from the board to see it here.
+          No engineer is working right now. Press Run engineers in a project, or Add &amp; start in the box above, to see work here.
         </p>
       ) : (
         <ul className="divide-y border-t">

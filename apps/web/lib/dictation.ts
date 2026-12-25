@@ -1,7 +1,11 @@
-// Voice input (speech → text) via the browser's Web Speech API.
-// Nothing leaves Gravel's servers: recognition runs in the browser (Chrome,
-// Edge and Safari ship it; Firefox does not). English only for now — see the
-// "Voice input: more languages" issue for adding locales.
+// Voice input (speech → text) through the Web Speech API of the window Gravel runs in.
+// Gravel records nothing and has no speech service of its own: the recogniser
+// that comes with the window turns speech into text (macOS in the desktop app,
+// the browser when the UI runs in one). What that recogniser does with the audio
+// is its own business, so the wording here never promises more than that.
+// English only for now: see the "Voice input: more languages" issue for adding locales.
+
+import { isDesktop } from "./connection"
 
 export interface DictationLanguage {
   code: string
@@ -50,7 +54,7 @@ export interface SpeechRecognitionErrorLike {
 
 export type SpeechRecognitionCtor = new () => SpeechRecognitionLike
 
-/** The recognizer constructor, or null when this browser has none. */
+/** The recognizer constructor, or null when the window Gravel runs in has none. */
 export function getSpeechRecognition(): SpeechRecognitionCtor | null {
   if (typeof window === "undefined") return null
   const w = window as unknown as { SpeechRecognition?: SpeechRecognitionCtor; webkitSpeechRecognition?: SpeechRecognitionCtor }
@@ -85,18 +89,60 @@ export function appendTranscript(existing: string, transcript: string): string {
   return `${existing} ${spoken}`
 }
 
-/** A sentence for the toast when recognition stops with an error. */
-export function describeDictationError(code: string): string {
+/** How long the recogniser gets to signal start, error or end before the attempt is given up. */
+export const DICTATION_START_TIMEOUT_MS = 4000
+
+/** The code `describeDictationError` takes when the recogniser stayed silent after `start()`. */
+export const DICTATION_NOT_STARTED = "not-started"
+
+/**
+ * One line for tooltips and Settings: who turns the speech into text (macOS in
+ * the desktop app, the browser otherwise), and that Gravel keeps none of it.
+ */
+export function dictationNote(desktop: boolean = isDesktop()): string {
+  return desktop
+    ? "macOS turns your speech into text; Gravel records nothing."
+    : "Your browser turns your speech into text; Gravel records nothing."
+}
+
+/** Where the permission for the microphone is given. */
+export function dictationPermissionHint(desktop: boolean = isDesktop()): string {
+  return desktop
+    ? "Allow “Gravel” under System Settings → Privacy & Security → Microphone and → Speech Recognition, then try again."
+    : "Allow the microphone for this site in your browser and try again."
+}
+
+/** What Settings says when the microphone buttons are hidden because there is no recogniser. */
+export function dictationUnsupportedNote(desktop: boolean = isDesktop()): string {
+  return desktop
+    ? "Voice input is not available in the Gravel window on this computer, so the microphone buttons are hidden."
+    : "This browser has no speech recognition, so the microphone buttons are hidden. Chrome, Edge and Safari support it."
+}
+
+/**
+ * A sentence for the toast when recognition stops with an error, or never
+ * starts (`DICTATION_NOT_STARTED`). `desktop` picks the wording for the
+ * desktop app over the wording for a browser.
+ */
+export function describeDictationError(code: string, desktop: boolean = isDesktop()): string {
   switch (code) {
     case "not-allowed":
     case "service-not-allowed":
-      return "Microphone access was blocked. Allow it for this site in your browser and try again."
+      return desktop
+        ? `Gravel may not use the microphone or speech recognition. ${dictationPermissionHint(true)}`
+        : "Microphone access was blocked. Allow it for this site in your browser and try again."
+    case DICTATION_NOT_STARTED:
+      return `Voice input did not start. ${dictationPermissionHint(desktop)}`
     case "audio-capture":
       return "No microphone was found."
     case "network":
-      return "Speech recognition needs a network connection in this browser."
+      return desktop
+        ? "Speech recognition reported a network problem. Check the connection and try again."
+        : "Speech recognition needs a network connection in this browser."
     case "language-not-supported":
-      return "This browser does not support the selected dictation language."
+      return desktop
+        ? "Speech recognition on this computer does not support the selected dictation language."
+        : "This browser does not support the selected dictation language."
     case "no-speech":
       return "No speech was heard."
     case "aborted":
