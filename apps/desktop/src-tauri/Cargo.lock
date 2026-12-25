@@ -1254,7 +1254,7 @@ dependencies = [
 
 [[package]]
 name = "gravel-desktop"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "getrandom 0.4.4",
  "libc",

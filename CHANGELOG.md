@@ -6,6 +6,8 @@ All notable changes to Gravel are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.4.1]
+
 ### Changed
 
 - **Engineers ask far less.** A stage used to turn every unknown into a
