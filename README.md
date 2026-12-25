@@ -39,8 +39,9 @@ machine, in one data folder.
 
 ## A look around
 
-**A task at its Verify gate.** Six stages, one rework round, the verification
-summary and the acceptance criteria, with Approve and Request changes.
+**A task at its Verify gate.** Six stages, one trip back to Build, the
+verification summary and the acceptance criteria, with Approve and Request
+changes.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="site/images/task-dark.png">
@@ -59,7 +60,7 @@ be approved from its card.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="site/images/workflow-dark.png">
-  <img alt="The workflow canvas showing stages, gates and rework paths" src="site/images/workflow-light.png">
+  <img alt="The workflow canvas: the Review and Verify stages, a gate, and the two loops that send work back to Build" src="site/images/workflow-light.png">
 </picture>
 
 ## Who does the work
