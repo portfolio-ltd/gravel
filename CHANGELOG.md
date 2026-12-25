@@ -6,6 +6,54 @@ All notable changes to Gravel are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Engineers ask far less.** A stage used to turn every unknown into a
+  question, and a later stage could ask the same thing again in other words.
+  Now an engineer decides what it can and lists what it assumed in the
+  document you approve; it asks only what only you can know and what would be
+  costly to guess wrong, never something already answered, and a run holds a
+  task up with three questions at most (more than that are recorded and wait
+  for nobody). Settings → AI engine → **Questions** switches questions off
+  altogether: engineers then always decide and note their assumptions.
+- **A fix does not need a spec.** A task that fixes or adjusts something that
+  exists is treated as a fix in every workflow, and the new **Fix and verify**
+  workflow (Build → Test until green → your look) has no spec and no plan to
+  approve.
+- **A project's workflow can be changed at any time an engineer is not
+  working.** Tasks that are part-way through start again at the first stage of
+  the new workflow; their documents, answers, comments and code stay, and open
+  questions no longer block. Before, the change was refused until every
+  started task was finished.
+- **Finished work reaches the folder.** When a task of a local-folder project
+  is done, its branch is merged into the project's default branch in the
+  folder (a fast-forward only), so the folder holds the finished work and the
+  next task starts from it. When that is not possible (the default branch
+  moved on, or files changed in the folder would be overwritten) the branch is
+  left as it is and a comment on the task says how to merge it.
+- **A project without code gets a folder.** The first time an engineer works
+  on a project that has neither a folder nor a repository, Gravel creates a
+  Git repository for it under `~/Gravel/<project name>` and works there.
+  Before, the work happened in a throwaway checkout and the next task started
+  from nothing. Projects engineers already worked on are left alone: connect
+  their folder on the Code tab.
+- **Voice input uses macOS Dictation.** In the desktop app a microphone button
+  starts the system's Dictation in the text box next to it (the same as Edit →
+  Start Dictation) in place of the window's own speech recognition, which did
+  not start on some Macs.
+- The menu shows all seven pages. The **More** button is gone.
+- The search box opens the search in its place, with the results below it;
+  ⌘K still opens it in the middle of the window.
+- The Code tab of a project without code has the field to connect a folder or
+  repository, instead of pointing to Settings.
+- The project's name on a task panel opens the project.
+
+### Fixed
+
+- A project's progress counted only at the moment a task changed status, so
+  adding a task to a finished project still showed 100%. It is counted from
+  the tasks now.
+
 ## [0.4.0]
 
 One way to do each thing. Five overlapping features became single ones; the

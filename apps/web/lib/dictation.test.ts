@@ -10,6 +10,7 @@ import {
   dictationPermissionHint,
   dictationUnsupportedNote,
   getSpeechRecognition,
+  hasSystemDictation,
   isDictationLanguage,
   splitResults,
 } from "./dictation"
@@ -109,5 +110,23 @@ describe("voice input that never starts", () => {
     const browser = describeDictationError(DICTATION_NOT_STARTED, false)
     expect(browser).toMatch(/^Voice input did not start\./)
     expect(browser).toContain(dictationPermissionHint(false))
+  })
+})
+
+describe("hasSystemDictation", () => {
+  it("is true only where the desktop shell offers the system's dictation", () => {
+    const g = globalThis as { window?: unknown }
+    const before = g.window
+    try {
+      delete g.window
+      expect(hasSystemDictation()).toBe(false)
+      g.window = { gravel: { apiUrl: "", token: "" } }
+      expect(hasSystemDictation()).toBe(false)
+      g.window = { gravel: { apiUrl: "", token: "", dictation: "system" } }
+      expect(hasSystemDictation()).toBe(true)
+    } finally {
+      if (before === undefined) delete g.window
+      else g.window = before
+    }
   })
 })

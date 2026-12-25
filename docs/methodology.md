@@ -7,9 +7,15 @@ may be followed by a human approval gate. The method is encoded in
 
 ## Principles
 
-1. **Nothing is invented.** When an engineer can't decide something from the
-   material it has, it records an *open question* with a suggested owner
-   instead of guessing. A refined spec keeps unanswered questions visible.
+1. **Decide, write it down, ask little.** An engineer decides what it can
+   from the task, the comments, the repository and the project's knowledge,
+   and lists each choice of its own under *Assumptions* in the document you
+   approve, where a comment corrects it. It raises an *open question* only for
+   what only you can know and what would be costly to guess wrong, never for
+   something already answered, and a run holds a task up with three questions
+   at most. Settings → AI engine → Questions turns questions off altogether.
+   A task that fixes something that exists is treated as a fix, not as a new
+   specification.
 2. **Plans precede code.** Planning stages write prose plans — no code. Build
    stages implement the approved plan and don't add scope.
 3. **Code is checked against the plan.** Review stages compare the change with
@@ -93,9 +99,15 @@ Every stage — in-process or in a runtime — reports one JSON object:
 | `spec-driven` | Analyze → Refine spec ◆ → Plan ◆❓ → Build → Review ↺Build → Verify ◆↺Build |
 | `plan-build-review` | Plan ◆❓ → Build → Review ◆↺Build |
 | `build-until-green` | Plan ◆❓ → Build → Test ↺Build (5 passes) → Review ◆↺Build |
+| `fix-and-verify` | Build → Test ◆↺Build (5 passes) |
 | `classic` | Groom ◆ → Build ◆ → Test ◆↺Build → Deploy |
 
 ◆ approval gate · ❓ blocks on open questions · ↺ checks a loop that starts at the named stage
+
+A project's workflow can be changed whenever no engineer is working on it.
+Tasks that are part-way through start again at the first stage of the new
+workflow: their documents, answers, comments and code stay, what was waiting
+(a gate, a queued run) is set aside, and their open questions no longer block.
 
 Projects without a workflow use the built-in three-phase pipeline (grooming,
 build, testing) with a gate after each phase.

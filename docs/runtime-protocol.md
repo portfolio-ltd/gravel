@@ -154,5 +154,12 @@ documents of the same kind.
 - A pull request is opened (or reused) after a successful build that pushed.
 - When `repo_url` is a folder on the runner's computer (an absolute path
   instead of a GitHub address), the runner clones that folder, pushes the task
-  branch back into it and opens no pull request: the branch in the folder is
-  the result.
+  branch back into it and opens no pull request. When the task is done, the
+  API merges that branch into the project's default branch inside the folder
+  (`services/local_repo.py` `land`): a fast-forward only, so nothing is
+  rewritten. When that is not possible the branch stays as it is and a comment
+  on the task says how to merge it.
+- A project with neither a folder nor a repository gets one the first time a
+  runner takes a run of it: a new Git repository under `~/Gravel/<project
+  name>` (`PROJECTS_DIR` changes the place). Projects that runners already
+  worked on are left as they are.

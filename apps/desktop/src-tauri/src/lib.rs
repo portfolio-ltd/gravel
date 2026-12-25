@@ -90,10 +90,13 @@ fn start(app: &AppHandle) -> Result<(), AnyError> {
 
     // The page reads this before any of its own code runs (apps/web/lib/connection.ts)
     let init = format!(
-        "window.gravel = Object.freeze({{ apiUrl: {origin:?}, token: {token:?}, platform: {platform:?}, version: {version:?} }});\n{LINKS_JS}",
+        "window.gravel = Object.freeze({{ apiUrl: {origin:?}, token: {token:?}, platform: {platform:?}, version: {version:?}, dictation: {dictation} }});\n{LINKS_JS}",
         platform = std::env::consts::OS,
         version = app.package_info().version.to_string(),
+        // "system": the microphone buttons ask the shell for the system's dictation (gravel://dictate)
+        dictation = if cfg!(target_os = "macos") { "\"system\"" } else { "null" },
     );
+    let handle = app.clone();
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("Gravel")
         .inner_size(1360.0, 900.0)
@@ -102,6 +105,12 @@ fn start(app: &AppHandle) -> Result<(), AnyError> {
         .on_navigation(move |url| {
             if launch::is_internal(url.scheme(), url.host_str(), url.port(), port) {
                 return true;
+            }
+            if url.scheme() == launch::SHELL_SCHEME {
+                if launch::shell_request(url.scheme(), url.host_str()) == Some(launch::ShellRequest::Dictate) {
+                    start_dictation(&handle);
+                }
+                return false;
             }
             if matches!(url.scheme(), "http" | "https" | "mailto") {
                 let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
@@ -121,6 +130,25 @@ fn start(app: &AppHandle) -> Result<(), AnyError> {
     });
     Ok(())
 }
+
+/// Starts macOS Dictation in the text box that has the focus: what Edit → Start
+/// Dictation does. The system does the listening and types the words; when
+/// Dictation is switched off, macOS offers to switch it on.
+#[cfg(target_os = "macos")]
+fn start_dictation(app: &AppHandle) {
+    let _ = app.run_on_main_thread(|| {
+        use objc2::{sel, MainThreadMarker};
+        use objc2_app_kit::NSApplication;
+        if let Some(main_thread) = MainThreadMarker::new() {
+            let application = NSApplication::sharedApplication(main_thread);
+            // Goes up the responder chain from the focused view to the application
+            unsafe { application.sendAction_to_from(sel!(startDictation:), None, None) };
+        }
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+fn start_dictation(_app: &AppHandle) {}
 
 /// Ask the service to shut down cleanly (it stops its runner and removes
 /// connection.json), then make sure it is gone.

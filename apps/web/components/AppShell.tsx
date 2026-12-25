@@ -3,15 +3,16 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Bell, ChevronRight, Menu, PanelLeftClose, PanelLeftOpen, Search, X } from "lucide-react"
+import { Bell, Menu, PanelLeftClose, PanelLeftOpen, Search, X } from "lucide-react"
 import { usePreferences } from "@/contexts/PreferencesContext"
 import { useAttentionTasks } from "@/hooks/useBoard"
 import CommandPalette from "@/components/shell/CommandPalette"
+import { anchorFor, type PaletteAnchor } from "@/lib/palette"
 import Guide from "@/components/onboarding/Guide"
 import Updates from "@/components/updates/Updates"
 import { BrandMark, NavGroups, SearchButton, ThemeToggle, UserMenu } from "@/components/shell/ShellParts"
 import { Tooltip } from "@/components/ui/tooltip"
-import { NAV, isItemActive, isMorePage, pageFor } from "@/lib/nav"
+import { NAV, isItemActive, pageFor } from "@/lib/nav"
 import { SectionTabs } from "@/components/shell/SectionTabs"
 import { cn } from "@/lib/utils"
 
@@ -35,6 +36,16 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const { prefs, update } = usePreferences()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
+  // Set when the search was opened from the search box: it then opens in the box's place
+  const [paletteAnchor, setPaletteAnchor] = useState<PaletteAnchor | null>(null)
+  const openSearch = (box?: DOMRect) => {
+    setPaletteAnchor(box ? anchorFor(box, window.innerWidth) : null)
+    setPaletteOpen(true)
+  }
+  const onPaletteChange = (next: boolean) => {
+    if (next) setPaletteAnchor(null) // the keyboard shortcut opens it in the middle
+    setPaletteOpen(next)
+  }
   // Startup popups take turns: what's new or an update first, the walkthrough after
   const [updatesBusy, setUpdatesBusy] = useState(true)
   const { data: attentionTasks } = useAttentionTasks()
@@ -56,7 +67,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
         <div className="space-y-3 px-3 pb-3">
-          <SearchButton onClick={() => { setMobileOpen(false); setPaletteOpen(true) }} />
+          <SearchButton onClick={() => { setMobileOpen(false); openSearch() }} />
         </div>
         <div className="flex-1 overflow-y-auto px-3 pb-4">
           <NavGroups attentionCount={attentionCount} onNavigate={() => setMobileOpen(false)} />
@@ -67,9 +78,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   )
 
   if (prefs.navLayout === "topbar") {
-    const primary = NAV.filter((g) => !g.more).flatMap((g) => g.items)
-    const moreOpen = prefs.navMore || isMorePage(pathname)
-    const secondary = moreOpen ? NAV.filter((g) => g.more).flatMap((g) => g.items) : []
+    const items = NAV.flatMap((g) => g.items)
     return (
       <div className="flex h-screen flex-col overflow-hidden bg-background">
         <header className="z-30 flex h-14 shrink-0 items-center gap-3 border-b bg-background/85 px-4 backdrop-blur">
@@ -78,7 +87,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </button>
           <BrandMark />
           <nav className="no-scrollbar ml-2 hidden items-center gap-0.5 overflow-x-auto md:flex">
-            {[...primary, ...secondary].map((item) => {
+            {items.map((item) => {
               const active = isItemActive(pathname, item)
               return (
                 <Tooltip key={item.href} side="bottom" content={<><span className="block font-semibold">{item.label}</span><span className="text-muted-foreground">{item.hint}</span></>}>
@@ -101,20 +110,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 </Tooltip>
               )
             })}
-            <Tooltip side="bottom" content={moreOpen ? "Hide the advanced pages" : "Board, PRDs and workflows"}>
-              <button
-                type="button"
-                onClick={() => update({ navMore: !moreOpen })}
-                aria-expanded={moreOpen}
-                className="flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-              >
-                <ChevronRight className={cn("h-4 w-4 transition-transform", moreOpen && "rotate-180")} />
-                <span className="hidden lg:inline">{moreOpen ? "Less" : "More"}</span>
-              </button>
-            </Tooltip>
           </nav>
           <div className="flex-1" />
-          <SearchButton onClick={() => setPaletteOpen(true)} className="hidden w-52 sm:flex" />
+          <SearchButton onClick={openSearch} className="hidden w-52 sm:flex" />
           <AttentionBell count={attentionCount} />
           <ThemeToggle />
           <UserMenu compact />
@@ -124,7 +122,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
         </main>
         {mobileDrawer}
-        <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+        <CommandPalette open={paletteOpen} onOpenChange={onPaletteChange} anchor={paletteAnchor} />
         <Updates onBusy={setUpdatesBusy} />
         <Guide hold={updatesBusy} />
       </div>
@@ -154,7 +152,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           )}
         </div>
         <div className={cn("space-y-2 pb-3", collapsed ? "flex flex-col items-center px-2" : "px-3")}>
-          <SearchButton onClick={() => setPaletteOpen(true)} collapsed={collapsed} />
+          <SearchButton onClick={openSearch} collapsed={collapsed} />
         </div>
         <div className={cn("flex-1 overflow-y-auto pb-4", collapsed ? "px-2" : "px-3")}>
           <NavGroups collapsed={collapsed} attentionCount={attentionCount} />
@@ -190,7 +188,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </button>
           <span className="truncate text-sm font-semibold">{currentLabel ?? "Gravel"}</span>
           <div className="flex-1" />
-          <button onClick={() => setPaletteOpen(true)} aria-label="Search" className="rounded-lg p-1.5 text-muted-foreground hover:bg-accent">
+          <button onClick={() => openSearch()} aria-label="Search" className="rounded-lg p-1.5 text-muted-foreground hover:bg-accent">
             <Search className="h-4 w-4" />
           </button>
           <AttentionBell count={attentionCount} />
@@ -201,7 +199,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
       {mobileDrawer}
-      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+      <CommandPalette open={paletteOpen} onOpenChange={onPaletteChange} anchor={paletteAnchor} />
       <Updates onBusy={setUpdatesBusy} />
       <Guide hold={updatesBusy} />
     </div>

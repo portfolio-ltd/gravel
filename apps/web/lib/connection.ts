@@ -7,7 +7,14 @@
  */
 declare global {
   interface Window {
-    gravel?: { apiUrl: string; token: string; platform?: string; version?: string }
+    gravel?: {
+      apiUrl: string
+      token: string
+      platform?: string
+      version?: string
+      /** "system": the shell starts the system's dictation when the page asks (lib/dictation.ts) */
+      dictation?: string | null
+    }
   }
 }
 

@@ -18,8 +18,6 @@ export interface NavItem {
 export interface NavGroup {
   /** Empty for the unlabeled top group */
   label: string
-  /** Hidden behind the sidebar's "More" until opened */
-  more?: boolean
   items: NavItem[]
 }
 
@@ -39,14 +37,13 @@ const ENGINEERS: NavItem = { href: "/engineers", label: "Engineers", icon: Bot, 
 const INTEGRATIONS: NavItem = { href: "/integrations", label: "GitHub", icon: Plug, hint: "Connect GitHub; see what it is used for.", keywords: "github connect token integrations" }
 
 // One source for the sidebar, the top bar and the command palette.
-// The first group is everything a new user needs: see what's happening, give
-// engineers work, read what they know, set up. Three more pages sit behind "More"
-// (`more: true`). Everything else is a tab of the entry it belongs to (SECTIONS):
-// loops and harnesses are parts of a workflow, the map is a view of the knowledge,
-// engineers and GitHub are settings. The command palette lists every page.
+// Seven entries, all visible: what's happening, the work, how it flows, what
+// the engineers know, and setup. Everything else is a tab of the entry it
+// belongs to (SECTIONS): loops and harnesses are parts of a workflow, the map is
+// a view of the knowledge, engineers and GitHub are settings. The command
+// palette lists every page.
 export const NAV: NavGroup[] = [
-  { label: "", items: [HOME, PROJECTS, KNOWLEDGE, SETTINGS] },
-  { label: "", more: true, items: [BOARD, PRDS, WORKFLOWS] },
+  { label: "", items: [HOME, PROJECTS, BOARD, PRDS, WORKFLOWS, KNOWLEDGE, SETTINGS] },
 ]
 
 /** Pages shown as tabs of one sidebar entry, in tab order. The first is the entry itself. */
@@ -66,11 +63,6 @@ export function isActive(pathname: string, href: string): boolean {
 /** Is this sidebar entry the one for the current page (its own page or one it covers)? */
 export function isItemActive(pathname: string, item: NavItem): boolean {
   return isActive(pathname, item.href) || (item.covers ?? []).some((href) => isActive(pathname, href))
-}
-
-/** Is this page one of the items behind "More"? Then the sidebar opens that section. */
-export function isMorePage(pathname: string): boolean {
-  return NAV.some((g) => g.more && g.items.some((i) => isItemActive(pathname, i)))
 }
 
 /** The tabs to show above this page: only on a section's own pages, not on their sub-pages. */

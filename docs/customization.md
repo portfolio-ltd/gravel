@@ -61,24 +61,21 @@ the widget before them); hiding one afterwards sticks.
 
 Every prose field — task comments, "request changes" notes, answers to open
 questions, the PRD chat and body, knowledge entries — has a microphone button.
-It uses the Web Speech API of the window's own web engine (WebKit on macOS),
-so recognition is done by the operating system's speech service; Gravel's
-local service never receives audio.
+Gravel's local service never receives audio.
 
-The first time a microphone button is used, macOS asks for permission to use the
-microphone and speech recognition. Both can be changed later under System
-Settings → Privacy & Security → Microphone and → Speech Recognition (entry
-"Gravel"). The app declares both uses in its `Info.plist` and carries the
-`com.apple.security.device.audio-input` entitlement, which the hardened
-runtime requires (`apps/desktop/src-tauri/Entitlements.plist`). Where the web
-engine offers no speech recognition the buttons are not shown.
+In the desktop app on macOS the button starts the system's own **Dictation**
+in the text box next to it, the same as Edit → Start Dictation: macOS listens
+and types the words, in the language set under System Settings → Keyboard →
+Dictation, and offers to switch Dictation on the first time. The page asks the
+shell for it with a `gravel://dictate` request that never loads
+(`apps/desktop/src-tauri/src/lib.rs`, `apps/web/lib/dictation.ts`).
 
-Settings → Profile → **Voice input** picks the dictation language. Only
-English variants (US, UK, India, Australia) are offered today: a locale is
-listed in `apps/web/lib/dictation.ts` once someone has tested it, and the
-preference falls back to `en-US` for anything else. Adding a language is a
-small, well-scoped contribution — see the open "Voice input: more languages"
-issue.
+Anywhere else (the UI in a browser during development) the button uses the
+Web Speech API of that browser, in the language picked under Settings →
+Profile → **Voice input**. Only English variants (US, UK, India, Australia)
+are offered there: a locale is listed in `apps/web/lib/dictation.ts` once
+someone has tested it. Where there is no speech recognition the buttons are
+not shown.
 
 ## Workflows
 

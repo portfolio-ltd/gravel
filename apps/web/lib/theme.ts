@@ -28,13 +28,14 @@ export interface Preferences {
   font: FontChoice
   navLayout: NavLayout
   sidebarCollapsed: boolean
-  /** Sidebar "More" section (Board, PRDs, Workflows) is open */
-  navMore: boolean
   /** Where AI work runs: "machine" = the AI CLI on this computer, through the built-in runner.
    *  The API reads this (services/local_runner.py). null = in the app, with your API key. */
   runOn: "machine" | null
   /** Which AI CLI the built-in runner uses when runOn is "machine" */
   executor: "claude-code" | "codex"
+  /** How much engineers may ask you: "few" = only what only you can know (three a run at most),
+   *  "none" = never, they decide and note assumptions. Read by the API (services/sdlc.py). */
+  questions: "few" | "none"
   /** Folder for the daily database backups; null = backups/ in the data folder. Read by the API. */
   backupDir: string | null
   /** The "where should backups go?" question on Home was answered (a folder was chosen, or the default kept) */
@@ -96,7 +97,6 @@ export const DEFAULT_PREFERENCES: Preferences = {
   font: "inter",
   navLayout: "sidebar",
   sidebarCollapsed: false,
-  navMore: false,
   runOn: null,
   executor: "claude-code",
   backupDir: null,
@@ -104,6 +104,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   guideSeen: false,
   gettingStartedHidden: false,
   updateCheck: true,
+  questions: "few",
   updateSkipped: null,
   lastSeenVersion: null,
   reduceMotion: false,

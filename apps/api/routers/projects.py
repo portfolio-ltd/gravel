@@ -70,8 +70,16 @@ async def update(project_id: str, body: ProjectUpdate, background_tasks: Backgro
     p = await get_project(db, project_id, organization_id=org.id)
     if not p:
         raise HTTPException(status_code=404, detail="Project not found")
-    old_repo = p.repo_url
+    old_repo, old_workflow = p.repo_url, p.workflow_id
     p = await update_project(db, p, body)
+    if p.workflow_id != old_workflow:
+        # Tasks that were part-way through start again on the new workflow: with no
+        # runner online the in-app engine has to be told there is work
+        from services import agent as agent_svc
+        from services import orchestrator
+        if not await orchestrator.has_active_runtimes(db, p.organization_id, p.owner_id):
+            await db.commit()
+            background_tasks.add_task(agent_svc.drain_project, p.id, current_user.id)
     if p.repo_url != old_repo:
         await _map_repo(db, p, current_user.id, background_tasks)
     return p

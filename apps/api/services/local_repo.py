@@ -96,6 +96,85 @@ def inspect(folder: str) -> dict:
     }
 
 
+# Commits Gravel itself makes (the first commit of a folder it creates)
+_IDENTITY = ("-c", "user.name=Gravel", "-c", "user.email=gravel@localhost")
+
+
+def folder_name(project_name: str) -> str:
+    """A folder name from a project's name: its letters and digits, the rest as dashes."""
+    return re.sub(r"[^\w.-]+", "-", (project_name or "").strip()).strip("-.")[:60] or "project"
+
+
+def create(parent: str, project_name: str) -> str:
+    """A new folder for a project that has no code yet: an empty Git repository
+    on `main` with a first commit, so engineers have something to branch from.
+
+    `parent` comes from the settings, not from a request. A folder of that name
+    that already holds something is left alone and the next free name is taken.
+    Raises ValueError with a plain reason.
+    """
+    base = os.path.join(os.path.realpath(os.path.expanduser(parent)), folder_name(project_name))
+    folder = base
+    for n in range(2, 100):
+        if not os.path.exists(folder) or (os.path.isdir(folder) and not os.listdir(folder)):
+            break
+        folder = f"{base}-{n}"
+    else:
+        raise ValueError(f"No free folder name for this project under {os.path.dirname(base)}")
+    try:
+        os.makedirs(folder, exist_ok=True)
+    except OSError as exc:
+        raise ValueError(f"Could not create {folder}: {exc.strerror or exc}")
+    steps = (
+        ("init",),
+        ("symbolic-ref", "HEAD", "refs/heads/main"),  # every Git version, whatever its default branch name
+        (*_IDENTITY, "commit", "--allow-empty", "-m", f"Start of {project_name.strip() or 'the project'}"),
+    )
+    for step in steps:
+        done = _git(folder, *step)
+        if done.returncode != 0:
+            raise ValueError(f"Git could not set up {folder}: {done.stderr.strip()[:300]}")
+    return folder
+
+
+def land(folder: str, branch: str, into: str) -> dict:
+    """Bring a finished task's branch into the project's main line, inside the folder.
+
+    Only ever a fast-forward: `into` moves forward to `branch` when nothing else
+    was committed to it meanwhile, and Git itself refuses when files changed in
+    the folder would be overwritten. Nothing is rewritten and nothing is lost.
+
+    Answers {"landed": bool, "already": bool, "reason": str}; `reason` says why
+    not, and is empty when there was no such branch (a task that changed no code).
+    """
+    def answer(landed: bool, reason: str = "", already: bool = False) -> dict:
+        return {"landed": landed, "already": already, "reason": reason}
+
+    if not os.path.isdir(folder):
+        return answer(False, "the folder is no longer there")
+    try:
+        if _git(folder, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}").returncode != 0:
+            return answer(False)
+        if _git(folder, "rev-parse", "--verify", "--quiet", f"refs/heads/{into}").returncode != 0:
+            return answer(False, f"the folder has no branch named {into}")
+        if _git(folder, "merge-base", "--is-ancestor", branch, into).returncode == 0:
+            return answer(True, already=True)
+        if _git(folder, "merge-base", "--is-ancestor", into, branch).returncode != 0:
+            return answer(False, f"{into} has commits the task branch does not have")
+        current = _git(folder, "symbolic-ref", "--short", "-q", "HEAD").stdout.strip()
+        # On that branch the files in the folder move too; otherwise only the branch does
+        moved = (_git(folder, "merge", "--ff-only", branch) if current == into
+                 else _git(folder, "fetch", ".", f"{branch}:{into}"))
+    except ValueError as exc:
+        return answer(False, str(exc))
+    if moved.returncode == 0:
+        return answer(True)
+    if "would be overwritten" in moved.stderr:
+        return answer(False, "files changed in the folder would be overwritten (commit them or put them aside first)")
+    lines = [line.strip() for line in moved.stderr.splitlines() if line.strip()]
+    return answer(False, (lines[0] if lines else "Git refused the merge")[:300])
+
+
 def tracked_files(folder: str) -> list[str]:
     """Paths Git tracks in the folder, `/`-separated. Ignored and untracked files are left out."""
     listed = _git(folder, "ls-files", "-z", timeout=120)

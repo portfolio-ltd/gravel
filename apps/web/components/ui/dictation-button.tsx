@@ -1,9 +1,10 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import { Mic, Square } from "lucide-react"
 import { toast } from "sonner"
 import { useDictation } from "@/hooks/useDictation"
-import { dictationNote } from "@/lib/dictation"
+import { dictationField, dictationNote, hasSystemDictation, startSystemDictation } from "@/lib/dictation"
 import { cn } from "@/lib/utils"
 
 interface Props {
@@ -16,14 +17,46 @@ interface Props {
 }
 
 /**
- * Microphone toggle for a text field. Renders nothing where the window has no
- * speech recognition, so layouts stay unchanged there (Settings → Profile says why).
+ * Microphone button for a text field. In the desktop app on macOS it starts the
+ * system's Dictation in the nearest text box. Elsewhere it toggles the window's
+ * speech recognition, and renders nothing where there is none, so layouts stay
+ * unchanged there (Settings → Profile says why).
  */
 export default function DictationButton({ onText, showInterim = true, size = "default", className }: Props) {
   const { supported, listening, interim, toggle } = useDictation(onText, (m) => toast.error(m))
-  if (!supported) return null
+  // Read after mount: the page is prerendered, where there is no desktop shell
+  const [system, setSystem] = useState(false)
+  useEffect(() => { setSystem(hasSystemDictation()) }, [])
   const box = size === "sm" ? "h-7 w-7" : "h-8 w-8"
   const icon = size === "sm" ? "h-3.5 w-3.5" : "h-4 w-4"
+
+  // The desktop app on macOS: the system's own Dictation types into the text box
+  if (system) {
+    return (
+      <span className={cn("inline-flex min-w-0 items-center gap-2", className)}>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            const field = dictationField(e.currentTarget)
+            if (field) startSystemDictation(field)
+            else toast.error("There is no text box to dictate into here.")
+          }}
+          aria-label="Dictate"
+          title="Dictate with macOS Dictation. Speak, then press Esc or Done."
+          className={cn(
+            "relative inline-flex shrink-0 items-center justify-center rounded-md border border-input bg-background text-muted-foreground transition-colors",
+            "hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+            box,
+          )}
+        >
+          <Mic className={icon} />
+        </button>
+      </span>
+    )
+  }
+
+  if (!supported) return null
   return (
     <span className={cn("inline-flex min-w-0 items-center gap-2", className)}>
       {showInterim && listening && (

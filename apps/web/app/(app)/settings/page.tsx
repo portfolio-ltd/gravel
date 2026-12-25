@@ -12,6 +12,7 @@ import AppearanceSettings from "@/components/settings/AppearanceSettings"
 import DataSettings from "@/components/settings/DataSettings"
 import UpdateSettings from "@/components/settings/UpdateSettings"
 import EngineSettings from "@/components/settings/EngineSettings"
+import QuestionSettings from "@/components/settings/QuestionSettings"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { useConfirm } from "@/components/ui/confirm"
@@ -19,7 +20,7 @@ import { Field, Input, SecretInput, Select } from "@/components/ui/form"
 import { Page, PageHeader, SectionCard } from "@/components/ui/page"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { isDesktop } from "@/lib/connection"
-import { DICTATION_LANGUAGES, dictationNote, dictationUnsupportedNote, getSpeechRecognition } from "@/lib/dictation"
+import { DICTATION_LANGUAGES, SYSTEM_DICTATION_NOTE, dictationNote, dictationUnsupportedNote, getSpeechRecognition, hasSystemDictation } from "@/lib/dictation"
 import { apiKeyChanges, errorText, PROVIDERS, providerLabel, type ProviderKey } from "@/lib/labels"
 import { cn, getInitials } from "@/lib/utils"
 
@@ -192,8 +193,19 @@ function ModelsTab() {
 function VoiceInputSettings() {
   const { prefs, update } = usePreferences()
   // Read after mount: the page is prerendered, where neither the app nor a recogniser exists
-  const [env, setEnv] = useState<{ supported: boolean; desktop: boolean } | null>(null)
-  useEffect(() => { setEnv({ supported: getSpeechRecognition() !== null, desktop: isDesktop() }) }, [])
+  const [env, setEnv] = useState<{ supported: boolean; desktop: boolean; system: boolean } | null>(null)
+  useEffect(() => { setEnv({ supported: getSpeechRecognition() !== null, desktop: isDesktop(), system: hasSystemDictation() }) }, [])
+
+  if (env?.system) {
+    return (
+      <SectionCard title="Voice input" description="Speak instead of typing in the text boxes for requests, comments, answers, notes and PRDs. Gravel records nothing.">
+        <p className="flex max-w-xl items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+          <Mic className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          {SYSTEM_DICTATION_NOTE}
+        </p>
+      </SectionCard>
+    )
+  }
 
   return (
     <SectionCard
@@ -289,7 +301,7 @@ function SettingsContent() {
         </TabsList>
         <TabsContent value="data" className="space-y-5"><DataSettings /><UpdateSettings /></TabsContent>
         <TabsContent value="appearance"><AppearanceSettings /></TabsContent>
-        <TabsContent value="engine" className="space-y-5"><EngineSettings /><ModelsTab /></TabsContent>
+        <TabsContent value="engine" className="space-y-5"><EngineSettings /><QuestionSettings /><ModelsTab /></TabsContent>
         <TabsContent value="profile"><ProfileTab /></TabsContent>
       </Tabs>
     </Page>

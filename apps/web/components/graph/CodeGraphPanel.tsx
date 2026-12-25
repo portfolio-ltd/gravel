@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { EmptyState, SectionCard } from "@/components/ui/page"
 import Markdown from "@/components/Markdown"
+import ConnectCode from "@/components/projects/ConnectCode"
 import GraphView, { type GraphEdge, type GraphNode } from "@/components/graph/GraphView"
 import { useBuildCodeGraph, useCodeGraph } from "@/hooks/useCodeGraph"
 import { errorText } from "@/lib/labels"
@@ -98,7 +99,8 @@ export default function CodeGraphPanel({ project }: { project: Project }) {
       <EmptyState
         icon={<Network className="h-5 w-5" />}
         title="No code connected"
-        description="Add a folder on this computer or a GitHub repository in Settings. Gravel maps its modules, dependencies, stack and commands, and grounds every run in that map."
+        description="Point this project at a folder on this computer or a GitHub repository. Gravel maps its modules, dependencies, stack and commands, grounds every run in that map, and puts each task's branch there."
+        action={<ConnectCode project={project} />}
       />
     )
   }
