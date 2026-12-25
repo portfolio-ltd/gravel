@@ -35,7 +35,7 @@ from sqlalchemy.orm import selectinload
 from db.base import new_uuid
 from models.changelog import ChangelogEntry, ChangelogType
 from models.engineer import Engineer, EngineerRuntime
-from models.project import Project, ProjectStatus
+from models.project import Project
 from models.task import Task, TaskStatus
 from models.task_run import (
     CommentAuthorType,
@@ -285,7 +285,7 @@ async def enter_stage(
         run.outcome = TaskRunOutcome.needs_human_input
         run.approval_required = True
         run.blocking_reason = (
-            f"Stop rule: '{stage.name}' was entered {MAX_STAGE_VISITS} times without a human approval — "
+            f"Stop rule: '{stage.name}' was entered {MAX_STAGE_VISITS} times without your approval — "
             "check the workflow's edges, then approve to run it again"
         ) if looping else f"Manual stage '{stage.name}' — approve when the work is done"
     db.add(run)
@@ -436,7 +436,7 @@ def build_task_bundle(task: Task, project: Project, engineer: Engineer | None,
             f"- Repository: {project.repo_url or 'not configured'}\n"
             f"- Default branch: {project.default_branch}\n"
             f"- Task branch: {task.branch_name or f'gravel/task-{task.id[:8]}'}\n"
-            f"- Model: {resolve_model(stage, engineer, project)}\n"
+            f"- Model: {resolve_model(stage, project)}\n"
             + (f"\n## Engineer skills\n{engineer.skills_markdown}\n" if engineer and engineer.skills_markdown else "")
         ),
         "STAGE_INSTRUCTIONS.md": _stage_instructions_doc(stage, stage_position) if stage
@@ -475,7 +475,7 @@ async def apply_outcome(
         await sdlc.apply_artifacts(db, task, project, artifacts, run_id=run.id, stage_id=run.workflow_stage_id)
         await ws_manager.broadcast(project.id, {"type": "task.artifacts", "task_id": task.id})
     # A review or verification that asks for changes is a failed stage: it
-    # follows the stage's rework loop back to the builder.
+    # follows the stage's loop back to its start.
     if artifacts is not None and artifacts.verdict == "changes_requested" and outcome in STAGE_COMPLETE_OUTCOMES:
         outcome = TaskRunOutcome.failed
         blocking_reason = blocking_reason or "Changes requested"
@@ -510,7 +510,7 @@ async def apply_outcome(
         changelog_msg = f"{run.phase.value.capitalize()} complete (awaiting approval): {task.title}"
     elif outcome in (TaskRunOutcome.needs_human_input, TaskRunOutcome.blocked):
         run.approval_required = True
-        run.blocking_reason = blocking_reason or "Needs human input"
+        run.blocking_reason = blocking_reason or "Needs your input"
     elif outcome == TaskRunOutcome.failed:
         task.status = TaskStatus.pending
         changelog_msg = f"Failed ({run.phase.value}): {task.title}"
@@ -555,15 +555,6 @@ async def apply_outcome(
     await db.refresh(project, ["tasks"])
     progress = await recalculate_progress(db, project)
 
-    # Auto-advance project to QA when every task is done
-    if project.tasks and all(t.status == TaskStatus.done for t in project.tasks) \
-            and project.status == ProjectStatus.running:
-        project.status = ProjectStatus.qa
-        await db.flush()
-        await ws_manager.broadcast(project.id, {
-            "type": "project.status_changed", "status": ProjectStatus.qa.value,
-        })
-
     await ws_manager.broadcast(project.id, {
         "type": "task.updated",
         "task": {"id": task.id, "status": task.status.value},
@@ -588,7 +579,7 @@ async def _apply_stage_outcome(
     db: AsyncSession, run: TaskRun, task: Task,
     outcome: TaskRunOutcome, blocking_reason: str | None,
 ) -> str | None:
-    """Stage-run outcome semantics: review gates, rework loops, advancement.
+    """Stage-run outcome semantics: review gates, loops, advancement.
 
     The caller (apply_outcome) has already set outcome/summary/completed_at
     and handles the epilogue (comment, changelog insert, claim release,
@@ -597,7 +588,7 @@ async def _apply_stage_outcome(
     stage = await db.get(WorkflowStage, run.workflow_stage_id)
     if stage is None:  # stage deleted mid-flight — park for a human
         run.approval_required = True
-        run.blocking_reason = "Workflow stage no longer exists — needs human attention"
+        run.blocking_reason = "This workflow stage no longer exists. Needs your attention."
         return None
     stages = await ordered_stages(db, stage.workflow_id)
 
@@ -625,32 +616,17 @@ async def _apply_stage_outcome(
 
     if outcome == TaskRunOutcome.needs_human_input:
         run.approval_required = True
-        run.blocking_reason = blocking_reason or f"Stage '{stage.name}' needs human input"
+        run.blocking_reason = blocking_reason or f"Stage '{stage.name}' needs your input"
         return None
 
-    # failed / blocked → the stage's loop, else its rework edge
+    # failed / blocked → another pass of the loop this stage checks; without one, the person decides
     loop = next((x for x in await loops_of(db, stage.workflow_id) if x.check_stage_id == stage.id), None)
     if loop is not None:
         return await _iterate_loop(db, run, task, stage, stages, loop, outcome, blocking_reason)
 
-    task.rework_count += 1
-    target = None
-    if stage.rework_target_stage_id and task.rework_count < stage.max_rework_attempts:
-        target = next((s for s in stages if s.id == stage.rework_target_stage_id), None)
-    if target is not None:
-        db.add(TaskComment(
-            id=new_uuid(),
-            task_id=task.id,
-            task_run_id=run.id,
-            author_type=CommentAuthorType.ai,
-            body=f"Stage '{stage.name}' failed. Rework #{task.rework_count} — sending back to '{target.name}'.",
-        ))
-        await enter_stage(db, task, target, stages)
-        return f"Stage '{stage.name}' failed — rework #{task.rework_count} via '{target.name}': {task.title}"
-
     run.approval_required = True
     run.blocking_reason = blocking_reason or (
-        f"Stage '{stage.name}' {outcome.value} (attempt {run.attempt_number}) — needs human attention"
+        f"Stage '{stage.name}' {outcome.value} (attempt {run.attempt_number}). Needs your attention."
     )
     return None
 
@@ -703,7 +679,7 @@ async def _iterate_loop(
         + ". Approve to run another round, or request changes."
         + (f" Last findings: {findings}" if findings else "")
     )
-    return f"Loop '{loop.name}' exhausted — needs a human: {task.title}"
+    return f"Loop '{loop.name}' exhausted — waiting for you: {task.title}"
 
 
 async def approval_blocker(db: AsyncSession, run: TaskRun) -> str | None:
@@ -798,12 +774,6 @@ async def _finish_task(db: AsyncSession, task: Task, project: Project) -> None:
     await release_dependents(db, task)
     await db.refresh(project, ["tasks"])
     progress = await recalculate_progress(db, project)
-    if project.tasks and all(t.status == TaskStatus.done for t in project.tasks) \
-            and project.status == ProjectStatus.running:
-        project.status = ProjectStatus.qa
-        await ws_manager.broadcast(project.id, {
-            "type": "project.status_changed", "status": ProjectStatus.qa.value,
-        })
     await ws_manager.broadcast(project.id, {
         "type": "task.updated", "task": {"id": task.id, "status": task.status.value},
     })

@@ -35,7 +35,7 @@ export default function WorkspaceMetrics() {
       icon: CheckCheck,
     },
     {
-      label: "Agent time this week",
+      label: "Engineer time this week",
       value: formatDuration(m?.agent_seconds_week ?? 0),
       note: deltaLabel(m?.agent_seconds_week ?? 0, m?.agent_seconds_prev_week ?? 0, formatDuration),
       icon: Clock,

@@ -84,10 +84,10 @@ function HowItWorksDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
         </DialogHeader>
         <ol className="space-y-2.5 text-sm">
           <li><b>Down the middle.</b> A task runs each stage top to bottom, unless a stage names another stage <i>on success</i> (drawn on the left).</li>
-          <li><b>Gates.</b> An approval gate pauses after the stage; the task waits in Attention for a person. A manual step waits for a person to do the work.</li>
-          <li><b>Rework.</b> When a stage fails, its rework edge (dashed, left) sends the task back, up to its max attempts.</li>
-          <li><b>Loops.</b> A loop (right, in the accent color) repeats its stages until the check stage confirms the exit condition. Each pass gets the check’s findings; the loop stops after its pass limit or budget and then asks a person, or proceeds.</li>
-          <li><b>Safety net.</b> The stop rule parks a task that enters one stage 10 times without a human approval.</li>
+          <li><b>Gates.</b> An approval gate pauses after the stage; the task waits in Attention for you. A manual step waits for you to do the work.</li>
+          <li><b>Loops.</b> A loop (right, in the accent color) repeats its stages until the check stage confirms the exit condition. Each pass gets the check’s findings; the loop stops after its pass limit or budget and then asks you, or proceeds.</li>
+          <li><b>Failures.</b> A stage that fails and checks no loop waits for you.</li>
+          <li><b>Safety net.</b> The stop rule parks a task that enters one stage 10 times without your approval.</li>
         </ol>
         <PipelineLegend />
       </DialogContent>

@@ -88,27 +88,25 @@ issue.
   `verify`, `deploy`, `custom`). Leave instructions empty to use the role's
   defaults, or write your own — the grounding guidance (knowledge base, earlier
   documents, glossary) is always appended.
-- Toggle the approval gate, the open-question gate, AI vs. manual execution,
-  the rework target and attempt budget per stage, and optionally pin a stage
-  to one engineer.
+- Toggle the approval gate, the open-question gate and AI vs. manual
+  execution per stage, and optionally pin a stage to one engineer. Going back
+  to an earlier stage is a loop ([loops.md](loops.md)).
 - Pick a **model** per stage — say a cheap model for Analyze and a strong one
-  for Build — or leave it on *Inherit*.
+  for Build — or leave it on the project's model.
 
 Templates and role instructions live in `apps/api/services/sdlc.py`
 (`WORKFLOW_TEMPLATES`, `STAGE_ROLES`). Adding a template is a dictionary entry.
 
 ## Models and pricing
 
-- A run's model is resolved as **stage → engineer → project →
-  `DEFAULT_MODEL`**: the first one set wins. Leaving a stage on *Inherit* uses
-  the engineer that claims the run, then the project's default model. The
-  in-process executor has no claiming engineer, so it uses the stage's
-  assigned engineer (if any) and then the project. The precedence lives in one
+- The model is set in two places: on the **project**, and optionally on a
+  **stage**. A run uses the stage's model if the stage sets one, otherwise
+  the project's. Engineers have no model of their own. The rule lives in one
   place, `resolve_model` in `apps/api/services/llm.py`.
-- `DEFAULT_MODEL` (env) sets the model used when nothing above chooses one.
-- A runner only has access to its own provider. A stage
-  model from another provider falls back to the engineer's model, with a
-  warning in the run log.
+- `DEFAULT_MODEL` (env) is what a new project starts with.
+- Claude Code and Codex each serve their own provider's models. A model from
+  another provider falls back to that AI CLI's own model, with a note in the
+  run log.
 - The model menu shown in the UI is `apps/api/services/model_catalog.py`
   (served at `GET /api/meta`). Any id the provider accepts can still be typed
   in directly.

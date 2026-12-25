@@ -159,22 +159,17 @@ async def test_a_task_waiting_for_approval_is_not_started_again(client: AsyncCli
     assert runs[waiting[0]["id"]]["approval_required"] is False
 
 
-async def test_parsing_a_prd_never_invents_tasks_or_drops_started_ones(
+async def test_drafting_tasks_from_a_prd_never_invents_them(
         client: AsyncClient, auth_headers: dict, project: dict, monkeypatch: pytest.MonkeyPatch):
     pid = project["id"]
-    started = await _task(client, auth_headers, pid, "Already started")
-    await _task(client, auth_headers, pid, "Untouched")
-    resp = await client.post("/api/files/upload", data={"project_id": pid, "file_type": "prd"},
-                             files={"file": ("prd.md", b"# PRD\n\nExport invoices.\n", "text/markdown")}, headers=auth_headers)
-    assert resp.status_code == 200, resp.text
+    await _task(client, auth_headers, pid, "Already there")
+    prd = (await client.post("/api/prds/import", headers=auth_headers,
+                             files={"file": ("prd.md", b"# PRD\n\nExport invoices.\n", "text/markdown")})).json()
+    split = f"/api/prds/{prd['id']}/split"
 
-    # No engine: an error, and nothing is replaced
-    resp = await client.post("/api/agent/parse", json={"project_id": pid}, headers=auth_headers)
+    # No engine: an error, and no sample tasks
+    resp = await client.post(split, headers=auth_headers)
     assert resp.status_code == 400 and "engine" in resp.json()["detail"]
-    assert len((await client.get(f"/api/projects/{pid}/tasks", headers=auth_headers)).json()) == 2
-
-    await start_runner(client, auth_headers)  # online, so the started task's run waits unclaimed
-    await client.post(f"/api/projects/{pid}/tasks/{started['id']}/start", headers=auth_headers)
 
     async def fake_call_llm(provider, model, keys, prompt, **kwargs):
         return LLMResult(text='[{"title": null}, {"title": "Export CSV", "priority": null}, "noise"]',
@@ -182,26 +177,84 @@ async def test_parsing_a_prd_never_invents_tasks_or_drops_started_ones(
     monkeypatch.setattr(parser, "call_llm", fake_call_llm)
     monkeypatch.setattr(parser, "pick_provider", lambda keys, model: "anthropic")
 
-    resp = await client.post("/api/agent/parse", json={"project_id": pid}, headers=auth_headers)
+    resp = await client.post(split, json={}, headers=auth_headers)
     assert resp.status_code == 200, resp.text
-    titles = [t["title"] for t in (await client.get(f"/api/projects/{pid}/tasks", headers=auth_headers)).json()]
-    assert titles == ["Already started", "Export CSV"]
+    drafts = resp.json()["tasks"]
+    assert [(d["ref"], d["title"], d["priority"]) for d in drafts] == [(1, "Export CSV", "medium")]
+    # Drafting saves nothing; creating adds after what is there
+    assert len((await client.get(f"/api/projects/{pid}/tasks", headers=auth_headers)).json()) == 1
+    resp = await client.post(f"/api/prds/{prd['id']}/convert", json={"project_ids": [pid], "tasks": drafts},
+                             headers=auth_headers)
+    assert resp.status_code == 200, resp.text
+    tasks = sorted((await client.get(f"/api/projects/{pid}/tasks", headers=auth_headers)).json(), key=lambda t: t["position"])
+    assert [t["title"] for t in tasks] == ["Already there", "Export CSV"]
 
     async def failing(provider, model, keys, prompt, **kwargs):
         raise RuntimeError("boom")
     monkeypatch.setattr(parser, "call_llm", failing)
-    resp = await client.post("/api/agent/parse", json={"project_id": pid}, headers=auth_headers)
-    assert resp.status_code == 502
-    assert len((await client.get(f"/api/projects/{pid}/tasks", headers=auth_headers)).json()) == 2
+    assert (await client.post(split, headers=auth_headers)).status_code == 502
 
 
-def test_a_pdf_prd_is_read_as_text(tmp_path: Path):
-    (tmp_path / "prd.pdf").write_bytes(_tiny_pdf("Invoices must export to CSV"))
-    (tmp_path / "prd.md").write_text("# Plain\n")
-    (tmp_path / "broken.pdf").write_bytes(b"%PDF-1.4 not really")
-    assert parser._read_prd(str(tmp_path / "prd.pdf")) == "Invoices must export to CSV"
-    assert parser._read_prd(str(tmp_path / "prd.md")) == "# Plain\n"
-    assert parser._read_prd(str(tmp_path / "broken.pdf")) == ""
+def test_a_pdf_prd_is_read_as_text():
+    assert parser.read_prd_bytes("prd.pdf", _tiny_pdf("Invoices must export to CSV")) == "Invoices must export to CSV"
+    assert parser.read_prd_bytes("notes", _tiny_pdf("No extension")) == "No extension"
+    assert parser.read_prd_bytes("prd.md", b"# Plain\n") == "# Plain"
+    assert parser.read_prd_bytes("broken.pdf", b"%PDF-1.4 not really") == ""
+
+
+async def test_a_project_has_a_state_and_no_phase(client: AsyncClient, auth_headers: dict, project: dict):
+    pid = project["id"]
+
+    async def state() -> str:
+        listed = next(p for p in (await client.get("/api/projects", headers=auth_headers)).json() if p["id"] == pid)
+        detail = (await client.get(f"/api/projects/{pid}", headers=auth_headers)).json()
+        assert listed["state"] == detail["state"] and "status" not in detail and "prd_file_path" not in detail
+        return detail["state"]
+
+    assert await state() == "empty"
+    first = await _task(client, auth_headers, pid, "First")
+    second = (await client.post(f"/api/projects/{pid}/tasks", json={"title": "Second", "depends_on": [first["id"]]},
+                                headers=auth_headers)).json()
+    assert await state() == "ready"
+    assert (await client.post(f"/api/projects/{pid}/advance", headers=auth_headers)).status_code in (404, 405)
+
+    # Ticked off by hand before anything ran: the task that waited for it does not start by itself
+    await client.patch(f"/api/projects/{pid}/tasks/{first['id']}", json={"status": "done"}, headers=auth_headers)
+    assert await state() == "active"
+    assert (await client.get(f"/api/tasks/{second['id']}/runs", headers=auth_headers)).json() == []
+
+    await client.patch(f"/api/projects/{pid}/tasks/{second['id']}", json={"status": "done"}, headers=auth_headers)
+    assert await state() == "done"
+    # Done is not a dead end: a new task puts the project back to work
+    await _task(client, auth_headers, pid, "Third")
+    assert await state() == "active"
+
+
+async def test_request_changes_goes_back_to_the_start_of_the_loop(client: AsyncClient, auth_headers: dict):
+    wf = (await client.post("/api/workflows", json={"name": "Loop back", "stages": [
+        {"name": "Build", "role": "build"}, {"name": "Review", "role": "review", "requires_human_approval": True},
+    ]}, headers=auth_headers)).json()
+    build, review = wf["stages"]
+    resp = await client.post(f"/api/workflows/{wf['id']}/loops", json={
+        "name": "Review loop", "entry_stage_id": build["id"], "check_stage_id": review["id"],
+    }, headers=auth_headers)
+    assert resp.status_code == 201, resp.text
+    pid = (await client.post("/api/projects", json={"name": "Loop back", "workflow_id": wf["id"]}, headers=auth_headers)).json()["id"]
+    task = await _task(client, auth_headers, pid, "Looped")
+    _, rt = await start_runner(client, auth_headers)
+    await client.post(f"/api/agent/run/{pid}", headers=auth_headers)
+
+    for stage in ("Build", "Review"):
+        payload = (await client.post("/api/agent/poll-next-task", headers=rt)).json()
+        assert payload["workflow_stage"]["name"] == stage
+        await client.post(f"/api/agent/task-runs/{payload['task_run']['id']}/outcome",
+                          json={"outcome": "build_complete", "summary": "ok"}, headers=rt)
+    gate = payload["task_run"]["id"]
+    resp = await client.post(f"/api/task-runs/{gate}/reject", json={"note": "Not yet"}, headers=auth_headers)
+    assert resp.status_code == 200, resp.text
+
+    after = next(t for t in (await client.get(f"/api/projects/{pid}/tasks", headers=auth_headers)).json() if t["id"] == task["id"])
+    assert after["workflow_stage_id"] == build["id"]
 
 
 async def test_exports_are_saved_into_downloads(client: AsyncClient, auth_headers: dict, tmp_path: Path,

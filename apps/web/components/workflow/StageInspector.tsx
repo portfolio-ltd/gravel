@@ -66,7 +66,6 @@ export default function StageInspector({ stage, workflowId, stages, loops, roles
   const siblings = ordered.filter((s) => s.id !== stage.id)
   const role = roles.find((r) => r.key === stage.role)
   const style = ROLE_STYLE[stage.role] ?? ROLE_STYLE.custom
-  const assignedEngineer = engineers?.find((e) => e.id === stage.assigned_engineer_id)
   const providers = PROVIDERS.map((p) => p.key).filter((p) => models.some((m) => m.provider === p))
   const parts = loopsOfStage(stage.id, stages, loops)
   const checkedLoop = loops.find((l) => l.check_stage_id === stage.id)
@@ -155,7 +154,7 @@ export default function StageInspector({ stage, workflowId, stages, loops, roles
             )}
 
             <div className="space-y-2">
-              <ToggleRow label="Run by AI" help="aiStage" hint="Off = a manual checkpoint a person completes."
+              <ToggleRow label="Run by AI" help="aiStage" hint="Off = a manual checkpoint you complete."
                 checked={stage.is_ai_executable} onChange={(v) => patch({ is_ai_executable: v })} />
               <ToggleRow label="Approval gate" help="gate" hint="Pause for sign-off after the stage completes."
                 checked={stage.requires_human_approval} onChange={(v) => patch({ requires_human_approval: v })} />
@@ -170,9 +169,9 @@ export default function StageInspector({ stage, workflowId, stages, loops, roles
               </Select>
             </Field>
 
-            <Field label="Model" help="model" hint={stage.model ? "Overrides the engineer and project model for this stage." : undefined}>
+            <Field label="Model" help="model" hint="A stage can set its own model. Otherwise the project's model is used.">
               <Select value={stage.model ?? ""} onChange={(e) => patch({ model: e.target.value || null })} disabled={!stage.is_ai_executable} aria-label="Stage model">
-                <option value="">{assignedEngineer ? `Inherit — ${assignedEngineer.model_name}` : "Inherit — engineer or project model"}</option>
+                <option value="">The project&apos;s model</option>
                 {stage.model && !models.some((m) => m.id === stage.model) && <option value={stage.model}>{stage.model}</option>}
                 {providers.map((p) => (
                   <optgroup key={p} label={PROVIDER_LABELS[p]}>
@@ -229,31 +228,21 @@ export default function StageInspector({ stage, workflowId, stages, loops, roles
               </Select>
             </Field>
 
-            {checkedLoop && (
+            {checkedLoop ? (
               <div className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
                 <p className="flex items-center gap-1 font-medium text-primary"><Repeat className="h-3.5 w-3.5" /> This stage checks “{checkedLoop.name}”</p>
                 <p className="mt-0.5 text-muted-foreground">
-                  On failure the loop decides: another pass from its start stage, or its exhaustion rule. The rework edge below only
-                  applies if the loop is deleted.
+                  When this stage fails, the loop decides: another pass from its start stage, or what the loop does when it runs out.
+                </p>
+              </div>
+            ) : (
+              <div className="rounded-lg border bg-muted/20 px-3 py-2 text-xs">
+                <p className="font-medium">When this stage fails</p>
+                <p className="mt-0.5 text-muted-foreground">
+                  The task waits for you. To send failed work back by itself, add a loop that is checked here (Loops tab).
                 </p>
               </div>
             )}
-
-            <div className={cn("grid grid-cols-[1fr_96px] gap-2", checkedLoop && "opacity-60")}>
-              <Field label="On failure, rework via" help="reworkEdge">
-                <Select value={stage.rework_target_stage_id ?? ""} onChange={(e) => patch({ rework_target_stage_id: e.target.value || null })}>
-                  <option value="">None — wait for a person</option>
-                  {siblings.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </Select>
-              </Field>
-              <Field label="Attempts" help="maxAttempts">
-                <Input type="number" min={1} max={10} defaultValue={stage.max_rework_attempts} key={stage.max_rework_attempts}
-                  onBlur={(e) => {
-                    const v = parseInt(e.target.value, 10)
-                    if (v >= 1 && v !== stage.max_rework_attempts) patch({ max_rework_attempts: v })
-                  }} />
-              </Field>
-            </div>
 
             <p className="flex items-start gap-1.5 rounded-lg bg-muted/40 px-3 py-2 text-[11px] text-muted-foreground">
               <HelpHint term="stopRule" className="mt-px" />
@@ -279,7 +268,7 @@ export default function StageInspector({ stage, workflowId, stages, loops, roles
                 </div>
                 <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">Until: {loop.goal || "the check stage passes"}</p>
                 <p className="mt-1 text-[11px] text-muted-foreground">
-                  ≤{loop.max_iterations} passes{loop.max_cost_usd ? ` · $${loop.max_cost_usd.toFixed(2)} budget` : ""} · then {loop.on_exhausted === "ask_human" ? "ask a person" : "proceed"}
+                  ≤{loop.max_iterations} passes{loop.max_cost_usd ? ` · $${loop.max_cost_usd.toFixed(2)} budget` : ""} · then {loop.on_exhausted === "ask_human" ? "ask you" : "proceed"}
                 </p>
               </button>
             ))}

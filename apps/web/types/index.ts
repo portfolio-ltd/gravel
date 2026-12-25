@@ -1,4 +1,5 @@
-export type ProjectStatus = "setup" | "running" | "qa" | "review" | "done" | "deployed"
+/** Where a project stands, read off its tasks: no tasks / none started / work in progress / every task done. */
+export type ProjectState = "empty" | "ready" | "active" | "done"
 export type TaskStatus = "pending" | "in_progress" | "qa" | "done"
 export type TaskPriority = "high" | "medium" | "low"
 export type TaskType = "feature" | "bug" | "design" | "infra"
@@ -27,8 +28,7 @@ export interface DesignFile {
 export interface Project {
   id: string
   name: string
-  status: ProjectStatus
-  prd_file_path: string | null
+  state: ProjectState
   progress: number
   owner_id: string
   default_model: string
@@ -138,8 +138,6 @@ export interface Engineer {
   skills_markdown: string | null
   status: EngineerStatus
   owner_id: string
-  model_provider: string
-  model_name: string
   created_at: string
   runtimes: EngineerRuntime[]
 }
@@ -148,8 +146,6 @@ export interface EngineerUpdate {
   name: string
   template: string
   skills_markdown?: string
-  model_provider?: string
-  model_name?: string
 }
 
 // ── Task Runs ─────────────────────────────────────────────────────────────────
@@ -330,6 +326,21 @@ export interface PRD extends PRDListItem {
   comments: PRDComment[]
 }
 
+/**
+ * A task proposed from a PRD, before it exists. `ref` is its number in the
+ * proposal and `depends_on` names the refs it waits for; a title typed in by
+ * hand has no ref.
+ */
+export interface TaskDraft {
+  ref: number | null
+  title: string
+  description: string
+  priority: TaskPriority
+  type: TaskType
+  acceptance_criteria: string[]
+  depends_on: number[]
+}
+
 export interface PRDChatResponse {
   reply: string
   updated_body: string | null
@@ -351,13 +362,11 @@ export interface WorkflowStage {
   requires_human_approval: boolean
   is_ai_executable: boolean
   stage_instructions: string | null
-  /** Model override for this stage; null inherits engineer → project → server default */
+  /** This stage's own model; null = the project's model */
   model: string | null
-  max_rework_attempts: number
-  rework_target_stage_id: string | null
   /** Success edge; null = the next stage by order */
   next_stage_id: string | null
-  /** Agent harness for this stage's runs; null = the org default, then the built-in one */
+  /** Harness for this stage's runs; null = the default harness, then the built-in one */
   harness_id: string | null
   created_at: string
   updated_at: string
@@ -416,8 +425,6 @@ export interface WorkflowStageCreate {
   is_ai_executable?: boolean
   stage_instructions?: string | null
   model?: string | null
-  max_rework_attempts?: number
-  rework_target_stage_id?: string | null
   next_stage_id?: string | null
   harness_id?: string | null
 }
@@ -642,8 +649,6 @@ export interface WorkflowTemplateStage {
   requires_human_approval: boolean
   is_ai_executable: boolean
   block_on_open_questions: boolean
-  rework_to: string | null
-  max_rework_attempts: number
 }
 
 export interface WorkflowTemplateLoop {

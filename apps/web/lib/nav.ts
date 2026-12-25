@@ -29,13 +29,13 @@ const KNOWLEDGE: NavItem = { href: "/knowledge", label: "Knowledge", icon: BookO
 const SETTINGS: NavItem = { href: "/settings", label: "Settings", icon: Settings, hint: "Your AI engine, its engineers, GitHub, your data and appearance.", keywords: "appearance theme api keys models tokens cli", covers: ["/engineers", "/integrations"] }
 const BOARD: NavItem = { href: "/board", label: "Board", icon: Kanban, hint: "Every task as a card, in a lane for its current stage.", keywords: "kanban tasks" }
 const PRDS: NavItem = { href: "/prds", label: "PRDs", icon: FileText, hint: "Requirements documents that Gravel turns into tasks.", keywords: "requirements product spec" }
-const WORKFLOWS: NavItem = { href: "/workflows", label: "Workflows", icon: GitBranch, hint: "The stages a task moves through, with their loops and agent settings.", keywords: "stages pipeline templates roles canvas", covers: ["/loops", "/harnesses"] }
+const WORKFLOWS: NavItem = { href: "/workflows", label: "Workflows", icon: GitBranch, hint: "The stages a task moves through, with their loops and harnesses.", keywords: "stages pipeline templates roles canvas", covers: ["/loops", "/harnesses"] }
 
 const ATTENTION: NavItem = { href: "/attention", label: "Attention", icon: Inbox, hint: "Approvals, manual checkpoints, blocked runs and open questions waiting on you.", keywords: "approvals gates blocked inbox", badge: "attention" }
 const MAP: NavItem = { href: "/map", label: "Map", icon: Waypoints, hint: "How knowledge, tasks and code link to each other, as a graph.", keywords: "graph knowledge map wikilinks backlinks obsidian" }
 const LOOPS: NavItem = { href: "/loops", label: "Loops", icon: Repeat, hint: "Work, check, repeat: cycles inside a workflow, with an exit condition and limits.", keywords: "loop engineering iterate retry until green exit condition passes budget" }
-const HARNESSES: NavItem = { href: "/harnesses", label: "Harnesses", icon: Wrench, hint: "Agent settings a stage can use: subagents, routing, test gates and limits.", keywords: "subagents routing test gate tools turns agent harness" }
-const ENGINEERS: NavItem = { href: "/engineers", label: "Engineers", icon: Bot, hint: "The AI workers that run stages on this computer.", keywords: "agents runtimes runners" }
+const HARNESSES: NavItem = { href: "/harnesses", label: "Harnesses", icon: Wrench, hint: "How a stage's run is set up: subagents, routing, test gates and limits.", keywords: "subagents routing test gate tools turns agent harness" }
+const ENGINEERS: NavItem = { href: "/engineers", label: "Engineers", icon: Bot, hint: "The engineers that do the stages, and where they run.", keywords: "agents runtimes runners" }
 const INTEGRATIONS: NavItem = { href: "/integrations", label: "GitHub", icon: Plug, hint: "Connect GitHub; see what it is used for.", keywords: "github connect token integrations" }
 
 // One source for the sidebar, the top bar and the command palette.

@@ -5,38 +5,36 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from models.project import Project, ProjectStatus
+from models.project import Project
 from models.user import User
 from schemas.project import ProjectCreate, ProjectUpdate
 from services.github import normalize_repo
-
-STATUS_ORDER = [
-    ProjectStatus.setup,
-    ProjectStatus.running,
-    ProjectStatus.qa,
-    ProjectStatus.review,
-    ProjectStatus.done,
-    ProjectStatus.deployed,
-]
-
-
-def _next_status(current: ProjectStatus) -> ProjectStatus | None:
-    idx = STATUS_ORDER.index(current)
-    if idx + 1 >= len(STATUS_ORDER):
-        return None
-    return STATUS_ORDER[idx + 1]
 
 
 async def list_projects(db: AsyncSession, organization_id: str | None = None) -> list[Project]:
     q = (
         select(Project)
-        .options(selectinload(Project.design_files))
+        .options(selectinload(Project.design_files), selectinload(Project.tasks))
         .order_by(Project.created_at.desc())
     )
     if organization_id:
         q = q.where(Project.organization_id == organization_id)
     result = await db.execute(q)
-    return list(result.scalars().all())
+    return await mark_started(db, list(result.scalars().all()))
+
+
+async def mark_started(db: AsyncSession, projects: list[Project]) -> list[Project]:
+    """Tell each project whether work has started in it (Project.state reads this)."""
+    if projects:
+        from models.task import Task
+        from models.task_run import TaskRun
+        started = set((await db.execute(
+            select(Task.project_id).join(TaskRun, TaskRun.task_id == Task.id)
+            .where(Task.project_id.in_([p.id for p in projects])).distinct()
+        )).scalars().all())
+        for p in projects:
+            p.has_runs = p.id in started
+    return projects
 
 
 async def get_project(db: AsyncSession, project_id: str, organization_id: str | None = None) -> Project | None:
@@ -51,8 +49,10 @@ async def get_project(db: AsyncSession, project_id: str, organization_id: str | 
     )
     if organization_id:
         q = q.where(Project.organization_id == organization_id)
-    result = await db.execute(q)
-    return result.scalar_one_or_none()
+    project = (await db.execute(q)).scalar_one_or_none()
+    if project is not None:
+        await mark_started(db, [project])
+    return project
 
 
 async def _check_workflow(db: AsyncSession, workflow_id: str | None, organization_id: str | None) -> None:
@@ -169,23 +169,3 @@ async def _guard_workflow_swap(db: AsyncSession, project: Project) -> None:
 
 async def delete_project(db: AsyncSession, project: Project) -> None:
     await db.delete(project)
-
-
-async def advance_project(db: AsyncSession, project: Project, current_user: User) -> Project:
-    next_s = _next_status(project.status)
-    if next_s is None:
-        raise HTTPException(status_code=400, detail="Project is already deployed.")
-
-    # ── Transition guards (tasks.md §2.4.7) ──────────────────────────────────
-    if project.status == ProjectStatus.setup:
-        if not project.tasks:
-            raise HTTPException(status_code=400, detail="Cannot start build: add at least one task first.")
-
-    if project.status == ProjectStatus.running:
-        done_tasks = [t for t in project.tasks if t.status.value == "done"]
-        if not done_tasks:
-            raise HTTPException(status_code=400, detail="Cannot move to QA: at least one task must be done.")
-
-    project.status = next_s
-    db.add(project)
-    return project

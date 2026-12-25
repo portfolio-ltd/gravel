@@ -56,7 +56,7 @@ def cli_env(**extra: str) -> dict:
 def select_model(payload: dict) -> tuple[str, str, str | None]:
     """(provider, model, note) for a claimed run.
 
-    Gravel resolves the run's model (stage → engineer → project → default)
+    Gravel resolves the run's model (the stage's, otherwise the project's)
     and sends it with the poll. A runner drives one AI CLI (Claude Code or
     Codex), so a model from another provider falls back to the runner's own
     model, whatever API keys the shell exports; the note explains why.

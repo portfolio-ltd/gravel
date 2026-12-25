@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from models.project import Project, ProjectStatus
+from models.project import Project
 from models.task import Task, TaskStatus
 
 
@@ -97,14 +97,22 @@ async def queue_task(db: AsyncSession, task: Task, project: Project) -> bool:
     return await orchestrator.create_phase_run(db, task, TaskRunPhase.grooming) is not None
 
 
+async def has_runs(db: AsyncSession, project_id: str) -> bool:
+    """Has an engineer ever been put on a task of this project?"""
+    from models.task_run import TaskRun
+    return (await db.execute(
+        select(TaskRun.id).join(Task, Task.id == TaskRun.task_id).where(Task.project_id == project_id).limit(1)
+    )).first() is not None
+
+
 async def release_dependents(db: AsyncSession, done_task: Task) -> list[Task]:
     """A task finished: queue the dependents that are now ready.
 
-    Only while the project is running — a project still in setup hasn't been
-    started, and its tasks wait for the user to press Run.
+    Only once work has started in the project. Ticking a task off by hand in a
+    project where nothing has run yet starts nothing: its tasks wait for Run.
     """
     project = await db.get(Project, done_task.project_id)
-    if project is None or project.status != ProjectStatus.running:
+    if project is None or not await has_runs(db, done_task.project_id):
         return []
     tasks = await project_tasks(db, done_task.project_id)
     started = []

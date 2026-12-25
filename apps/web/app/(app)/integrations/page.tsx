@@ -59,7 +59,7 @@ const RISK_CLASS: Record<Risk, string> = {
 
 const RISK_TIP: Record<Risk, string> = {
   low: "Reads only; nothing changes outside Gravel.",
-  medium: "Writes, but to places a person reviews (a branch, a pull request).",
+  medium: "Writes, but to places you review (a branch, a pull request).",
   high: "Can change live systems. Scope the token tightly.",
   never: "Gravel never does this.",
 }
@@ -447,7 +447,7 @@ export default function IntegrationsPage() {
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold">How credentials are handled</p>
           <p className="text-xs text-muted-foreground">
-            Stored encrypted in your data folder and never shown again. The runner clones, pushes and opens pull requests
+            Stored encrypted in your data folder and never shown again. Engineers clone, push and open pull requests
             with the git and gh sign-in already on this computer.
           </p>
         </div>

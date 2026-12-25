@@ -68,7 +68,11 @@ async def test_meta_and_templates(client: AsyncClient, auth_headers: dict):
     by_name = {s["name"]: s for s in wf["stages"]}
     assert [s["role"] for s in wf["stages"]] == ["analyze", "refine", "plan", "build", "review", "verify"]
     assert by_name["Plan"]["block_on_open_questions"] is True
-    assert by_name["Review"]["rework_target_stage_id"] == by_name["Build"]["id"]
+    # Going back is a loop, from Build to each stage that checks the work
+    assert "rework_target_stage_id" not in by_name["Review"]
+    assert {(x["entry_stage_id"], x["check_stage_id"]) for x in wf["loops"]} == {
+        (by_name["Build"]["id"], by_name["Review"]["id"]), (by_name["Build"]["id"], by_name["Verify"]["id"]),
+    }
 
     # A second instantiation gets a unique name; projects reuse the first
     resp = await client.post("/api/workflows/from-template", json={"template_key": "spec-driven"}, headers=auth_headers)

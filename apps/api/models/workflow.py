@@ -51,19 +51,11 @@ class WorkflowStage(BaseModel):
     requires_human_approval: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     is_ai_executable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     stage_instructions: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # Model override for this stage's runs; None inherits engineer → project →
-    # DEFAULT_MODEL (services/llm.py resolve_model)
+    # Model for this stage's runs; None uses the project's (services/llm.py resolve_model)
     model: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    max_rework_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
-    rework_target_stage_id: Mapped[str | None] = mapped_column(
-        String(36),
-        ForeignKey("workflow_stages.id", use_alter=True, name="fk_stage_rework_target", ondelete="SET NULL"),
-        nullable=True,
-    )
 
     # Success edge: where a completed stage goes next. None → the next stage by
-    # stage_order. Together with rework_target_stage_id (the failure edge) this
-    # makes a workflow a graph that can branch and loop.
+    # stage_order. Going back is always a loop (WorkflowLoop below).
     next_stage_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     # Agent harness for this stage's runs; None → the org default, then the
     # built-in harness for the stage's role (services/harness.py)
@@ -86,7 +78,8 @@ class WorkflowLoop(BaseModel):
     requests changes) the task starts another pass at the entry stage, carrying
     the checker's feedback, until max_iterations passes or the cost budget are
     used up. Then on_exhausted decides: ask a human, or proceed anyway.
-    A loop replaces the check stage's rework edge while it exists.
+    A loop is the only way a task goes back: a failed stage that checks no loop
+    waits for the person.
     """
     __tablename__ = "workflow_loops"
     __table_args__ = (UniqueConstraint("workflow_id", "check_stage_id", name="uq_workflow_loops_check"),)

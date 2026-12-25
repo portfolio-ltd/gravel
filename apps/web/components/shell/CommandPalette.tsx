@@ -10,7 +10,7 @@ import { usePreferences } from "@/contexts/PreferencesContext"
 import { useProjects } from "@/hooks/useProjects"
 import { ACCENT_PRESETS } from "@/lib/theme"
 import { ALL_PAGES } from "@/lib/nav"
-import { PROJECT_PHASE_LABELS } from "@/lib/labels"
+import { projectStateMeta } from "@/lib/labels"
 
 /** Global ⌘K / Ctrl+K palette: jump anywhere, switch theme and layout. */
 export default function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
@@ -81,7 +81,7 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
             {projects.slice(0, 20).map((p) => (
               <Command.Item key={p.id} value={`project ${p.name}`} onSelect={() => run(() => router.push(`/projects?project=${p.id}`))} className={item}>
                 <FolderKanban className="h-4 w-4 text-muted-foreground" /> {p.name}
-                <span className="ml-auto text-[11px] text-muted-foreground">{PROJECT_PHASE_LABELS[p.status] ?? p.status}</span>
+                <span className="ml-auto text-[11px] text-muted-foreground">{projectStateMeta(p.state)?.label}</span>
               </Command.Item>
             ))}
           </Command.Group>

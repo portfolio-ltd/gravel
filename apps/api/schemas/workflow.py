@@ -13,9 +13,7 @@ class WorkflowStageCreate(BaseModel):
     requires_human_approval: bool = False
     is_ai_executable: bool = True
     stage_instructions: str | None = None
-    model: str | None = None  # None → inherit (engineer → project → DEFAULT_MODEL)
-    max_rework_attempts: int = 3
-    rework_target_stage_id: str | None = None
+    model: str | None = None  # None → the project's model
     next_stage_id: str | None = None  # None → the next stage by order
     harness_id: str | None = None  # None → the org default harness, then the built-in one
 
@@ -30,8 +28,6 @@ class WorkflowStageUpdate(BaseModel):
     is_ai_executable: bool | None = None
     stage_instructions: str | None = None
     model: str | None = None
-    max_rework_attempts: int | None = None
-    rework_target_stage_id: str | None = None
     next_stage_id: str | None = None
     harness_id: str | None = None
 
@@ -48,8 +44,6 @@ class WorkflowStageOut(BaseModel):
     is_ai_executable: bool
     stage_instructions: str | None
     model: str | None = None
-    max_rework_attempts: int
-    rework_target_stage_id: str | None
     next_stage_id: str | None = None
     harness_id: str | None = None
     created_at: datetime
@@ -104,7 +98,7 @@ class WorkflowLoopOut(BaseModel):
 class WorkflowCreate(BaseModel):
     name: str
     description: str | None = None
-    # Inline stages get stage_order = index; rework targets and next-stage
+    # Inline stages get stage_order = index; next-stage
     # edges need real ids, so they are set afterwards via PATCH from the editor.
     stages: list[WorkflowStageCreate] = []
 

@@ -1,16 +1,20 @@
 """
-PRD parser: reads PRD text and calls LLM to extract a structured task list.
-Returns (list of {title, description, priority, type, acceptance_criteria,
-depends_on} dicts, LLMResult | None); depends_on holds 1-based positions.
+PRD reader: the text of a PRD file, and the task drafts a model reads out of a
+PRD ({title, description, priority, type, acceptance_criteria, depends_on};
+depends_on holds 1-based positions in the list).
 """
 import json
 import logging
 import re
 from pathlib import Path
 
+from models.task import TaskPriority, TaskType
 from services.llm import LLMResult, call_llm, pick_provider
 
 logger = logging.getLogger(__name__)
+
+PRIORITIES = {p.value for p in TaskPriority}
+TYPES = {t.value for t in TaskType}
 
 PARSE_PROMPT = """You are a product manager AI. Given this PRD document, extract a prioritized list of engineering tasks.
 
@@ -39,7 +43,9 @@ PRD content:
 ---"""
 
 
-PRD_CHARS = 8000
+# How much of a PRD the model reads when it drafts tasks, and how much of a file is kept
+PRD_CHARS = 60_000
+IMPORT_CHARS = 200_000
 
 
 class PRDParseError(Exception):
@@ -50,34 +56,51 @@ class PRDParseError(Exception):
         self.status = status
 
 
-def _read_prd(file_path: str) -> str:
-    """The text of an uploaded PRD: PDFs through pypdf, everything else as text."""
-    path = Path(file_path)
+def read_prd_bytes(filename: str, data: bytes) -> str:
+    """The text of a PRD file: PDFs through pypdf, everything else as text. "" when none can be read."""
     try:
-        if path.suffix.lower() == ".pdf" or path.read_bytes()[:5] == b"%PDF-":
+        if Path(filename or "").suffix.lower() == ".pdf" or data[:5] == b"%PDF-":
+            from io import BytesIO
+
             from pypdf import PdfReader
             text = ""
-            for page in PdfReader(str(path)).pages:
+            for page in PdfReader(BytesIO(data)).pages:
                 text += (page.extract_text() or "") + "\n"
-                if len(text) >= PRD_CHARS:
+                if len(text) >= IMPORT_CHARS:
                     break
-            return text.strip()[:PRD_CHARS]
-        return path.read_text(errors="ignore")[:PRD_CHARS]
+            return text.strip()[:IMPORT_CHARS]
+        return data.decode("utf-8", errors="ignore").strip()[:IMPORT_CHARS]
     except Exception as exc:
-        logger.warning("Could not read the PRD %s: %s", path.name, exc)
+        logger.warning("Could not read the PRD %s: %s", filename, exc)
         return ""
 
 
-async def parse_prd(
-    prd_file_path: str,
-    model: str,
-    keys: dict,
-) -> tuple[list[dict], LLMResult]:
-    """File-reading wrapper around parse_prd_text."""
-    text = _read_prd(prd_file_path)
-    if not text.strip():
-        raise PRDParseError("Gravel found no text in that file. A scanned PDF has none: upload the text or a markdown file.")
-    return await parse_prd_text(text, model, keys)
+def clean_drafts(raw: list[dict]) -> list[dict]:
+    """The model's task list as drafts a person can review: every field present and of the
+    right kind, numbered from 1 (`ref`), with `depends_on` naming earlier or later refs."""
+    drafts = []
+    for i, t in enumerate(raw, start=1):
+        priority = str(t.get("priority") or "medium").lower()
+        kind = str(t.get("type") or "feature").lower()
+        waits = []
+        for ref in t.get("depends_on") or []:
+            try:
+                n = int(ref)
+            except (TypeError, ValueError):
+                continue
+            if 1 <= n <= len(raw) and n != i and n not in waits:
+                waits.append(n)
+        criteria = t.get("acceptance_criteria")
+        drafts.append({
+            "ref": i,
+            "title": str(t.get("title") or "").strip()[:300],
+            "description": str(t.get("description") or "").strip(),
+            "priority": priority if priority in PRIORITIES else "medium",
+            "type": kind if kind in TYPES else "feature",
+            "acceptance_criteria": [str(c).strip() for c in criteria if str(c).strip()] if isinstance(criteria, list) else [],
+            "depends_on": waits,
+        })
+    return drafts
 
 
 async def parse_prd_text(

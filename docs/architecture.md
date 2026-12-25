@@ -61,7 +61,7 @@ apps/api/
   schemas/           Pydantic request/response models
   routers/           HTTP + WebSocket endpoints (all under /api, ws at /ws/{project_id})
   services/
-    orchestrator.py  the run state machine: stages, gates, rework, loops, bundle
+    orchestrator.py  the run state machine: stages, gates, loops, bundle
     sdlc.py          the method: stage roles, templates, result contract, artifacts
     agent.py         in-process executor (API key or sample output) + drain loop
     local_runner.py  keeps `gravel work` alive for the chosen AI CLI
@@ -84,9 +84,10 @@ apps/api/
 - **Project** — repo, default model, optional **Workflow**, optional GitHub
   `issues_repo`.
 - **Workflow** → ordered **WorkflowStage**s (role, approval gate, open-question
-  gate, AI/manual, rework target, success edge, attempt budget, assigned
-  engineer, optional model — runs resolve stage → engineer → project →
-  `DEFAULT_MODEL` — and optional **harness**).
+  gate, AI/manual, success edge, assigned engineer, optional model — a run
+  uses the stage's model, otherwise the project's — and optional **harness**)
+  and **WorkflowLoop**s (start stage, check stage, pass limit, budget): the
+  only way a task goes back.
 - **AgentHarness** — subagents, routing per role, test gate, review
   rounds, turn and tool limits, extra instructions; one may be the default.
 - **Task** — status, priority, type, `acceptance_criteria` (JSON checklist with
@@ -121,9 +122,9 @@ enter_stage ──▶ TaskRun (pending)
               │             approval gate?           ─▶ park (approval_required)
               │             otherwise                ─▶ enter next stage / done
               ├─ needs_human_input / blocked ─▶ park
-              └─ failed ─▶ rework target (within budget) or park
+              └─ failed ─▶ next pass of the stage's loop (within its limits) or park
 approve ─▶ next stage (or rerun a parked AI stage)
-reject  ─▶ request changes: comment + rework target / rerun
+reject  ─▶ request changes: comment + start of the stage's loop / rerun
 ```
 
 Parked runs appear on Home, the Attention page, the board and the task panel.

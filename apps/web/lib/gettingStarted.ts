@@ -56,7 +56,7 @@ export function gettingStartedSteps(s: GettingStartedInput): GettingStartedStep[
     {
       id: "code",
       title: "Connect your code",
-      detail: "Point the project at a folder on this computer or a GitHub repository. Gravel maps the code so the AI follows what is already there. You find it under the project's Settings tab.",
+      detail: "Point the project at a folder on this computer or a GitHub repository. Gravel maps the code so engineers follow what is already there. You find it under the project's Settings tab.",
       done: s.projectsWithCode > 0,
       optional: true,
       href: s.projects > 0 ? "/projects" : undefined,
@@ -75,7 +75,7 @@ export function gettingStartedSteps(s: GettingStartedInput): GettingStartedStep[
     {
       id: "finish",
       title: "Answer its questions and approve its stages",
-      detail: `The AI stops when it needs a decision or your approval. Everything that waits for you is listed on Home; a task is done once its last stage is approved.${s.taskFinished ? "" : waiting}`,
+      detail: `Engineers stop when they need a decision or your approval. Everything that waits for you is listed on Home; a task is done once its last stage is approved.${s.taskFinished ? "" : waiting}`,
       done: s.taskFinished,
       href: s.waiting > 0 ? "/attention" : undefined,
       action: "See what waits",

@@ -7,7 +7,7 @@ from .link import ExternalLink, LinkEntityType, LinkKind
 from .llm_job import LlmJob
 from .organization import Organization
 from .prd import PRD, PRDComment, PRDStatus
-from .project import Project, ProjectDesignFile, ProjectStatus
+from .project import Project, ProjectDesignFile
 from .sdlc import (
     DocumentKind,
     KnowledgeEntry,
@@ -36,7 +36,7 @@ from .workflow import Workflow, WorkflowLoop, WorkflowStage
 __all__ = [
     "LlmJob",
     "User",
-    "Project", "ProjectStatus", "ProjectDesignFile",
+    "Project", "ProjectDesignFile",
     "Task", "TaskStatus", "TaskPriority", "TaskType",
     "ChangelogEntry", "ChangelogType",
     "GitIntegration", "GitProvider",

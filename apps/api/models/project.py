@@ -1,30 +1,15 @@
-import enum
-
 from sqlalchemy import Boolean, ForeignKey, Integer, String, Text
-from sqlalchemy import Enum as SAEnum
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from config import settings
 from db.base import BaseModel
 
 
-class ProjectStatus(str, enum.Enum):
-    setup = "setup"
-    running = "running"
-    qa = "qa"
-    review = "review"
-    done = "done"
-    deployed = "deployed"
-
-
 class Project(BaseModel):
     __tablename__ = "projects"
 
     name: Mapped[str] = mapped_column(String(200), nullable=False)
-    status: Mapped[ProjectStatus] = mapped_column(
-        SAEnum(ProjectStatus, native_enum=False, length=50), nullable=False, default=ProjectStatus.setup
-    )
-    prd_file_path: Mapped[str | None] = mapped_column(Text, nullable=True)
     progress: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     # owner_id is "created by"; organization_id scopes access
     owner_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
@@ -48,6 +33,24 @@ class Project(BaseModel):
         cascade="all, delete-orphan",
         order_by="ChangelogEntry.created_at.desc()"
     )
+
+    # Set by services/projects.py when the project is loaded: has any task ever been given a run?
+    has_runs = False
+
+    @property
+    def state(self) -> str:
+        """Where the project stands, read off its tasks: empty (no tasks), ready
+        (none started), active, or done (every task finished). Nothing is stored."""
+        if "tasks" in sa_inspect(self).unloaded:
+            return "empty"
+        tasks = list(self.tasks)
+        if not tasks:
+            return "empty"
+        if all(t.status.value == "done" for t in tasks):
+            return "done"
+        if self.has_runs or any(t.status.value != "pending" or t.workflow_stage_id for t in tasks):
+            return "active"
+        return "ready"
 
 
 class ProjectDesignFile(BaseModel):

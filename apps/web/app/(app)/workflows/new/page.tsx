@@ -78,7 +78,7 @@ export default function NewWorkflowPage() {
           </p>
         </div>
 
-        <SectionCard title="Blank workflow" description="Roles, gates and rework loops are configured in the editor next.">
+        <SectionCard title="Blank workflow" description="Roles, gates and loops are set in the editor next.">
           <div className="space-y-4">
             <Field label="Name">
               <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Mobile release pipeline" />

@@ -13,6 +13,8 @@ function applyMessage(qc: QueryClient, projectId: string, msg: WsMessage) {
     case "task.deleted":
       qc.invalidateQueries({ queryKey: ["tasks", projectId] })
       qc.invalidateQueries({ queryKey: ["project", projectId] })
+      // The project list shows each project's state and progress, which follow its tasks
+      qc.invalidateQueries({ queryKey: ["projects"] })
       qc.invalidateQueries({ queryKey: ["board"] })
       if (typeof (msg.task as { id?: string } | undefined)?.id === "string") {
         qc.invalidateQueries({ queryKey: ["task-runs", (msg.task as { id: string }).id] })
@@ -32,11 +34,8 @@ function applyMessage(qc: QueryClient, projectId: string, msg: WsMessage) {
     case "tasks.imported":
       qc.invalidateQueries({ queryKey: ["tasks", projectId] })
       qc.invalidateQueries({ queryKey: ["project", projectId] })
-      qc.invalidateQueries({ queryKey: ["board"] })
-      break
-    case "project.status_changed":
       qc.invalidateQueries({ queryKey: ["projects"] })
-      qc.invalidateQueries({ queryKey: ["project", projectId] })
+      qc.invalidateQueries({ queryKey: ["board"] })
       break
     case "changelog.added":
       // The changelog is part of the project detail

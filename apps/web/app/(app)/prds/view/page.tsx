@@ -134,7 +134,7 @@ function PRDDetailPageInner() {
             </span>
           )}
           <Button size="sm" variant="outline" onClick={() => setShowConvert(true)} disabled={prd.status === "converted"}>
-            <ListPlus className="w-3.5 h-3.5" /> Convert to tasks
+            <ListPlus className="w-3.5 h-3.5" /> Turn into tasks
           </Button>
           <button onClick={handleDelete} aria-label="Delete this PRD" className="p-2 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive">
             <Trash2 className="w-4 h-4" />

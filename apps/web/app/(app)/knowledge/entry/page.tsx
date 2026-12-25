@@ -122,7 +122,7 @@ function KnowledgeEntryPageInner() {
           </div>
           {entry.status === "proposed" && (
             <div className="mt-6 flex flex-wrap gap-2 rounded-xl border border-primary/30 bg-primary/5 p-4">
-              <p className="w-full text-xs text-muted-foreground">An AI run proposed this entry. Nothing reaches engineers until a person accepts it.</p>
+              <p className="w-full text-xs text-muted-foreground">An engineer proposed this entry. Nothing reaches engineers until you accept it.</p>
               <Button size="sm" variant="success" onClick={() => setStatus("accepted")} disabled={update.isPending}>Accept</Button>
               <Button size="sm" variant="outline" onClick={() => setEditor({ entry, acceptOnSave: true, kind: entry.kind })}><Pencil className="h-3.5 w-3.5" /> Edit, then accept</Button>
               <Button size="sm" variant="ghost" onClick={() => setStatus("rejected")} disabled={update.isPending}>Reject</Button>

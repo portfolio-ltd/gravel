@@ -100,12 +100,13 @@ async def test_rework_loop_and_engineer_targeting(client: AsyncClient, auth_head
     wf = await _make_workflow(client, auth_headers, [
         {"name": "Build", "is_ai_executable": True, "assigned_engineer_id": eng_a,
          "stage_instructions": "Implement exactly what TASK.md asks for."},
-        {"name": "QA", "is_ai_executable": True, "assigned_engineer_id": eng_a, "max_rework_attempts": 2},
+        {"name": "QA", "is_ai_executable": True, "assigned_engineer_id": eng_a},
     ], name="Rework Flow")
     build_id, qa_id = (s["id"] for s in wf["stages"])
-    resp = await client.patch(f"/api/workflows/{wf['id']}/stages/{qa_id}",
-                              json={"rework_target_stage_id": build_id}, headers=auth_headers)
-    assert resp.status_code == 200
+    resp = await client.post(f"/api/workflows/{wf['id']}/loops", json={
+        "name": "QA loop", "entry_stage_id": build_id, "check_stage_id": qa_id, "max_iterations": 2,
+    }, headers=auth_headers)
+    assert resp.status_code == 201, resp.text
 
     pid, task_id = await _make_wf_project(client, auth_headers, wf["id"], title="Reworked feature")
     await client.post(f"/api/agent/run/{pid}", headers=auth_headers)
@@ -124,7 +125,7 @@ async def test_rework_loop_and_engineer_targeting(client: AsyncClient, auth_head
                              json={"outcome": "build_complete", "summary": "done"}, headers=rt_a)
     assert resp.status_code == 200
 
-    # QA fails → rework #1 back to Build
+    # QA fails → the loop's second pass starts at Build
     resp = await client.post("/api/agent/poll-next-task", headers=rt_a)
     payload = resp.json()
     assert payload["workflow_stage"]["name"] == "QA"
@@ -137,7 +138,7 @@ async def test_rework_loop_and_engineer_targeting(client: AsyncClient, auth_head
     assert task["rework_count"] == 1
 
     resp = await client.get(f"/api/tasks/{task_id}/comments", headers=auth_headers)
-    assert any("Rework #1" in c["body"] and "Build" in c["body"] for c in resp.json())
+    assert any("QA loop" in c["body"] and "Starting pass 2 at 'Build'" in c["body"] for c in resp.json())
 
     # The re-queued Build run carries attempt_number 2
     resp = await client.post("/api/agent/poll-next-task", headers=rt_a)
@@ -147,7 +148,7 @@ async def test_rework_loop_and_engineer_targeting(client: AsyncClient, auth_head
     await client.post(f"/api/agent/task-runs/{payload['task_run']['id']}/outcome",
                       json={"outcome": "build_complete", "summary": "done again"}, headers=rt_a)
 
-    # QA fails again → rework budget exhausted → gated for human attention
+    # QA fails again → both passes are used → gated for human attention
     resp = await client.post("/api/agent/poll-next-task", headers=rt_a)
     qa_run_id = resp.json()["task_run"]["id"]
     await client.post(f"/api/agent/task-runs/{qa_run_id}/outcome",

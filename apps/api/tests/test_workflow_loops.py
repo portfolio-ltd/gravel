@@ -82,9 +82,13 @@ async def test_template_comes_with_its_loop(client: AsyncClient, auth_headers: d
     assert resp.status_code == 201, resp.text
     wf = resp.json()
     by_name = {s["name"]: s["id"] for s in wf["stages"]}
-    (loop,) = wf["loops"]
-    assert loop["entry_stage_id"] == by_name["Build"] and loop["check_stage_id"] == by_name["Test"]
-    assert loop["max_iterations"] == 5
+    loops = {x["name"]: x for x in wf["loops"]}
+    assert set(loops) == {"Green loop", "Review loop"}
+    green = loops["Green loop"]
+    assert green["entry_stage_id"] == by_name["Build"] and green["check_stage_id"] == by_name["Test"]
+    assert green["max_iterations"] == 5
+    # The human review sends work back to Build too, as a loop of its own
+    assert loops["Review loop"]["check_stage_id"] == by_name["Review"]
 
 
 async def test_loop_iterates_with_feedback_then_asks_a_human(client: AsyncClient, auth_headers: dict):

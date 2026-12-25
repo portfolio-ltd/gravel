@@ -38,24 +38,22 @@ its result is interpreted.
 | `deploy` | — | Ships the change by following the project's runbooks; reports the deployed URL. |
 | `custom` | — | Your own instructions. Treated as code-writing for runtime push purposes. |
 
-## Gates, questions and rework
+## Gates, questions and loops
 
 - **Approval gate** (`requires_human_approval`): a completed run parks until a
   person approves. *Approve* advances; *Request changes* records the note as a
-  comment and sends the task to the stage's rework target (or reruns the
-  stage).
+  comment and sends the task to the start of the loop the stage checks (or
+  reruns the stage when it checks none).
 - **Open-question gate** (`block_on_open_questions`): if blocking questions are
   still open when the stage completes, the run parks as `needs_human_input`.
   Approval is refused until every blocking question is answered, deferred or
   dismissed; approving then **reruns the stage** so the answers are used.
-- **Rework loop** (`rework_target_stage_id`, `max_rework_attempts`): a failed
-  run — or a review/verify verdict of `changes_requested` — sends the task back
-  to the target stage until the attempt budget runs out, after which it parks
-  for a person.
 - **Loops** (`workflow_loops`): a named, bounded cycle from a start stage to a
   check stage, with an exit condition, a pass limit, an optional budget and a
-  rule for running out. A loop takes over its check stage's rework edge. See
-  [loops.md](loops.md).
+  rule for running out. A failed run of the check stage — or a review/verify
+  verdict of `changes_requested` — starts the next pass at the start stage. A
+  loop is the only way a task goes back; a failed stage that checks no loop
+  parks for a person. See [loops.md](loops.md).
 - **Manual stages** (`is_ai_executable = false`) create a checkpoint run that
   parks immediately; approving means "a person did this".
 
@@ -94,9 +92,10 @@ Every stage — in-process or in a runtime — reports one JSON object:
 |---|---|
 | `spec-driven` | Analyze → Refine spec ◆ → Plan ◆❓ → Build → Review ↺Build → Verify ◆↺Build |
 | `plan-build-review` | Plan ◆❓ → Build → Review ◆↺Build |
+| `build-until-green` | Plan ◆❓ → Build → Test ↺Build (5 passes) → Review ◆↺Build |
 | `classic` | Groom ◆ → Build ◆ → Test ◆↺Build → Deploy |
 
-◆ approval gate · ❓ blocks on open questions · ↺ rework target
+◆ approval gate · ❓ blocks on open questions · ↺ checks a loop that starts at the named stage
 
 Projects without a workflow use the built-in three-phase pipeline (grooming,
 build, testing) with a gate after each phase.

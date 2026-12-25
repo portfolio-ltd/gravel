@@ -101,7 +101,7 @@ export default function LoopEditor({ open, onOpenChange, workflowId, stages, loo
     try {
       ok = await confirm({
         title: `Delete the loop “${loop.name}”?`,
-        description: "The check stage falls back to its rework edge.",
+        description: "Without it, the task waits for you when the check stage fails.",
         destructive: true,
       })
     } finally {
@@ -139,7 +139,7 @@ export default function LoopEditor({ open, onOpenChange, workflowId, stages, loo
             {" "}If the check fails, start again at <b>{ordered[entryIdx].name}</b>
             {d.carryFeedback && " with its findings"} — up to <b>{Number.isFinite(passes) ? passes : "?"}</b> passes
             {budget ? <> or <b>${budget.toFixed(2)}</b></> : null}. Then{" "}
-            {d.onExhausted === "ask_human" ? "ask a person." : "move on with the findings noted."}
+            {d.onExhausted === "ask_human" ? "ask you." : "move on with the findings noted."}
             {entryIdx > checkIdx && <span className="mt-1 block text-warning">The start comes after the check in stage order — make sure the check stage’s success path can reach the start.</span>}
           </div>
         )}
@@ -176,7 +176,7 @@ export default function LoopEditor({ open, onOpenChange, workflowId, stages, loo
             <Segmented
               value={d.onExhausted}
               onChange={(v) => set("onExhausted", v)}
-              options={[{ value: "ask_human", label: "Ask a person" }, { value: "proceed", label: "Proceed anyway" }]}
+              options={[{ value: "ask_human", label: "Ask you" }, { value: "proceed", label: "Proceed anyway" }]}
             />
           </Field>
           <div className="flex items-start justify-between gap-3 rounded-lg border bg-muted/20 px-3 py-2.5">

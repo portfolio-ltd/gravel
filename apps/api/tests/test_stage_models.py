@@ -17,16 +17,14 @@ from tests.conftest import start_runner
 
 def test_resolve_model_precedence():
     stage = SimpleNamespace(model="claude-haiku-5-5")
-    engineer = SimpleNamespace(model_name="claude-sonnet-5-5")
     project = SimpleNamespace(default_model="gpt-5")
 
-    assert resolve_model(stage, engineer, project) == "claude-haiku-5-5"
-    assert resolve_model(SimpleNamespace(model=None), engineer, project) == "claude-sonnet-5-5"
-    assert resolve_model(SimpleNamespace(model=None), None, project) == "gpt-5"
-    assert resolve_model(stage, None, project) == "claude-haiku-5-5"
+    assert resolve_model(stage, project) == "claude-haiku-5-5"
+    assert resolve_model(SimpleNamespace(model=None), project) == "gpt-5"
+    assert resolve_model(None, project) == "gpt-5"
     assert resolve_model() == settings.DEFAULT_MODEL
-    # Blank values inherit rather than win
-    assert resolve_model(SimpleNamespace(model="  "), SimpleNamespace(model_name=""), project) == "gpt-5"
+    # A blank stage model does not win
+    assert resolve_model(SimpleNamespace(model="  "), project) == "gpt-5"
 
 
 def test_provider_for_model():
@@ -85,19 +83,18 @@ async def test_runtime_poll_carries_stage_model_and_usage_rolls_up(client: Async
     ]}, headers=auth_headers)
     wf = resp.json()
     resp = await client.post("/api/projects", json={
-        "name": "Stage models", "workflow_id": wf["id"], "default_model": "gpt-5",
+        "name": "Stage models", "workflow_id": wf["id"], "default_model": "claude-sonnet-4-6",
     }, headers=auth_headers)
     pid = resp.json()["id"]
     resp = await client.post(f"/api/projects/{pid}/tasks", json={"title": "Costed", "position": 0}, headers=auth_headers)
     task_id = resp.json()["id"]
 
     registration, rt = await start_runner(client, auth_headers, name="Sonnet Sam")
-    resp = await client.patch(f"/api/engineers/{registration['engineer_id']}",
-                              json={"model_name": "claude-sonnet-4-6"}, headers=auth_headers)
-    assert resp.status_code == 200, resp.text
+    engineer = (await client.get(f"/api/engineers/{registration['engineer_id']}", headers=auth_headers)).json()
+    assert "model_name" not in engineer and "model_provider" not in engineer
     await client.post(f"/api/agent/run/{pid}", headers=auth_headers)
 
-    # Analyze: the stage's own model wins over the engineer's
+    # Analyze: the stage's own model
     payload = (await client.post("/api/agent/poll-next-task", headers=rt)).json()
     assert payload["workflow_stage"]["name"] == "Analyze"
     assert (payload["model"], payload["model_provider"]) == ("claude-haiku-5-5", "anthropic")
@@ -108,7 +105,7 @@ async def test_runtime_poll_carries_stage_model_and_usage_rolls_up(client: Async
     }, headers=rt)
     assert resp.status_code == 200, resp.text
 
-    # Build inherits: engineer model beats the project default
+    # Build sets no model of its own: the project's applies
     payload = (await client.post("/api/agent/poll-next-task", headers=rt)).json()
     assert payload["workflow_stage"]["name"] == "Build"
     assert payload["model"] == "claude-sonnet-4-6"

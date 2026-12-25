@@ -68,13 +68,29 @@ class PRDChatResponse(BaseModel):
     tokens_out: int = 0
 
 
+class TaskDraft(BaseModel):
+    """A task proposed from a PRD, before it exists. `ref` is its number in the
+    proposal; `depends_on` names the refs it waits for. Typed in by hand: no ref."""
+    ref: int | None = None
+    title: str
+    description: str = ""
+    priority: str = "medium"
+    type: str = "feature"
+    acceptance_criteria: list[str] = []
+    depends_on: list[int] = []
+
+
+class PRDSplitRequest(BaseModel):
+    model: str | None = None
+
+
 class PRDSplitOut(BaseModel):
-    task_titles: list[str]
+    tasks: list[TaskDraft]
 
 
 class PRDConvertRequest(BaseModel):
     project_ids: list[str]
-    task_titles: list[str]
+    tasks: list[TaskDraft]
 
 
 class PRDConvertOut(BaseModel):

@@ -36,7 +36,7 @@ export default function EngineerCard({ engineer, onEdit }: Props) {
   const confirm = useConfirm()
   const cfg = STATUS_CONFIG[engineer.status] ?? STATUS_CONFIG.idle
 
-  // The runner the app starts for the chosen AI engine; older rows are its earlier sessions
+  // The session the app starts for the chosen AI engine; older rows are its earlier sessions
   const activeRuntime = engineer.runtimes.find((r) => r.is_active)
   const runner = activeRuntime ?? engineer.runtimes[0]
   const isStale = !!activeRuntime && !activeRuntime.online
@@ -44,7 +44,7 @@ export default function EngineerCard({ engineer, onEdit }: Props) {
   async function remove() {
     const ok = await confirm({
       title: `Delete “${engineer.name}”?`,
-      description: "Its runner is stopped and the work it held goes back in the queue. Its name, model and skills text are deleted.",
+      description: "It stops working on this computer and the work it held goes back in the queue. Its name and skills text are deleted.",
       destructive: true,
     })
     if (!ok) return
@@ -68,9 +68,6 @@ export default function EngineerCard({ engineer, onEdit }: Props) {
                 <span className={cn("relative w-2 h-2 rounded-full", isStale ? "bg-red-500" : cfg.dot)} />
                 <span className={cn("text-[10px] font-medium px-2 py-0.5 rounded-full border", TEMPLATE_COLORS[engineer.template] ?? "bg-muted text-muted-foreground border-border")}>
                   {engineer.template}
-                </span>
-                <span className="text-[10px] text-muted-foreground font-mono truncate">
-                  {engineer.model_name ? `${engineer.model_provider}/${engineer.model_name}` : "the project's model"}
                 </span>
               </div>
             </div>

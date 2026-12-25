@@ -1,10 +1,11 @@
 "use client"
 
-import { ArrowRight, CornerUpLeft, FileSearch, FileText, Hammer, HelpCircle, Loader2, Map, Repeat, Rocket, ShieldCheck, ScanEye, Sparkles, UserCheck, Wrench } from "lucide-react"
+import { ArrowRight, FileSearch, FileText, Hammer, HelpCircle, Loader2, Map, Repeat, Rocket, ShieldCheck, ScanEye, Sparkles, UserCheck, Wrench } from "lucide-react"
 import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { GlossaryContent, Tooltip } from "@/components/ui/tooltip"
 import { roleLabel } from "@/lib/labels"
+import { loopRouteText } from "@/lib/workflowCanvas"
 import { cn } from "@/lib/utils"
 import type { StageRoleKey, WorkflowLoop, WorkflowStage, WorkflowTemplate } from "@/types"
 
@@ -27,29 +28,26 @@ export interface PipelineStage {
   requires_human_approval: boolean
   is_ai_executable: boolean
   block_on_open_questions: boolean
-  reworkTo: string | null
 }
 
 export function stagesFromWorkflow(stages: WorkflowStage[]): PipelineStage[] {
-  const byId = new globalThis.Map(stages.map((s) => [s.id, s.name]))
   return [...stages]
     .sort((a, b) => a.stage_order - b.stage_order)
     .map((s) => ({
       key: s.id, name: s.name, role: s.role ?? "custom",
       requires_human_approval: s.requires_human_approval, is_ai_executable: s.is_ai_executable,
       block_on_open_questions: s.block_on_open_questions,
-      reworkTo: s.rework_target_stage_id ? byId.get(s.rework_target_stage_id) ?? null : null,
     }))
 }
 
 export function stagesFromTemplate(tpl: WorkflowTemplate): PipelineStage[] {
   return tpl.stages.map((s) => ({
     key: s.name, name: s.name, role: s.role, requires_human_approval: s.requires_human_approval,
-    is_ai_executable: s.is_ai_executable, block_on_open_questions: s.block_on_open_questions, reworkTo: s.rework_to,
+    is_ai_executable: s.is_ai_executable, block_on_open_questions: s.block_on_open_questions,
   }))
 }
 
-/** Stage chips joined by arrows; gates, question blocks and rework loops annotated. */
+/** Stage chips joined by arrows, with gates and question blocks marked. Loops are shown by `LoopChips`. */
 export function Pipeline({ stages, size = "default", className }: {
   stages: PipelineStage[]; size?: "sm" | "default"; className?: string
 }) {
@@ -67,7 +65,7 @@ export function Pipeline({ stages, size = "default", className }: {
                 <span className="block">
                   <span className="block font-semibold">{s.name}</span>
                   <span className="block text-muted-foreground">
-                    {s.is_ai_executable ? `AI stage · ${roleLabel(s.role)} role` : "Manual checkpoint — a person completes it"}
+                    {s.is_ai_executable ? `AI stage · ${roleLabel(s.role)} role` : "Manual checkpoint: you complete it"}
                     {s.requires_human_approval && " · waits for approval"}
                     {s.block_on_open_questions && " · waits for open questions"}
                   </span>
@@ -95,11 +93,6 @@ export function Pipeline({ stages, size = "default", className }: {
                 )}
               </span>
               </Tooltip>
-              {s.reworkTo && (
-                <span className="inline-flex items-center gap-0.5 pl-1 text-[10px] text-muted-foreground">
-                  <CornerUpLeft className="h-2.5 w-2.5" /> rework → {s.reworkTo}
-                </span>
-              )}
             </div>
             {i < stages.length - 1 && (
               <ArrowRight className={cn("mx-1 shrink-0 text-muted-foreground/60", size === "sm" ? "mt-1 h-3 w-3" : "mt-1.5 h-3.5 w-3.5")} />
@@ -116,13 +109,10 @@ export function PipelineLegend() {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
       <Tooltip content={<GlossaryContent term="gate" />}>
-        <span tabIndex={0} className={item}><UserCheck className="h-3 w-3" /> human gate / manual stage</span>
+        <span tabIndex={0} className={item}><UserCheck className="h-3 w-3" /> approval gate / manual stage</span>
       </Tooltip>
       <Tooltip content={<GlossaryContent term="waitQuestions" />}>
         <span tabIndex={0} className={item}><HelpCircle className="h-3 w-3" /> waits on open questions</span>
-      </Tooltip>
-      <Tooltip content={<GlossaryContent term="reworkEdge" />}>
-        <span tabIndex={0} className={item}><CornerUpLeft className="h-3 w-3" /> rework edge</span>
       </Tooltip>
       <Tooltip content={<GlossaryContent term="loop" />}>
         <span tabIndex={0} className={cn(item, "text-primary")}><Repeat className="h-3 w-3" /> loop</span>
@@ -148,7 +138,7 @@ export function loopsFromWorkflow(stages: WorkflowStage[], loops: WorkflowLoop[]
   }))
 }
 
-/** One chip per loop: ↻ name · start → check · ≤ N passes, with the exit condition on hover. */
+/** One chip per loop: ↻ name · start → check, at most N passes, with the exit condition on hover. */
 export function LoopChips({ loops, className }: { loops: LoopSummary[]; className?: string }) {
   if (!loops.length) return null
   return (
@@ -158,13 +148,13 @@ export function LoopChips({ loops, className }: { loops: LoopSummary[]; classNam
           <span className="block">
             <span className="block font-semibold">{l.name}</span>
             <span className="block text-muted-foreground">
-              Repeats {l.entry} → {l.check} until: {l.goal || "the check stage passes"}. At most {l.max_iterations} passes.
+              Repeats {l.entry} → {l.check} until: {l.goal || "the check stage passes"}.
             </span>
           </span>
         }>
           <span tabIndex={0} className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
             <Repeat className="h-3 w-3" /> {l.name}
-            <span className="font-normal opacity-80">· {l.entry === l.check ? l.entry : `${l.entry} → ${l.check}`} · ≤{l.max_iterations}</span>
+            <span className="font-normal opacity-80">· {loopRouteText(l.entry, l.check, l.max_iterations)}</span>
           </span>
         </Tooltip>
       ))}

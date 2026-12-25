@@ -11,6 +11,9 @@ import { useApproveGate, useRejectGate } from "@/hooks/useTaskExtras"
 import { errorText } from "@/lib/labels"
 import { cn } from "@/lib/utils"
 
+/** Where a task goes when you ask for changes at a gate. */
+const REQUEST_CHANGES_HINT = "The task goes back to the start of the stage's loop, or repeats this stage if it has none."
+
 interface Props {
   runId: string
   taskId?: string
@@ -20,8 +23,8 @@ interface Props {
 }
 
 /**
- * Approve / Request changes / Stop for a run waiting at a human gate.
- * "Request changes" asks for a note — it becomes the feedback the next attempt reads.
+ * Approve / Request changes / Stop for a run waiting at an approval gate.
+ * "Request changes" asks for a note: it becomes the feedback the next attempt reads.
  */
 export default function GateActions({ runId, taskId, compact, className }: Props) {
   const approve = useApproveGate()
@@ -41,7 +44,7 @@ export default function GateActions({ runId, taskId, compact, className }: Props
   function onReject(rework: boolean) {
     reject.mutate({ runId, taskId, note: note.trim(), rework }, {
       onSuccess: () => {
-        toast.success(rework ? "Changes requested — the stage will run again" : "Task stopped and returned to pending")
+        toast.success(rework ? "Changes requested" : "Task stopped and returned to pending")
         setMode("idle")
         setNote("")
       },
@@ -66,6 +69,7 @@ export default function GateActions({ runId, taskId, compact, className }: Props
             if (e.key === "Escape") { e.stopPropagation(); setMode("idle") }
           }}
         />
+        <p className="text-[11px] text-muted-foreground">{REQUEST_CHANGES_HINT}</p>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="warning" className={size} disabled={busy || !note.trim()} onClick={() => onReject(true)}>
             {reject.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <MessageSquareWarning className="h-3 w-3" />}

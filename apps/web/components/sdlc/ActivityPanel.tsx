@@ -84,7 +84,7 @@ function RunItem({ run, stageName, defaultOpen, harnessName }: { run: TaskRun; s
         {!run.outcome && !run.claimed_at && <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">queued</span>}
         {outcome && <span className={cn("rounded-full px-1.5 py-0.5 text-[10px] font-semibold", outcome.tone)}>{outcome.label}</span>}
         {run.approved_at && <span className="text-[10px] text-success">approved</span>}
-        {harnessName && <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground" title="Agent harness">{harnessName}</span>}
+        {harnessName && <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground" title="Harness">{harnessName}</span>}
         <span className="ml-auto text-[11px] text-muted-foreground" title={format(new Date(run.started_at), "PPpp")}>
           {formatDistanceToNow(new Date(run.started_at), { addSuffix: true })}{took && ` · ${took}`}
         </span>

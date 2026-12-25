@@ -5,7 +5,6 @@ from datetime import datetime
 from pydantic import BaseModel
 
 from config import settings
-from models.project import ProjectStatus
 from schemas.changelog import ChangelogOut
 from schemas.task import TaskOut
 
@@ -60,8 +59,8 @@ class DesignFileOut(BaseModel):
 class ProjectOut(BaseModel):
     id: str
     name: str
-    status: ProjectStatus
-    prd_file_path: str | None
+    # empty | ready | active | done, read off the tasks (models/project.py)
+    state: str = "empty"
     progress: int
     owner_id: str
     default_model: str

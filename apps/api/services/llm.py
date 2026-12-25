@@ -34,16 +34,15 @@ class LLMRefusal(RuntimeError):
     """The model declined the request (stop_reason == "refusal")."""
 
 
-def resolve_model(stage=None, engineer=None, project=None) -> str:
-    """The model a run uses: stage → engineer → project → DEFAULT_MODEL.
+def resolve_model(stage=None, project=None) -> str:
+    """The model a run uses: the stage's if it sets one, otherwise the project's.
 
-    The single home of this precedence — the in-process executor, the
-    runtime poll payload and the task bundle all ask here. Every level is
-    optional; a blank value inherits from the next one.
+    The single home of this rule: the in-process executor, the runtime poll
+    payload and the task bundle all ask here. DEFAULT_MODEL only covers a
+    project whose own model is blank.
     """
     for candidate in (
         getattr(stage, "model", None),
-        getattr(engineer, "model_name", None),
         getattr(project, "default_model", None),
     ):
         if candidate and candidate.strip():

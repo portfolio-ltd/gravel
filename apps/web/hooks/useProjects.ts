@@ -68,15 +68,3 @@ export function useDeleteProject() {
     },
   })
 }
-
-export function useAdvanceProject(id: string) {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: () =>
-      apiFetch<Project>(`/api/projects/${id}/advance`, { method: "POST" }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["projects"] })
-      qc.invalidateQueries({ queryKey: ["project", id] })
-    },
-  })
-}

@@ -11,7 +11,6 @@ import type { Engineer, StageRole, WorkflowLoop, WorkflowStage } from "@/types"
 const EDGE_CLASS: Record<CanvasEdge["kind"], string> = {
   flow: "stroke-border",
   success: "stroke-muted-foreground/60",
-  rework: "stroke-warning/70",
   loop: "stroke-primary",
 }
 
@@ -26,7 +25,7 @@ function EdgeLabel({ edge, loop, onEditLoop }: { edge: CanvasEdge; loop?: Workfl
           <span className="block font-semibold">{loop.name}</span>
           <span className="block text-muted-foreground">
             Until: {loop.goal || "the check stage passes"} · at most {loop.max_iterations} passes
-            {loop.max_cost_usd ? ` or $${loop.max_cost_usd.toFixed(2)}` : ""} · then {loop.on_exhausted === "ask_human" ? "ask a person" : "proceed"}.
+            {loop.max_cost_usd ? ` or $${loop.max_cost_usd.toFixed(2)}` : ""} · then {loop.on_exhausted === "ask_human" ? "ask you" : "proceed"}.
           </span>
           <span className="mt-1 block text-[10px] text-muted-foreground">Click to edit</span>
         </span>
@@ -43,12 +42,8 @@ function EdgeLabel({ edge, loop, onEditLoop }: { edge: CanvasEdge; loop?: Workfl
     )
   }
   return (
-    <Tooltip content={<GlossaryContent term={edge.kind === "rework" ? "reworkEdge" : "successEdge"} />}>
-      <span
-        tabIndex={0}
-        style={style}
-        className={cn(base, edge.kind === "rework" ? "border-warning/40 bg-background text-warning" : "bg-background text-muted-foreground")}
-      >
+    <Tooltip content={<GlossaryContent term="successEdge" />}>
+      <span tabIndex={0} style={style} className={cn(base, "bg-background text-muted-foreground")}>
         {edge.label}
       </span>
     </Tooltip>
@@ -131,7 +126,7 @@ function StageNode({ stage, x, y, selected, role, engineer, stages, loops, onSel
         </div>
         <div className="mt-2 flex items-center justify-between gap-2 border-t px-3 py-1.5 text-[11px] text-muted-foreground">
           <span className="truncate">engineer: <span className="text-foreground">{engineer?.name ?? "any"}</span></span>
-          <span className="truncate">model: <span className="font-mono text-foreground">{stage.model ?? "inherit"}</span></span>
+          <span className="truncate">model: <span className={cn("text-foreground", stage.model && "font-mono")}>{stage.model ?? "the project's"}</span></span>
         </div>
       </button>
     </div>
@@ -161,11 +156,10 @@ export default function WorkflowCanvas({ stages, loops, roles, engineers, select
     >
       <svg className="pointer-events-none absolute inset-0" width={layout.width} height={layout.height} aria-hidden>
         <defs>
-          {(["flow", "success", "rework", "loop"] as const).map((k) => (
+          {(["flow", "success", "loop"] as const).map((k) => (
             <marker key={k} id={`arrow-${k}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M 0 0 L 10 5 L 0 10 z" className={cn(
-                k === "flow" && "fill-border", k === "success" && "fill-muted-foreground/60",
-                k === "rework" && "fill-warning/70", k === "loop" && "fill-primary",
+                k === "flow" && "fill-border", k === "success" && "fill-muted-foreground/60", k === "loop" && "fill-primary",
               )} />
             </marker>
           ))}
@@ -176,7 +170,6 @@ export default function WorkflowCanvas({ stages, loops, roles, engineers, select
         ))}
         {layout.edges.map((e) => (
           <path key={e.id} d={e.path} fill="none" strokeWidth={e.kind === "loop" ? 1.75 : 1.5}
-            strokeDasharray={e.kind === "rework" ? "5 4" : undefined}
             className={EDGE_CLASS[e.kind]} markerEnd={`url(#arrow-${e.kind})`} />
         ))}
       </svg>
