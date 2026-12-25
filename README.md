@@ -33,8 +33,8 @@ machine, in one data folder.
   touches.
 - **Knowledge that compounds.** Decisions, patterns, glossary terms and runbooks
   are handed to every run; runs propose new entries and you accept them.
-- **Workflows you can shape.** Stages, approval gates, rework loops and bounded
-  work-check-repeat loops are editable on a canvas.
+- **Workflows you can shape.** Stages, approval gates and bounded work-check-repeat
+  loops are editable on a canvas.
 
 ## A look around
 
@@ -54,7 +54,7 @@ be approved from its card.
   <img alt="The project board with a task awaiting approval in the Verify lane" src="site/images/board-light.png">
 </picture>
 
-**The workflow canvas.** Stages, gates, rework paths and loops.
+**The workflow canvas.** Stages, gates and loops.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="site/images/workflow-dark.png">

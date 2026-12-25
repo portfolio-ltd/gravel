@@ -26,9 +26,10 @@ checks it, how findings flow back, and when to stop.
    `pass`), the task leaves the loop along the check stage's success edge.
    Gates on the check stage still apply.
 3. If the check **fails** (`failed` or `blocked`, or a verdict of
-   `changes_requested`), the loop replaces the check stage's rework edge. It
-   starts the next pass at the start stage, unless the passes or the budget
-   are used up. Then `on_exhausted` decides.
+   `changes_requested`), the loop starts the next pass at the start stage,
+   unless the passes or the budget are used up. Then `on_exhausted` decides.
+   A stage that checks no loop has nowhere to go back to: its failed run
+   waits for you.
 4. The stop rule (10 visits to one stage without a human approval) doesn't
    count loop passes, which are bounded by `max_iterations` instead.
 

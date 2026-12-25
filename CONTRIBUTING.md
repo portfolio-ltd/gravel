@@ -120,7 +120,7 @@ describing:
 1. the problem the stage solves and when a team would use it;
 2. its default instructions, written as concrete guidance for an engineer;
 3. which documents it produces and how its result is interpreted (verdicts,
-   gates, rework);
+   gates, loops);
 4. a test in `apps/api/tests/test_sdlc_flow.py` exercising it end to end.
 
 ## Reporting security issues

@@ -6,6 +6,52 @@ All notable changes to Gravel are recorded here. The format follows
 
 ## [Unreleased]
 
+One way to do each thing. Five overlapping features became single ones; the
+database is migrated when the app starts (Alembic `003`).
+
+### Changed
+
+- **Projects have no phase.** The Setup → Running → QA → Review → Done →
+  Deployed label and its **Advance** button are gone. A project shows where it
+  stands from its tasks: No tasks, Not started, In progress or Done. Run
+  engineers works whenever a task can start.
+- **One way from a PRD to tasks.** A PRD file added to a project becomes a PRD
+  under PRDs, and tasks always come from the same "Turn into tasks" dialog. It
+  drafts whole tasks (description, priority, type, acceptance criteria, what
+  each waits for), lets you keep, rename or add to them, and creates them
+  after the tasks already there. Before, a file on a project gave full tasks
+  and replaced unstarted ones, while the PRDs page gave bare titles with the
+  whole PRD pasted into each.
+- **The model is set in two places, not three.** A run uses the stage's model
+  if the stage sets one, otherwise the project's. Engineers no longer have a
+  model or a provider.
+- **Going back is always a loop.** A stage's "rework target" and "attempts"
+  are gone. Existing ones were converted to loops with the same start, check
+  and limit; a stage that already checked a loop keeps that loop, which is
+  what ran. Request changes sends a task to the start of the loop its stage
+  checks, or repeats the stage when it checks none. The built-in templates
+  describe every cycle as a loop.
+- **One word for each thing.** The AI worker is an engineer; what does the
+  thinking is the AI engine. "Agent" and "runner" no longer appear on screen,
+  apart from the harness editor, where "main agent" and "subagent" are Claude
+  Code's own terms. Messages that said "a human" or "a person" say "you".
+- A model reads up to 60,000 characters of a PRD when it drafts tasks (was
+  8,000, after which the rest was silently left out).
+
+### Removed
+
+- API: `POST /api/projects/{id}/advance`, `POST /api/agent/parse`, PRD files on
+  `POST /api/files/upload` (use `POST /api/prds/import`), `status` and
+  `prd_file_path` on projects (there is a read-only `state`), `model_provider`
+  and `model_name` on engineers, `rework_target_stage_id` and
+  `max_rework_attempts` on workflow stages. `POST /api/prds/{id}/split` returns
+  task drafts and `POST /api/prds/{id}/convert` takes them.
+
+### Fixed
+
+- A project whose tasks had all finished was moved to "QA" by itself, and from
+  then on a finished task no longer started the tasks that waited for it.
+
 ## [0.3.3]
 
 ### Added
