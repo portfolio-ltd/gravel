@@ -36,7 +36,8 @@ Activity tab shows it.
 | **Review-heavy** | Adds a security reviewer, allows three review rounds. For auth, payments, data access. |
 | **Read-only analysis** | For Analyze / Refine / Plan: the agent may read the repository but `Edit`/`Write` are disallowed, 60-turn cap, no test gate. |
 
-Create one from Harnesses → New harness, then edit anything. Blank harnesses
+Harnesses are a tab on the Workflows page. Create one from Harnesses → New
+harness, then edit anything. Blank harnesses
 start with no subagents.
 
 ## What a run receives

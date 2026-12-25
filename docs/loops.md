@@ -44,7 +44,7 @@ loop's check stage has run.
 - **Workflows → canvas**: loops are drawn on the right, from the check back to
   the start, with a tinted band over the stages they cover. Click a loop's
   label to edit it, or add one from the toolbar or a stage's **Loops** tab.
-- **Loops** (sidebar): every loop, an explainer, and
+- **Loops** (a tab on the Workflows page): every loop, an explainer, and
   templates that come with loops.
 - **Task activity**: runs inside a loop show `pass N`.
 
