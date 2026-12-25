@@ -280,7 +280,7 @@ WORKFLOW_TEMPLATES: dict[str, dict] = {
     "build-until-green": {
         "name": "Build until green",
         "description": "Loop engineering: an approved plan, then build → verify passes repeat until the tests "
-                       "are green (at most 5 passes), then a human review.",
+                       "are green (at most 5 passes), then your review.",
         "recommended": False,
         "stages": [
             _stage("Plan", "plan", approval=True, block_questions=True),
