@@ -6,6 +6,15 @@ All notable changes to Gravel are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1]
+
+### Changed
+
+- Updates of the packages Gravel is built on: FastAPI 0.170 and the Anthropic
+  and OpenAI client libraries in the local API; Radix, TanStack Query and
+  lucide-react in the window. Nothing on screen changes, and the requests
+  Gravel sends to an AI service with your API key are the same as before.
+
 ### Fixed
 
 - **Getting started on Home pointed at the wrong button.** The step "Add a
