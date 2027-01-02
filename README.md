@@ -82,7 +82,7 @@ first.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="site/images/engine-dark.png">
-  <img alt="Settings, AI engine: Claude Code selected and ready" src="site/images/engine-light.png">
+  <img alt="Settings, AI engine: Claude Code selected and ready, with the Questions and Notifications switches below" src="site/images/engine-light.png">
 </picture>
 
 Using a Claude or ChatGPT subscription for automated work is subject to that
