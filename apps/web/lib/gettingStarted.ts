@@ -29,6 +29,8 @@ export interface GettingStartedStep {
 }
 
 export function gettingStartedSteps(s: GettingStartedInput): GettingStartedStep[] {
+  // A task that was only added to the backlog: the project page is where it starts
+  const unstarted = s.tasks > 0 && !s.workStarted
   const waiting = s.waiting > 0
     ? ` ${s.waiting} ${s.waiting === 1 ? "task is" : "tasks are"} waiting for you now.`
     : ""
@@ -64,12 +66,13 @@ export function gettingStartedSteps(s: GettingStartedInput): GettingStartedStep[
     },
     {
       id: "task",
-      title: "Add a task and run it",
-      detail: s.tasks > 0 && !s.workStarted
+      title: "Add a task and start it",
+      detail: unstarted
         ? "You have a task. Open the project and press Run engineers to start it."
-        : "Write what you want built in one sentence, then press Run engineers. The task goes through analysis, a plan, the build and a review.",
+        : "Write what you want built in one sentence in the box at the top of Home, then press Start. The task goes through analysis, a plan, the build and a review.",
       done: s.tasks > 0 && s.workStarted,
-      href: s.projects > 0 ? "/projects" : undefined,
+      // The box is on this page: a button only when the task waits in a project
+      href: unstarted && s.projects > 0 ? "/projects" : undefined,
       action: "Open projects",
     },
     {

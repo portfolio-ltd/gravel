@@ -6,6 +6,14 @@ All notable changes to Gravel are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Getting started on Home pointed at the wrong button.** The step "Add a
+  task and start it" told you to press Run engineers, a button that is on the
+  project page. It now points at the box at the top of Home and its Start
+  button, and shows Open projects only when a task was added without being
+  started. The "How Gravel works" walkthrough names both ways to start.
+
 ## [0.5.0]
 
 ### Added

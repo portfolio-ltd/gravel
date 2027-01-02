@@ -22,6 +22,15 @@ describe("gettingStartedSteps", () => {
     expect(byId({}).task.href).toBeUndefined()
   })
 
+  it("sends a first task to the box on Home, which is on the same page", () => {
+    for (const input of [{}, { projects: 1 }]) {
+      const task = byId(input).task
+      expect(task.detail).toContain("the box at the top of Home, then press Start")
+      expect(task.detail).not.toContain("Run engineers")
+      expect(task.href).toBeUndefined()
+    }
+  })
+
   it("ticks steps off from what has happened", () => {
     const steps = byId({ engineReady: true, engineName: "Claude Code", projects: 1, projectsWithCode: 1, tasks: 1, workStarted: true })
     expect(steps.engine.done && steps.project.done && steps.code.done && steps.task.done).toBe(true)
