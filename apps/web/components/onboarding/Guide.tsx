@@ -33,7 +33,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   {
     icon: Play,
     title: "Engineers take each task through stages",
-    body: "Press Run engineers. An engineer works one stage at a time with the AI engine you chose in Settings: it analyzes the task, writes a spec, plans the change, builds it, reviews it and verifies it. Each stage leaves a document you can read.",
+    body: "Press Start in the box on Home, or Run engineers in the project. An engineer works one stage at a time with the AI engine you chose in Settings: it analyzes the task, writes a spec, plans the change, builds it, reviews it and verifies it. Each stage leaves a document you can read.",
     where: "Click a task to see its stages and documents. The Board shows every task under the stage it is in.",
   },
   {
