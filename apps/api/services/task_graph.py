@@ -5,6 +5,9 @@ it is queued. Edges are validated to stay inside the project and acyclic.
 Starting the agent queues only ready tasks; when a task finishes, dependents
 that became ready are queued, so independent tasks run in parallel (one run
 each, claimed by whichever runtime is free) and dependent ones wait.
+
+A project set to keep going also starts its next unstarted task when one
+finishes and released no dependent (start_next).
 """
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -124,6 +127,29 @@ async def release_dependents(db: AsyncSession, done_task: Task) -> list[Task]:
         if await queue_task(db, task, project):
             started.append(task)
     return started
+
+
+async def start_next(db: AsyncSession, project: Project) -> Task | None:
+    """Keep going (a project setting): a task finished, so the next one starts.
+
+    The next one is the first task in the project's order that has never been
+    started and waits on nothing. One finished task starts one task, so as many
+    stay in work as the person set going; each still stops at its own approvals.
+    """
+    from models.task_run import TaskRun
+
+    if not project.keep_going:
+        return None
+    tasks = await project_tasks(db, project.id)
+    touched = set((await db.execute(
+        select(TaskRun.task_id).join(Task, Task.id == TaskRun.task_id).where(Task.project_id == project.id).distinct()
+    )).scalars())
+    for task in sorted(tasks.values(), key=lambda t: (t.position, t.created_at)):
+        if task.status != TaskStatus.pending or task.workflow_stage_id or task.id in touched:
+            continue  # done, moving, or stopped part-way: the person decides about those
+        if is_ready(task, tasks) and await queue_task(db, task, project):
+            return task
+    return None
 
 
 async def forget_task(db: AsyncSession, task: Task) -> None:

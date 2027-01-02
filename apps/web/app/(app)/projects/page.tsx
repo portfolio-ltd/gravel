@@ -4,8 +4,9 @@ import { Suspense, useEffect, useRef, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import {
-  Check, Cpu, Download, ExternalLink, FileText, FolderOpen, GitBranch, Lightbulb, List, Loader2,
-  MoreHorizontal, Network, Pencil, Play, Plus, RefreshCw, Trash2, Wifi, WifiOff, X, Zap,
+  Check, Cpu, Download, ExternalLink, FastForward, FileText, FolderOpen, GitBranch, Lightbulb,
+  List, Loader2, MoreHorizontal, Network, Pencil, Play, Plus, RefreshCw, Trash2, Wifi, WifiOff, X,
+  Zap,
 } from "lucide-react"
 import { toast } from "sonner"
 import { GithubIcon } from "@/components/icons/Brand"
@@ -84,6 +85,38 @@ function WorkflowSettings({ project }: { project: Project }) {
       </Select>
       {attached && <Pipeline stages={stagesFromWorkflow(attached.stages)} size="sm" className="mt-3" />}
       {attached && <LoopChips loops={loopsFromWorkflow(attached.stages, attached.loops)} className="mt-2" />}
+    </SectionCard>
+  )
+}
+
+function KeepGoingSettings({ project }: { project: Project }) {
+  const updateProject = useUpdateProject(project.id)
+
+  async function toggle(on: boolean) {
+    try {
+      await updateProject.mutateAsync({ keep_going: on })
+      toast.success(on ? "This project keeps going" : "Tasks start only when you start them")
+    } catch (e) {
+      toast.error(errorText(e, "Could not change it"))
+    }
+  }
+
+  return (
+    <SectionCard
+      title={<span className="inline-flex items-center gap-2"><FastForward className="h-4 w-4 text-muted-foreground" /> Keep going</span>}
+      description="What happens to the tasks that have not started when one finishes."
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium">Start the next task when one finishes</p>
+          <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+            {project.keep_going
+              ? "On: when a task finishes, the next task that has not started begins by itself, in the order of the task list. One finished task starts one task, and each still stops for your approvals. Tasks you stopped part-way are left alone."
+              : "Off: a finished task starts only the tasks that were waiting on it. Every other task starts when you start it."}
+          </p>
+        </div>
+        <Switch checked={project.keep_going} onChange={(on) => void toggle(on)} disabled={updateProject.isPending} label="Start the next task when one finishes" />
+      </div>
     </SectionCard>
   )
 }
@@ -406,8 +439,8 @@ function ProjectName({ project, editing, onEditing }: { project: Project; editin
 }
 
 /** One line under the header: what to do next in this project, from where its tasks stand. */
-function NextStep({ total, started, done, waiting, unstarted }: {
-  total: number; started: number; done: number; waiting: number; unstarted: number
+function NextStep({ total, started, done, waiting, unstarted, keepGoing }: {
+  total: number; started: number; done: number; waiting: number; unstarted: number; keepGoing: boolean
 }) {
   const text: Record<ReturnType<typeof nextStep>, React.ReactNode> = {
     "add-task": <>Start by adding a task below: one sentence on what you want built. Then press <b>Run engineers</b>.</>,
@@ -415,12 +448,13 @@ function NextStep({ total, started, done, waiting, unstarted }: {
     "all-done": <>Every task is done. Add another task to keep going.</>,
     start: <>Press <b>Run engineers</b> to start. Each task goes through analysis, a plan you approve, the build and a review.</>,
     "start-more": <>{unstarted} {unstarted === 1 ? "task has" : "tasks have"} not started. Press <b>Run engineers</b> to start {unstarted === 1 ? "it" : "them"}.</>,
+    "next-follows": <>Engineers are working. {unstarted === 1 ? "The task that has not started" : `The next of the ${unstarted} tasks that have not started`} begins by itself when one finishes, because this project keeps going (Settings tab).</>,
     working: <>Engineers are working. This page updates by itself; click a task to follow its stages, documents and questions.</>,
   }
   return (
     <p className="mb-4 flex items-start gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-xs leading-relaxed" aria-live="polite">
       <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
-      <span className="min-w-0"><span className="font-semibold">Next: </span>{text[nextStep({ total, started, done, waiting, unstarted })]}</span>
+      <span className="min-w-0"><span className="font-semibold">Next: </span>{text[nextStep({ total, started, done, waiting, unstarted, keepGoing })]}</span>
     </p>
   )
 }
@@ -561,7 +595,7 @@ function ProjectDetail({ projectId, tabParam, renaming, onRenaming }: {
       </div>
 
       <NextStep total={total} started={tasks.filter(hasStarted).length} done={done} waiting={waiting}
-        unstarted={canStart.filter((t) => !hasStarted(t)).length} />
+        unstarted={canStart.filter((t) => !hasStarted(t)).length} keepGoing={project.keep_going} />
 
       <Progress value={project.progress} className="mb-6 h-1.5" aria-label={`Progress: ${project.progress}%`} />
 
@@ -645,6 +679,7 @@ function ProjectDetail({ projectId, tabParam, renaming, onRenaming }: {
 
         <TabsContent value="settings" className="space-y-4">
           <WorkflowSettings project={project} />
+          <KeepGoingSettings project={project} />
           <ModelSettings project={project} />
           <RepoSettings key={`${project.repo_url}-${project.default_branch}`} project={project} />
         </TabsContent>

@@ -19,8 +19,9 @@ import type { Task } from "@/types"
 
 /**
  * "Ask your engineers…": type or dictate a request, pick a project, and it
- * becomes a task. "Add & start" also queues that one task on its first stage
- * (POST /tasks/{id}/start) — the rest of the project is left alone.
+ * becomes a task. "Start" (the default: the form's button and ⌘↵) also queues
+ * that one task on its first stage (POST /tasks/{id}/start); the rest of the
+ * project is left alone. "Add to backlog" only adds it, for later.
  */
 export default function AskBox({ onOpenTask, className }: {
   onOpenTask: (projectId: string, taskId: string) => void
@@ -61,7 +62,7 @@ export default function AskBox({ onOpenTask, className }: {
       }
       const open = { label: "Open", onClick: () => onOpenTask(task.project_id, task.id) }
       if (startError) toast.warning(`Task added, but not started: ${startError}`, { action: open })
-      else toast.success(start ? "Task added and queued" : "Task added to the backlog", { action: open })
+      else toast.success(start ? "Started: an engineer takes it from here" : "Task added to the backlog", { action: open })
     },
     onError: (e) => toast.error(errorText(e, "Could not add the task")),
   })
@@ -80,7 +81,7 @@ export default function AskBox({ onOpenTask, className }: {
   return (
     <form
       className={cn("surface flex flex-col gap-2 p-3 focus-within:ring-2 focus-within:ring-primary/30", className)}
-      onSubmit={(e) => { e.preventDefault(); if (ready) submit.mutate({ start: false }) }}
+      onSubmit={(e) => { e.preventDefault(); if (ready) submit.mutate({ start: true }) }}
     >
       <label htmlFor="ask-box" className="sr-only">What should your engineers do?</label>
       <textarea
@@ -91,7 +92,7 @@ export default function AskBox({ onOpenTask, className }: {
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && ready) {
             e.preventDefault()
-            submit.mutate({ start: e.shiftKey })
+            submit.mutate({ start: !e.shiftKey })
           }
         }}
         placeholder="Ask your engineers to research, write or build something…"
@@ -105,16 +106,17 @@ export default function AskBox({ onOpenTask, className }: {
         </Select>
         <DictationButton size="sm" onText={(t) => setText((v) => appendTranscript(v, t))} />
         <div className="ml-auto flex items-center gap-2">
-          <span className="hidden text-[11px] text-muted-foreground lg:inline">⌘↵ add · ⇧⌘↵ start</span>
-          <Button type="submit" size="sm" variant="outline" className="h-7 text-xs" disabled={!ready}>
+          <span className="hidden text-[11px] text-muted-foreground lg:inline">⌘↵ start · ⇧⌘↵ backlog</span>
+          <Button type="button" size="sm" variant="outline" className="h-7 text-xs" disabled={!ready}
+            onClick={() => submit.mutate({ start: false })}
+            title="Add the task without starting it. Start it later from its project.">
             {submit.isPending && !submit.variables?.start ? <Loader2 className="h-3 w-3 animate-spin" /> : <Plus className="h-3 w-3" />}
-            Add task
+            Add to backlog
           </Button>
-          <Button type="button" size="sm" className="h-7 text-xs" disabled={!ready}
-            onClick={() => submit.mutate({ start: true })}
-            title="Add the task and queue it on its first stage now">
+          <Button type="submit" size="sm" className="h-7 text-xs" disabled={!ready}
+            title="Add the task and put an engineer on it now">
             {submit.isPending && submit.variables?.start ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3" />}
-            Add &amp; start
+            Start
           </Button>
         </div>
       </div>

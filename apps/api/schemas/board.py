@@ -37,6 +37,22 @@ class AttentionTaskOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class NoticeOut(BaseModel):
+    """One thing to tell the person while Gravel is not in front of them (services/notices.py)."""
+    seq: int
+    kind: str  # approval | question | blocked | failed | finished
+    title: str
+    body: str
+    project_id: str
+    task_id: str
+
+
+class NoticesOut(BaseModel):
+    cursor: int             # pass back as `after` to get only what is new
+    waiting: int            # runs that wait for the person right now
+    notices: list[NoticeOut] = []
+
+
 class WorkspaceMetrics(BaseModel):
     total_projects: int
     engineers_running: int

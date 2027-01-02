@@ -21,6 +21,8 @@ class ProjectCreate(BaseModel):
     workflow_template: str | None = None
     issues_repo: str | None = None
     post_issue_comments: bool = False
+    # When a task finishes, start the next one that waits
+    keep_going: bool = False
 
 
 class FolderCheckIn(BaseModel):
@@ -46,6 +48,7 @@ class ProjectUpdate(BaseModel):
     workflow_id: str | None = None
     issues_repo: str | None = None
     post_issue_comments: bool | None = None
+    keep_going: bool | None = None
 
 
 class DesignFileOut(BaseModel):
@@ -70,6 +73,7 @@ class ProjectOut(BaseModel):
     workflow_id: str | None = None
     issues_repo: str | None = None
     post_issue_comments: bool = False
+    keep_going: bool = False
     created_at: datetime
     updated_at: datetime
     design_files: list[DesignFileOut] = []

@@ -18,6 +18,10 @@ tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 getrandom = "0.4"
+# System notifications for what waits on the person, and the clicks on them
+tauri-plugin-notification = "2"
+# Reads the service's answer about what to announce (already in the tree through Tauri)
+serde_json = "1"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

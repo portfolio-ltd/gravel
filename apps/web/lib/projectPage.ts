@@ -35,18 +35,24 @@ export function startableTasks<T extends StartableTask>(tasks: readonly T[]): T[
 }
 
 /** Which "Next:" hint the project page shows. */
-export type NextStepKind = "add-task" | "answer" | "all-done" | "start" | "start-more" | "working"
+export type NextStepKind = "add-task" | "answer" | "all-done" | "start" | "start-more" | "next-follows" | "working"
 
 /**
  * What to do next in a project, from where its tasks stand. Something that
  * waits for you comes before starting more work. `unstarted` counts the tasks
- * that can start and never have.
+ * that can start and never have. In a project that keeps going, unstarted
+ * tasks need nothing from you while a task is in work: the next one follows it.
  */
-export function nextStep(counts: { total: number; started: number; done: number; waiting: number; unstarted: number }): NextStepKind {
+export function nextStep(counts: {
+  total: number; started: number; done: number; waiting: number; unstarted: number; keepGoing?: boolean
+}): NextStepKind {
   if (counts.total === 0) return "add-task"
   if (counts.waiting > 0) return "answer"
   if (counts.done === counts.total) return "all-done"
-  if (counts.unstarted > 0) return counts.started === 0 ? "start" : "start-more"
+  if (counts.unstarted > 0) {
+    if (counts.started === 0) return "start"
+    return counts.keepGoing && counts.started > counts.done ? "next-follows" : "start-more"
+  }
   return "working"
 }
 

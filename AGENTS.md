@@ -74,7 +74,10 @@ site/          The landing page: static HTML and CSS, no build step. Screenshots
   through `/api/downloads/…`, and open stored files with
   `/api/artifacts/{id}/open`. What only the shell can do (macOS Dictation) the
   page asks for with a `gravel://…` request that `on_navigation` reads and
-  cancels (`launch::shell_request`); there are no Tauri commands.
+  cancels (`launch::shell_request`); there are no Tauri commands. What the
+  shell tells the person (notifications, the number on the icon) it reads
+  from the API (`GET /api/overview/notices`), not from the page, which is
+  slowed down while the window is hidden.
 - **No new dependencies** without a reason stated in the PR; every one ships
   inside the installer. The graph renderers (`components/graph/`) are
   hand-written SVG on purpose.

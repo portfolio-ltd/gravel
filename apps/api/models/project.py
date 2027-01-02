@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, ForeignKey, Integer, String, Text, false
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -24,6 +24,8 @@ class Project(BaseModel):
     # results are posted back to the issue as comments
     issues_repo: Mapped[str | None] = mapped_column(String(300), nullable=True)
     post_issue_comments: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Keep going: when a task finishes, start the next one that waits (services/task_graph.py start_next)
+    keep_going: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
 
     owner = relationship("User", back_populates="projects")
     design_files = relationship("ProjectDesignFile", back_populates="project", cascade="all, delete-orphan")
