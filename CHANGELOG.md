@@ -6,6 +6,33 @@ All notable changes to Gravel are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Gravel tells you when it needs you.** While its window is not in front,
+  Gravel sends a system notification when a stage is ready for your approval,
+  an engineer needs an answer or is stuck, a stage fails, or a task is
+  finished (with where the work went and what started next). Clicking one
+  opens that task. The number on Gravel's icon shows how many runs wait for
+  you. Settings → AI engine → **Notifications** switches the notifications
+  off; the number stays.
+- **Keep going.** A project can start its next task by itself: switch on
+  **Keep going** in the project's Settings tab and, when a task finishes, the
+  next task that has not started begins, in the order of the task list. One
+  finished task starts one task, each still stops for your approvals, and
+  tasks you stopped part-way are left alone. Off unless you switch it on.
+
+### Changed
+
+- **The box on Home starts the work.** In "Ask your engineers", the main
+  button and ⌘↵ now add the task and put an engineer on it (**Start**).
+  **Add to backlog** (⇧⌘↵) only adds it. Before, the short way only added the
+  task and nothing worked on it.
+
+### Upgrading
+
+- This version changes the data folder (one new column). An older version of
+  Gravel cannot open the folder afterwards; the daily backups are the way back.
+
 ## [0.4.1]
 
 ### Changed

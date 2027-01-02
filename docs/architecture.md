@@ -32,7 +32,11 @@ apps/runtime   The runner (poll → check out → run the agent → push → rep
 4. When `/health` answers, the window loads `/home`. The shell injects
    `window.gravel = { apiUrl, token }` before any page script runs
    (`apps/web/lib/connection.ts`).
-5. On quit the shell sends SIGTERM; the API stops the runner and removes
+5. While the app runs, the shell asks the API every five seconds what is new
+   for the person (`GET /api/overview/notices`), shows it as system
+   notifications when the window is not in front, and puts the number of
+   waiting runs on the app's icon.
+6. On quit the shell sends SIGTERM; the API stops the runner and removes
    `connection.json`.
 
 Compiled Python files go to the operating system's cache folder
@@ -127,7 +131,13 @@ approve ─▶ next stage (or rerun a parked AI stage)
 reject  ─▶ request changes: comment + start of the stage's loop / rerun
 ```
 
-Parked runs appear on Home, the Attention page, the board and the task panel.
+Parked runs appear on Home, the Attention page, the board and the task panel,
+and are announced by the shell (`services/notices.py`).
+
+When a task is done (`orchestrator._task_done`) its branch is merged into the
+folder's main line, the tasks that waited on it are queued, and, when there
+are none and the project keeps going (`Project.keep_going`), its next
+unstarted task is queued (`task_graph.start_next`).
 
 ## Real-time updates
 

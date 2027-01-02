@@ -6,6 +6,7 @@
 //! in the window: every other link opens in the browser.
 
 use std::{
+    collections::HashMap,
     fs,
     io::{Read, Write},
     net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream},
@@ -17,12 +18,17 @@ use std::{
 };
 
 use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_notification::NotificationExt;
 
 mod launch;
 
 /// The `gravel` CLI's default port; used when it is free.
 const API_PORT: u16 = 47810;
 const START_TIMEOUT: Duration = Duration::from_secs(90);
+/// How often the shell asks the service what is new for the person.
+const NOTICE_INTERVAL: Duration = Duration::from_secs(5);
+/// Clicks are followed for this many of the latest notifications.
+const NOTICE_LINKS: usize = 200;
 
 /// Makes links that would open a new window (`target="_blank"`, `window.open`)
 /// navigate instead, so `on_navigation` can hand them to the browser.
@@ -40,6 +46,13 @@ document.addEventListener("click", function (event) {
 
 struct Backend(Mutex<Option<Child>>);
 
+/// Where a click on a notification leads: the service's address, and the page
+/// for each notification that was shown, by its id.
+struct NoticeLinks {
+    origin: String,
+    pages: Mutex<HashMap<i32, String>>,
+}
+
 type AnyError = Box<dyn std::error::Error>;
 
 pub fn run() {
@@ -51,6 +64,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .manage(Backend(Mutex::new(None)))
         .setup(|app| start(app.handle()).map_err(Into::into))
         .build(tauri::generate_context!())
@@ -119,9 +133,20 @@ fn start(app: &AppHandle) -> Result<(), AnyError> {
         })
         .build()?;
 
+    app.manage(NoticeLinks { origin: origin.clone(), pages: Mutex::new(HashMap::new()) });
+    let clicked = app.clone();
+    app.notification().on_action(move |performed| {
+        // "tap": a click on the notification itself
+        if let Some(id) = performed.notification().map(|n| n.id()).filter(|_| performed.action_id() == "tap") {
+            open_notice(&clicked, id);
+        }
+    })?;
+
+    let watcher = app.clone();
     thread::spawn(move || match wait_for_health(port, START_TIMEOUT) {
         Ok(()) => {
             let _ = window.navigate(Url::parse(&format!("{origin}/home")).expect("valid local URL"));
+            watch_notices(&watcher, port, &token);
         }
         Err(reason) => {
             let message = format!("{reason} The log is at {}.", data_dir.join("api.log").display());
@@ -129,6 +154,67 @@ fn start(app: &AppHandle) -> Result<(), AnyError> {
         }
     });
     Ok(())
+}
+
+/// Tells the person what happened while Gravel was not in front of them: a
+/// system notification for each new thing, and on the app's icon the number of
+/// runs that wait for them. The service decides what is new
+/// (apps/api/services/notices.py); this asks it every few seconds for as long
+/// as the app runs. While the window has the focus nothing is announced: the
+/// page already shows it.
+fn watch_notices(app: &AppHandle, port: u16, token: &str) {
+    let mut cursor: Option<u64> = None;
+    let mut shown: Option<i64> = None;
+    loop {
+        if let Some(update) = fetch_notices(port, token, cursor) {
+            cursor = Some(update.cursor);
+            let Some(window) = app.get_webview_window("main") else { return };
+            let count = launch::badge(update.waiting);
+            if count != shown && window.set_badge_count(count).is_ok() {
+                shown = count;
+            }
+            if !window.is_focused().unwrap_or(false) {
+                for notice in launch::to_announce(update.notices) {
+                    announce(app, &notice);
+                }
+            }
+        }
+        thread::sleep(NOTICE_INTERVAL);
+    }
+}
+
+fn fetch_notices(port: u16, token: &str, after: Option<u64>) -> Option<launch::Notices> {
+    let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+    let mut stream = TcpStream::connect_timeout(&address, Duration::from_millis(500)).ok()?;
+    stream.set_read_timeout(Some(Duration::from_secs(3))).ok()?;
+    stream.write_all(launch::notices_request(token, after).as_bytes()).ok()?;
+    let mut response = Vec::new();
+    // The service closes the connection after its answer; a read that times out still leaves what arrived
+    let _ = stream.read_to_end(&mut response);
+    launch::parse_notices(&response)
+}
+
+fn announce(app: &AppHandle, notice: &launch::Notice) {
+    {
+        let links = app.state::<NoticeLinks>();
+        let mut pages = links.pages.lock().unwrap();
+        pages.retain(|id, _| i64::from(*id) > i64::from(notice.id) - NOTICE_LINKS as i64);
+        pages.insert(notice.id, launch::notice_path(notice));
+    }
+    let _ = app.notification().builder().id(notice.id).title(&notice.title).body(&notice.body).show();
+}
+
+/// A notification was clicked: bring the window forward on the page it was about.
+fn open_notice(app: &AppHandle, id: i32) {
+    let links = app.state::<NoticeLinks>();
+    let Some(page) = links.pages.lock().unwrap().remove(&id) else { return };
+    let Some(window) = app.get_webview_window("main") else { return };
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
+    if let Ok(url) = Url::parse(&format!("{}{page}", links.origin)) {
+        let _ = window.navigate(url);
+    }
 }
 
 /// Starts macOS Dictation in the text box that has the focus: what Edit → Start

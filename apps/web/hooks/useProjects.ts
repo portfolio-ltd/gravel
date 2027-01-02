@@ -47,6 +47,7 @@ export function useUpdateProject(id: string) {
       workflow_id?: string | null
       issues_repo?: string | null
       post_issue_comments?: boolean
+      keep_going?: boolean
     }) =>
       apiFetch<Project>(`/api/projects/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     onSuccess: () => {

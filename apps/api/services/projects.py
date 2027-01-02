@@ -112,6 +112,7 @@ async def create_project(db: AsyncSession, data: ProjectCreate, owner: User, org
         workflow_id=workflow_id,
         issues_repo=_issues_repo(data.issues_repo),
         post_issue_comments=data.post_issue_comments,
+        keep_going=data.keep_going,
     )
     db.add(p)
     await db.flush()
@@ -143,6 +144,8 @@ async def update_project(db: AsyncSession, project: Project, data: ProjectUpdate
         project.issues_repo = _issues_repo(data.issues_repo)
     if data.post_issue_comments is not None:
         project.post_issue_comments = data.post_issue_comments
+    if data.keep_going is not None:
+        project.keep_going = data.keep_going
     db.add(project)
     return project
 

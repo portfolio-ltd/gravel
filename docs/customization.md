@@ -43,12 +43,12 @@ figure comes from recorded runs; nothing is estimated from outside data.
 - **Ask your engineers** (next to the greeting): type or dictate a request
   and pick a project. The first line becomes the task title, and the full text
   is kept in the description when the title is shortened or there are more
-  lines. **Add task** puts it in the backlog. **Add & start** also queues that
-  one task on its first stage
-  (`POST /api/projects/{id}/tasks/{task_id}/start`). Unlike the project's Run
-  button, it leaves other pending tasks alone. It is refused (409) while the
-  task's dependencies are unfinished. With no runner online, the
-  in-process executor runs it. ⌘↵ adds, ⇧⌘↵ adds and starts.
+  lines. **Start** (the main button, ⌘↵) adds the task and queues it on its
+  first stage (`POST /api/projects/{id}/tasks/{task_id}/start`). Unlike the
+  project's Run button, it leaves other pending tasks alone. The start is
+  refused (409) while the task's dependencies are unfinished; the task is
+  still added. With no runner online, the in-process executor runs it.
+  **Add to backlog** (⇧⌘↵) only adds the task, for later.
 
 The sidebar's **Recent** list shows the projects you opened last in this
 browser (kept in local storage), topped up with the projects with the latest
@@ -56,6 +56,30 @@ activity.
 
 Widgets added in a release are slotted into saved layouts once (next to
 the widget before them); hiding one afterwards sticks.
+
+## Notifications (per user)
+
+While the window is not in front, Gravel sends a system notification when a
+run starts to wait for you (an approval, a question, a stage that is stuck or
+failed) and when a task is finished. A click opens the task on the board. The
+number on the app's icon is the number of runs that wait for you.
+Settings → AI engine → **Notifications** switches the notifications off
+(`notifications` in the preferences); the number stays.
+
+The service decides what is new (`apps/api/services/notices.py`,
+`GET /api/overview/notices?after=<cursor>`); the shell asks every five seconds
+and shows it (`watch_notices` in `apps/desktop/src-tauri/src/lib.rs`). The
+first answer of a launch only says where the list stands, so nothing old is
+announced, and several notices at once become one with the count.
+
+## Keep going (per project)
+
+A project's Settings tab has **Keep going**. When it is on and a task
+finishes, the next task that has not started begins: the first one in the
+order of the task list that never had a run and waits on no unfinished task
+(`task_graph.start_next`). One finished task starts one task, so as many stay
+in work as you set going. Tasks that were waiting on the finished one start
+either way, and count as that one. It is off for new and existing projects.
 
 ## Voice input (per user)
 

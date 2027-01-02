@@ -545,10 +545,9 @@ async def apply_outcome(
             type=ChangelogType.changed,
         ))
 
+    following: list[Task] = []
     if task.status == TaskStatus.done:
-        await land_task_branch(db, task, project)
-        from services.task_graph import release_dependents
-        await release_dependents(db, task)
+        following = await _task_done(db, task, project)
 
     # Release any runtime claim on this run
     rt_result = await db.execute(
@@ -561,10 +560,11 @@ async def apply_outcome(
     await db.refresh(project, ["tasks"])
     progress = await recalculate_progress(db, project)
 
-    await ws_manager.broadcast(project.id, {
-        "type": "task.updated",
-        "task": {"id": task.id, "status": task.status.value},
-    })
+    for moved in [task, *following]:
+        await ws_manager.broadcast(project.id, {
+            "type": "task.updated",
+            "task": {"id": moved.id, "status": moved.status.value},
+        })
     await ws_manager.broadcast(project.id, {"type": "agent.progress", "progress": progress})
     if changelog_msg:
         await ws_manager.broadcast(project.id, {
@@ -718,6 +718,25 @@ async def land_task_branch(db: AsyncSession, task: Task, project: Project) -> di
     return result
 
 
+async def _task_done(db: AsyncSession, task: Task, project: Project) -> list[Task]:
+    """A task was just marked done. Bring its code into the folder's main line,
+    start what follows, and note it for the person (services/notices.py).
+
+    What follows: the tasks that waited on this one; when there are none and
+    the project keeps going, its next unstarted task. So one finished task
+    starts one task in a project that keeps going. Returns the tasks that started.
+    """
+    from services import notices
+    from services.task_graph import release_dependents, start_next
+
+    landed = await land_task_branch(db, task, project)
+    following = await release_dependents(db, task)
+    if not following:
+        following = [t for t in [await start_next(db, project)] if t]
+    notices.task_finished(task, project, landed, following)
+    return following
+
+
 async def approval_blocker(db: AsyncSession, run: TaskRun) -> str | None:
     """Why this gated run can't be approved yet, or None."""
     if not run.workflow_stage_id:
@@ -806,12 +825,11 @@ async def _finish_task(db: AsyncSession, task: Task, project: Project) -> None:
         type=ChangelogType.added,
     ))
     await db.flush()
-    await land_task_branch(db, task, project)
-    from services.task_graph import release_dependents
-    await release_dependents(db, task)
+    following = await _task_done(db, task, project)
     await db.refresh(project, ["tasks"])
     progress = await recalculate_progress(db, project)
-    await ws_manager.broadcast(project.id, {
-        "type": "task.updated", "task": {"id": task.id, "status": task.status.value},
-    })
+    for moved in [task, *following]:
+        await ws_manager.broadcast(project.id, {
+            "type": "task.updated", "task": {"id": moved.id, "status": moved.status.value},
+        })
     await ws_manager.broadcast(project.id, {"type": "agent.progress", "progress": progress})

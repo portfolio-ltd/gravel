@@ -37,6 +37,8 @@ export interface Project {
   workflow_id: string | null
   issues_repo: string | null
   post_issue_comments: boolean
+  /** When a task finishes, the next one that has not started begins by itself */
+  keep_going: boolean
   created_at: string
   updated_at: string
   design_files: DesignFile[]

@@ -81,10 +81,145 @@ pub fn shell_request(scheme: &str, host: Option<&str>) -> Option<ShellRequest> {
     }
 }
 
+/// One thing the service says is worth telling the person while Gravel is in
+/// the background (apps/api/services/notices.py).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Notice {
+    pub id: i32,
+    pub title: String,
+    pub body: String,
+    pub project_id: String,
+    pub task_id: String,
+}
+
+/// The service's answer to "what is new, and how many runs wait for the person?".
+#[derive(Debug, PartialEq, Eq)]
+pub struct Notices {
+    pub cursor: u64,
+    pub waiting: i64,
+    pub notices: Vec<Notice>,
+}
+
+/// More notices than this at once become one that gives the count.
+pub const NOTICES_AT_ONCE: usize = 3;
+
+/// The request for the notices after `after`. The first one of a launch leaves
+/// `after` out and only learns where the list stands, so nothing old is announced.
+pub fn notices_request(token: &str, after: Option<u64>) -> String {
+    let query = after.map(|cursor| format!("?after={cursor}")).unwrap_or_default();
+    format!("GET /api/overview/notices{query} HTTP/1.0\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\nConnection: close\r\n\r\n")
+}
+
+/// Reads the service's whole HTTP answer. Anything but a 200 with the expected
+/// JSON is nothing; a notice that cannot be read is left out.
+pub fn parse_notices(response: &[u8]) -> Option<Notices> {
+    if !is_http_ok(response) {
+        return None;
+    }
+    let text = std::str::from_utf8(response).ok()?;
+    let body = &text[text.find("\r\n\r\n")? + 4..];
+    let value: serde_json::Value = serde_json::from_str(body).ok()?;
+    let text_of = |notice: &serde_json::Value, key: &str| notice.get(key).and_then(|v| v.as_str()).map(str::to_owned);
+    let notices = value.get("notices")?.as_array()?.iter().filter_map(|notice| {
+        Some(Notice {
+            id: i32::try_from(notice.get("seq")?.as_i64()?).ok()?,
+            title: text_of(notice, "title")?,
+            body: text_of(notice, "body")?,
+            project_id: text_of(notice, "project_id").unwrap_or_default(),
+            task_id: text_of(notice, "task_id").unwrap_or_default(),
+        })
+    });
+    Some(Notices {
+        cursor: value.get("cursor")?.as_u64()?,
+        waiting: value.get("waiting")?.as_i64()?,
+        notices: notices.collect(),
+    })
+}
+
+/// What to show for one answer: each notice, or one that counts them when many
+/// arrive together (Gravel was asleep, or several engineers finished at once).
+pub fn to_announce(notices: Vec<Notice>) -> Vec<Notice> {
+    if notices.len() <= NOTICES_AT_ONCE {
+        return notices;
+    }
+    let id = notices.last().map(|notice| notice.id).unwrap_or_default();
+    vec![Notice {
+        id,
+        title: "Gravel".into(),
+        body: format!("{} updates from your engineers.", notices.len()),
+        project_id: String::new(),
+        task_id: String::new(),
+    }]
+}
+
+/// The page a click on a notice opens: its task on the board, or everything
+/// that waits when it is not about one task. Ids are only used when they look
+/// like ids, so nothing the service sends can lead anywhere else.
+pub fn notice_path(notice: &Notice) -> String {
+    let is_id = |text: &str| !text.is_empty() && text.len() <= 64 && text.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    if is_id(&notice.project_id) && is_id(&notice.task_id) {
+        format!("/board?project={}&task={}", notice.project_id, notice.task_id)
+    } else {
+        "/attention".into()
+    }
+}
+
+/// The number on the app's icon: how many runs wait for the person, none when nothing does.
+pub fn badge(waiting: i64) -> Option<i64> {
+    (waiting > 0).then_some(waiting)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    fn notice(id: i32) -> Notice {
+        Notice { id, title: "Ready for your approval".into(), body: "Plan: CSV export · invoices".into(), project_id: "p-1".into(), task_id: "t-1".into() }
+    }
+
+    #[test]
+    fn the_first_request_of_a_launch_asks_for_nothing_old() {
+        let first = notices_request("t0k", None);
+        assert!(first.starts_with("GET /api/overview/notices HTTP/1.0\r\n"));
+        assert!(first.contains("\r\nAuthorization: Bearer t0k\r\n") && first.ends_with("\r\n\r\n"));
+        assert!(notices_request("t0k", Some(7)).starts_with("GET /api/overview/notices?after=7 HTTP/1.0\r\n"));
+    }
+
+    #[test]
+    fn notices_are_read_from_the_services_answer() {
+        let body = r#"{"cursor": 4, "waiting": 2, "notices": [
+            {"seq": 4, "kind": "approval", "title": "Ready for your approval", "body": "Plan: CSV export · invoices", "project_id": "p-1", "task_id": "t-1"},
+            {"seq": "x", "title": "unreadable"}]}"#;
+        let response = format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\n\r\n{body}");
+        assert_eq!(parse_notices(response.as_bytes()), Some(Notices { cursor: 4, waiting: 2, notices: vec![notice(4)] }));
+        // Not signed in, a page instead of JSON, or an answer cut short: nothing
+        assert_eq!(parse_notices(b"HTTP/1.1 401 Unauthorized\r\n\r\n{\"detail\":\"Not authenticated\"}"), None);
+        assert_eq!(parse_notices(b"HTTP/1.1 200 OK\r\n\r\n<html>"), None);
+        assert_eq!(parse_notices(b"HTTP/1.1 200 OK\r\ncontent-type: appl"), None);
+    }
+
+    #[test]
+    fn many_notices_at_once_become_one() {
+        assert_eq!(to_announce(vec![notice(1), notice(2), notice(3)]).len(), 3);
+        let one = to_announce((1..=5).map(notice).collect());
+        assert_eq!(one.len(), 1);
+        assert_eq!((one[0].id, one[0].body.as_str()), (5, "5 updates from your engineers."));
+        assert_eq!(notice_path(&one[0]), "/attention");
+    }
+
+    #[test]
+    fn a_click_opens_the_task_and_never_another_address() {
+        assert_eq!(notice_path(&notice(1)), "/board?project=p-1&task=t-1");
+        let odd = Notice { task_id: "t-1&next=//evil.example".into(), ..notice(1) };
+        assert_eq!(notice_path(&odd), "/attention");
+    }
+
+    #[test]
+    fn the_icon_shows_a_number_only_when_something_waits() {
+        assert_eq!(badge(0), None);
+        assert_eq!(badge(3), Some(3));
+    }
 
     #[test]
     fn the_page_can_ask_for_dictation_and_nothing_else() {

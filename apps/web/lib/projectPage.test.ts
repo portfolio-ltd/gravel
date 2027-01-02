@@ -57,6 +57,12 @@ describe("nextStep", () => {
     expect(at({ unstarted: 3 })).toBe("start")
     expect(at({ started: 2, done: 1, unstarted: 1 })).toBe("start-more")
   })
+  it("says the next task follows by itself in a project that keeps going", () => {
+    expect(at({ started: 2, done: 1, unstarted: 1, keepGoing: true })).toBe("next-follows")
+    // Nothing is in work, so nothing will finish and start the next one: Run engineers it is
+    expect(at({ started: 1, done: 1, unstarted: 2, keepGoing: true })).toBe("start-more")
+    expect(at({ unstarted: 3, keepGoing: true })).toBe("start")
+  })
   it("otherwise the engineers are working", () => {
     expect(at({ started: 3, done: 1 })).toBe("working")
   })

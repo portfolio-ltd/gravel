@@ -36,6 +36,9 @@ export interface Preferences {
   /** How much engineers may ask you: "few" = only what only you can know (three a run at most),
    *  "none" = never, they decide and note assumptions. Read by the API (services/sdlc.py). */
   questions: "few" | "none"
+  /** System notifications while the window is not in front: something waits for you, a task finished.
+   *  Read by the API (services/notices.py). The number on the app's icon shows either way. */
+  notifications: boolean
   /** Folder for the daily database backups; null = backups/ in the data folder. Read by the API. */
   backupDir: string | null
   /** The "where should backups go?" question on Home was answered (a folder was chosen, or the default kept) */
@@ -105,6 +108,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   gettingStartedHidden: false,
   updateCheck: true,
   questions: "few",
+  notifications: true,
   updateSkipped: null,
   lastSeenVersion: null,
   reduceMotion: false,

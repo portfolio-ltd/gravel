@@ -13,6 +13,7 @@ import DataSettings from "@/components/settings/DataSettings"
 import UpdateSettings from "@/components/settings/UpdateSettings"
 import EngineSettings from "@/components/settings/EngineSettings"
 import QuestionSettings from "@/components/settings/QuestionSettings"
+import NotificationSettings from "@/components/settings/NotificationSettings"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { useConfirm } from "@/components/ui/confirm"
@@ -301,7 +302,7 @@ function SettingsContent() {
         </TabsList>
         <TabsContent value="data" className="space-y-5"><DataSettings /><UpdateSettings /></TabsContent>
         <TabsContent value="appearance"><AppearanceSettings /></TabsContent>
-        <TabsContent value="engine" className="space-y-5"><EngineSettings /><QuestionSettings /><ModelsTab /></TabsContent>
+        <TabsContent value="engine" className="space-y-5"><EngineSettings /><QuestionSettings /><NotificationSettings /><ModelsTab /></TabsContent>
         <TabsContent value="profile"><ProfileTab /></TabsContent>
       </Tabs>
     </Page>

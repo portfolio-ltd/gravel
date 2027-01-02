@@ -5,7 +5,7 @@ import services.board as board_svc
 from dependencies import get_current_org, get_current_user, get_db
 from models.organization import Organization
 from models.user import User
-from schemas.board import AttentionTaskOut, BoardOut, RunningRunOut, WorkspaceMetrics
+from schemas.board import AttentionTaskOut, BoardOut, NoticesOut, RunningRunOut, WorkspaceMetrics
 
 router = APIRouter(tags=["board"])
 
@@ -31,6 +31,14 @@ async def get_project_board(project_id: str, db: AsyncSession = Depends(get_db, 
 @router.get("/overview/attention-tasks", response_model=list[AttentionTaskOut])
 async def attention_tasks(db: AsyncSession = Depends(get_db, scope="function"), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
     return await board_svc.get_attention_tasks(db, org.id)
+
+
+@router.get("/overview/notices", response_model=NoticesOut)
+async def notices(after: int | None = Query(None, ge=0), db: AsyncSession = Depends(get_db, scope="function"), current_user: User = Depends(get_current_user), org: Organization = Depends(get_current_org)):
+    """For the desktop shell: what to announce since `after`, and how many runs wait for the person.
+    Without `after` it only answers where the list stands now, so a launch announces nothing old."""
+    from services import notices as notices_svc
+    return await notices_svc.collect(db, org.id, current_user, after)
 
 
 @router.get("/overview/metrics", response_model=WorkspaceMetrics)
