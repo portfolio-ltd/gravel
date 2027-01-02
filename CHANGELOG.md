@@ -6,6 +6,8 @@ All notable changes to Gravel are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0]
+
 ### Added
 
 - **Gravel tells you when it needs you.** While its window is not in front,
